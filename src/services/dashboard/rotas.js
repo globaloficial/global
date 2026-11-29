@@ -6,18 +6,19 @@ const { ErroPainel } = require('./erros');
 const servidores = require('./servidores');
 const equipe = require('./equipe');
 const pontes = require('./pontes');
+const atualizacoes = require('../atualizacoes');
 
 const limiteExcedido = criarLimitador({ maximo: 90 });
 const limiteEscrita = criarLimitador({ maximo: 20 });
 
-function lerCorpo(req) {
+function lerCorpo(req, limite = LIMITES.corpoBytes) {
   return new Promise((resolve, reject) => {
     let tamanho = 0;
     const partes = [];
 
     req.on('data', (parte) => {
       tamanho += parte.length;
-      if (tamanho > LIMITES.corpoBytes) {
+      if (tamanho > limite) {
         reject(new ErroPainel(413, 'Requisição grande demais'));
         req.destroy();
         return;
@@ -112,6 +113,17 @@ async function rotaDaEquipe(req, res, usuario, partes, corpo) {
   return json(res, 404, { erro: 'Não encontrado' });
 }
 
+async function rotaDeAtualizacoes(req, res, usuario, partes, corpo) {
+  const numero = Number(partes[2]);
+
+  if (!partes[2] && req.method === 'GET') return json(res, 200, await atualizacoes.listarTodas(usuario));
+  if (!partes[2] && req.method === 'POST') return json(res, 201, await atualizacoes.criar(usuario, corpo));
+  if (Number.isInteger(numero) && numero > 0 && req.method === 'PATCH') return json(res, 200, await atualizacoes.alterar(usuario, numero, corpo));
+  if (Number.isInteger(numero) && numero > 0 && req.method === 'DELETE') return json(res, 200, await atualizacoes.remover(usuario, numero));
+
+  return json(res, 404, { erro: 'Não encontrado' });
+}
+
 async function tratarRotaDash(req, res, url) {
   if (!suporteAtivo()) return json(res, 503, { erro: 'Painel indisponível' });
 
@@ -129,7 +141,7 @@ async function tratarRotaDash(req, res, url) {
 
   try {
     if (partes[1] === 'eu' && req.method === 'GET') {
-      return json(res, 200, { logado: Boolean(usuario), usuario });
+      return json(res, 200, { logado: Boolean(usuario), usuario: usuario ? { ...usuario, atualizacoes: atualizacoes.ehAutor(usuario) } : null });
     }
     if (partes[1] === 'sair' && req.method === 'POST') {
       return json(res, 200, { ok: true }, { 'Set-Cookie': sessao.limparCookie(sessao.COOKIE_SESSAO) });
@@ -142,10 +154,12 @@ async function tratarRotaDash(req, res, url) {
       return json(res, 429, { erro: 'Muitas requisições. Aguarde um instante.' });
     }
 
-    const corpo = req.method === 'GET' || req.method === 'DELETE' ? {} : await lerCorpo(req);
+    const limiteCorpo = partes[1] === 'atualizacoes' ? 4 * 1024 * 1024 : LIMITES.corpoBytes;
+    const corpo = req.method === 'GET' || req.method === 'DELETE' ? {} : await lerCorpo(req, limiteCorpo);
 
     if (partes[1] === 'servidores') return await rotaDeServidor(req, res, usuario, partes, corpo);
     if (partes[1] === 'equipe') return await rotaDaEquipe(req, res, usuario, partes, corpo);
+    if (partes[1] === 'atualizacoes') return await rotaDeAtualizacoes(req, res, usuario, partes, corpo);
 
     return json(res, 404, { erro: 'Não encontrado' });
   } catch (e) {

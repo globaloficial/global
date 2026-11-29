@@ -101,6 +101,11 @@ const STATS_PORT = Number(process.env.STATS_PORT) || 0;
 
 const STATS_ORIGEM = process.env.STATS_ORIGEM || 'https://globalbot.site';
 
+const AUTORES_ATUALIZACOES = String(process.env.AUTORES_ATUALIZACOES || 'fluxer:1561676586179100672')
+  .split(',')
+  .map((item) => item.trim())
+  .filter(Boolean);
+
 module.exports = {
   PREFIXO,
   DONO_ID,
@@ -144,4 +149,5 @@ module.exports = {
   NSFW_FALHA_BLOQUEIA,
   STATS_PORT,
   STATS_ORIGEM,
+  AUTORES_ATUALIZACOES,
 };
