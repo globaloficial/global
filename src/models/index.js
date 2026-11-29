@@ -6,5 +6,6 @@ module.exports = {
   MensagemGlobal: require('./MensagemGlobal'),
   Anuncio: require('./Anuncio'),
   Migracao: require('./Migracao'),
-  TotalMensagens: require('./TotalMensagens')
+  TotalMensagens: require('./TotalMensagens'),
+  Atualizacao: require('./Atualizacao')
 };
