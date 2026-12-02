@@ -325,11 +325,11 @@ async function finalizar(enquete) {
 }
 
 async function encerrarVencidas() {
-  const agora = new Date();
-  const vencidas = await Enquete.find({ encerrada: false, terminaEm: { $lte: agora } }).lean();
+  const agora = Date.now();
+  const vencidas = await Enquete.find({ encerrada: false, terminaEm: { $lte: new Date(agora) } }).lean();
   for (const enquete of vencidas) {
     const prontas = enquete.copias.every((c) => obterPlataforma(c.plataforma));
-    const atrasada = agora - new Date(enquete.terminaEm) > TOLERANCIA_PLATAFORMA_MS;
+    const atrasada = agora - new Date(enquete.terminaEm).getTime() > TOLERANCIA_PLATAFORMA_MS;
     if (!prontas && !atrasada) continue;
     const reivindicada = await Enquete.findOneAndUpdate({ _id: enquete._id, encerrada: false }, { $set: { encerrada: true } }, { new: true }).lean();
     if (!reivindicada) continue;

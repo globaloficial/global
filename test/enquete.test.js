@@ -236,25 +236,24 @@ test('visual: layout na descrição, ranking, rodapé e etiquetas', () => {
   assert.deepEqual(spec.author, { name: 'xMqR iniciou uma enquete:', url: 'https://web.fluxer.app/users/u1' });
   assert.equal(spec.title, undefined);
   const [titulo, instrucao] = spec.description.split('\n');
+  assert.equal(instrucao, undefined);
   assert.match(titulo, /^# <:chat1fill:\d+> Título \(<t:\d+:R>\)$/);
-  assert.match(instrucao, /^-# .*Reaja as opções abaixo para votar, reaja em <:groupfill:\d+> para consultar as votações\.$/);
   assert.match(spec.fields[0].name, /Gato \(#2\)\*\*$/);
   assert.match(spec.fields[1].name, /Cachorro \(#1\)\*\*$/);
   assert.match(spec.fields[2].name, /Passarinho \(#3\)\*\*$/);
   assert.doesNotMatch(spec.fields[3].name, /\(#/);
-  assert.equal(spec.fields[3].value, '*3 pessoas votaram em "Outro/N..."*');
+  assert.equal(spec.fields[3].value, '*3* votos');
   assert.equal(spec.footer.text, '[Discord] Guidf escolheu a opção "Gato"');
   assert.equal(spec.footer.iconURL, 'https://a/b.png');
   assert.equal(spec.color, 0x0330EF);
 
   const discord = visual.montarEnquete({ enquete: { ...enquete, ultimoVoto: null }, contagem: [0, 0, 0, 0], plataforma: 'discord' });
   assert.equal(discord.author.name, '[Fluxer] xMqR iniciou uma enquete:');
-  assert.match(discord.description, /Clique nos botões abaixo/);
+  assert.doesNotMatch(discord.description, /Clique|Reaja/);
   assert.equal(discord.footer, null);
 
   const encerrada = visual.montarEnquete({ enquete, contagem: [1, 0, 0, 0], plataforma: 'fluxer', encerrada: true });
   assert.match(encerrada.description, /\(encerrada\)/);
-  assert.doesNotMatch(encerrada.description, /Reaja/);
 
   const stoat = visual.paraStoat(visual.montarEnquete({ enquete, contagem: [1, 0, 0, 0], plataforma: 'stoat' }));
   assert.equal(stoat.title, undefined);

@@ -45,7 +45,7 @@ module.exports = {
     const embed = new EmbedBuilder()
       .setColor(0x0330EF)
       .setTitle(`${EMOJI.pingue} Eu com certeza não vou falar pong.`)
-      .setDescription(`-# O Global pode sofrer alterações conforme a atividade da Conexão Global, mesmo que seja improvável, nada é assegurado, viu algum erro? Entre em contato com a [nossa equipe](${SUPORTE}).`)
+      .setDescription(`-# O Global pode sofrer alterações conforme a atividade da Conexão Global, mesmo que seja improvável, nada é assegurado, viu algum erro? Entre em contato com a [nossa equipe](<${SUPORTE}>).`)
       .addFields(
         { name: 'API Ping:', value: formatar(api), inline: true },
         { name: 'Gateway Ping:', value: formatar(gateway), inline: true },

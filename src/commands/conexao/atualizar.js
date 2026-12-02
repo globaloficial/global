@@ -116,7 +116,7 @@ module.exports = {
     log.warn('ATUALIZAR', `Webhook ainda indisponível | ${descreverContexto(message)}`);
     await message.reply(erro(
       'Ainda sem permissão',
-      `Ainda não consegui criar o webhook neste canal, dê a permissão **Gerenciar Webhooks** ao Global em <#${message.channel.id}> e utilize \`${PREFIXO}atualizar\` de novo.`
+      `Ainda não consegui criar o webhook neste canal, dê a permissão **Gerenciar Webhooks** ao Global em <#${message.channel.id}> (pelo cargo, pelo canal ou direto no Global, qualquer um serve) e utilize \`${PREFIXO}atualizar\` de novo.`
     ));
   }
 };

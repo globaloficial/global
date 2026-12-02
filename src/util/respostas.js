@@ -18,7 +18,7 @@ const EMOJI = {
 };
 
 const SUPORTE = 'https://support.globalbot.site';
-const LINHA_ERRO = `Você acha que isso é um [erro](${SUPORTE})?`;
+const LINHA_ERRO = `Você acha que isso é um [erro](<${SUPORTE}>)?`;
 
 function montar(emoji, titulo, texto, { acima = null, abaixo = null } = {}) {
   return [
