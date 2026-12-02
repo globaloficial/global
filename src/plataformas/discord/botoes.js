@@ -3,7 +3,6 @@ const { log, errMsg } = require('../../util/logger');
 const { comandos, tratarComando } = require('../../handlers/commandHandler');
 const { alterarPainelPorChave, botoesDoPainel } = require('../../services/paineis');
 const { SEM_PERMISSAO } = require('../../util/respostas');
-const { tratarBotaoEnquete } = require('../../services/enquete');
 const { criarInteracaoCompat, normalizarResposta, podeGerenciar } = require('./compat');
 
 const CATEGORIAS = ['conexao', 'geral'];
@@ -77,7 +76,6 @@ async function tratarComponente(interacao) {
     else if (partes[0] === 'cmd') await tratarComandoDoBotao(interacao, partes);
     else if (partes[0] === 'modal-abrir') await abrirModal(interacao, partes);
     else if (partes[0] === 'modal') await tratarModal(interacao, partes);
-    else if (partes[0] === 'enq') await tratarBotaoEnquete(interacao, partes);
     else return false;
     return true;
   } catch (e) {

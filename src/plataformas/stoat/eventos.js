@@ -11,7 +11,6 @@ const { log, errMsg, descreverContexto } = require('../../util/logger');
 const api = require('./api');
 const dados = require('./dados');
 const { criarMensagemCompat } = require('./compat');
-const { tratarRespostaEnquete } = require('../../services/enquete/fluxo');
 const { tratarReacaoPainelStoat } = require('./paineis');
 
 const CATEGORIAS = ['conexao', 'geral'];
@@ -30,7 +29,6 @@ const COMANDOS_STOAT = new Set([
   'destacar', 'selecionar',
   'report', 'denunciar',
   'ajuda', 'help', 'comandos',
-  'enquete', 'poll',
   'verreacao', 'verreação', 'reacao', 'reação', 'inforeacao', 'inforeação'
 ]);
 
@@ -57,8 +55,6 @@ async function aoCriarMensagem(raw) {
     await message.channel.send(`Olá, eu sou o **Global**, eu conecto comunidades através de um chat global e o meu prefixo é \`${PREFIXO}\`.`);
     return;
   }
-
-  if (await tratarRespostaEnquete(message)) return;
 
   if (comandoDisponivel(conteudo) && await tratarComando(message, conteudo, CATEGORIAS)) return;
 

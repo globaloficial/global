@@ -3,7 +3,6 @@ const ReacaoGlobal = require('../models/ReacaoGlobal');
 const { obterPlataforma } = require('../plataformas');
 const { bloqueioAtivo } = require('./entrega/fila');
 const { tratarReacaoBloqueada } = require('./cooldownReenvio');
-const { tratarReacaoEnquete, tratarRemocaoEnquete } = require('./enquete');
 const { log, errMsg } = require('../util/logger');
 const { logRateLimit } = require('../util/ratelimit');
 
@@ -59,8 +58,7 @@ async function registrarReacao({ msgId, emoji, usuarioId, plataforma }) {
   return { linha, unicode };
 }
 
-async function removerReacao({ msgId, emoji, emojiId = null, usuarioId, plataforma }) {
-  if (usuarioId && await tratarRemocaoEnquete({ msgId, emoji, emojiId, usuarioId, plataforma })) return;
+async function removerReacao({ msgId, emoji, usuarioId }) {
   const unicode = emojiUnicode(emoji);
   if (!unicode || !usuarioId) return;
   const linha = await MensagemGlobal.findOne({ msgId: String(msgId) }).lean();
@@ -71,7 +69,6 @@ async function removerReacao({ msgId, emoji, emojiId = null, usuarioId, platafor
 async function espelharReacao({ msgId, emoji, emojiId = null, usuarioId, plataforma, bot }) {
   if (bot) return 0;
   if (await tratarReacaoBloqueada({ msgId, emoji, emojiId, usuarioId, plataforma })) return 0;
-  if (await tratarReacaoEnquete({ msgId, emoji, emojiId, usuarioId, plataforma })) return 0;
   if (bloqueioAtivo()) return 0;
   const registro = await registrarReacao({ msgId, emoji, usuarioId, plataforma });
   if (!registro) return 0;
