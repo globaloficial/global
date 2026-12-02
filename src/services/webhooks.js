@@ -71,13 +71,31 @@ function criarGerenciadorWebhooks({ montar, buscarCanal }) {
     }
   }
 
+  async function reaproveitarWebhook(canal) {
+    if (typeof canal['fetchWebhooks'] !== 'function') return null;
+    try {
+      const lista = await canal['fetchWebhooks']();
+      const todos = Array.from(typeof lista.values === 'function' ? lista.values() : lista);
+      return todos.find((w) => w && w.token && w.name === NOME_WEBHOOK) || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function criarWebhook(destino) {
     const canal = await buscarCanal(destino.canalId);
     if (!canal || typeof canal['createWebhook'] !== 'function') {
       throw new Error(`Canal ${destino.canalId} não aceita webhook`);
     }
 
-    const nova = await canal['createWebhook']({ name: NOME_WEBHOOK });
+    let nova;
+    try {
+      nova = await canal['createWebhook']({ name: NOME_WEBHOOK });
+    } catch (e) {
+      if (ehRateLimit(e)) throw e;
+      nova = await reaproveitarWebhook(canal);
+      if (!nova) throw e;
+    }
     if (!nova.token) throw new Error('A API não devolveu o token do webhook');
 
     await salvarCredencial(destino, {

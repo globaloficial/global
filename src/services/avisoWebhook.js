@@ -1,9 +1,10 @@
+const { PREFIXO } = require('../config');
 const { log, errMsg } = require('../util/logger');
 
 const INTERVALO_AVISO_MS = 6 * 60 * 60 * 1000;
 const TEXTO_AVISO =
   '<:errorwarningfill:1563362758655746048> Não consegui criar o webhook neste canal, então as mensagens não estão sendo entregues aqui.\n' +
-  '-# Dê a permissão **Gerenciar Webhooks** ao Global neste canal e as mensagens voltam sozinhas.';
+  `-# Dê a permissão **Gerenciar Webhooks** ao Global neste canal e, quando terminar de configurar, utilize \`${PREFIXO}atualizar\` para o Global tentar de novo.`;
 
 const ultimosAvisos = new Map();
 

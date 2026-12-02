@@ -2,7 +2,7 @@ const { EmbedBuilder } = require('@fluxerjs/core');
 const { textoDoBotParaDiscord } = require('../../util/conversao');
 const { urlDoPerfil } = require('../chat/mensagem');
 const { linkDaMensagem } = require('../../util/linkMensagem');
-const { LETRAS, IDS_USUARIOS, USUARIOS, TITULO, CORACAO, BARRA, emojiDaOpcao, IDS_DISCORD } = require('./emojis');
+const { LETRAS, IDS_USUARIOS, USUARIOS, TITULO, CORACAO, emojiDaOpcao, IDS_DISCORD } = require('./emojis');
 
 const COR = 0x0330EF;
 const ROTULO_PLATAFORMA = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
@@ -46,9 +46,8 @@ function ranking(contagem) {
     .sort((a, b) => b.votos - a.votos || a.indice - b.indice);
 }
 
-function textoDeVotos(votos, opcao) {
-  const quem = votos === 1 ? 'pessoa votou' : 'pessoas votaram';
-  return `*${votos} ${quem} em "${curto(opcao, 10)}"*`;
+function textoDeVotos(votos) {
+  return `*${votos}* ${votos === 1 ? 'voto' : 'votos'}`;
 }
 
 function pessoa(plataforma, destino, id, nome) {
@@ -67,23 +66,17 @@ function autorDaEnquete(enquete, plataforma, texto) {
 
 function montarEnquete({ enquete, contagem, plataforma, encerrada = false }) {
   const posicao = new Map(ranking(contagem).slice(0, 3).map((o, i) => [o.indice, i + 1]));
-  const discord = plataforma === 'discord';
   const fim = timestamp(enquete.terminaEm);
 
   const campos = enquete.opcoes.map((opcao, i) => ({
     name: `${emojiDaOpcao(i)} **${limpar(opcao)}${posicao.has(i) ? ` (#${posicao.get(i)})` : ''}**`,
-    value: textoDeVotos(contagem[i] || 0, opcao),
+    value: textoDeVotos(contagem[i] || 0),
     inline: true
   }));
-
-  const instrucao = discord
-    ? `Clique nos botões abaixo para votar, clique em ${USUARIOS} para consultar as votações.`
-    : `Reaja as opções abaixo para votar, reaja em ${USUARIOS} para consultar as votações.`;
 
   const linhas = [
     `# ${TITULO} ${limpar(enquete.titulo)} ${encerrada ? '(encerrada)' : `(<t:${fim}:R>)`}`
   ];
-  if (!encerrada) linhas.push(`-# ${BARRA} ${instrucao}`);
 
   const ultimo = enquete.ultimoVoto;
   const rodape = ultimo && enquete.opcoes[ultimo.opcao] !== undefined
