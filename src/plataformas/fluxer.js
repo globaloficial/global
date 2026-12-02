@@ -134,6 +134,31 @@ function enviarAnuncio(canalId, _anuncio, embed) {
   return enviarMensagem(canalId, { embeds: [embed] });
 }
 
+async function enviarEnquete(canalId, embed, extras) {
+  const enviada = await enviarMensagem(canalId, { embeds: [embed] });
+  for (const emoji of extras.reacoes || []) {
+    try {
+      await enviada.react(emoji);
+    } catch (e) {
+      log.warn('ENQUETE', `Não consegui reagir com ${emoji} no canal ${canalId}: ${errMsg(e)}`);
+    }
+  }
+  try {
+    await enviada.react('👥');
+  } catch (e) {
+    log.warn('ENQUETE', `Não consegui reagir com 👥 no canal ${canalId}: ${errMsg(e)}`);
+  }
+  return { msgId: enviada.id };
+}
+
+function editarEnquete(copia, embed) {
+  return editarMensagem(copia.canalId, copia.msgId, { embeds: [embed.toJSON()] });
+}
+
+function enviarEmbed(canalId, embed) {
+  return enviarMensagem(canalId, { embeds: [embed] });
+}
+
 function enviarAviso(canalId, texto) {
   return enviarMensagem(canalId, { content: texto });
 }
@@ -150,5 +175,8 @@ module.exports = {
   buscarUsuario,
   nomeServidor,
   enviarAnuncio,
-  enviarAviso
+  enviarAviso,
+  enviarEnquete,
+  editarEnquete,
+  enviarEmbed
 };
