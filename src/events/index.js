@@ -14,6 +14,7 @@ const { log, descreverContexto } = require('../util/logger');
 const { iniciarStatusRotativo } = require('../services/status');
 const { tratarReacaoPainel } = require('../services/paineis');
 const { espelharReacao, removerReacao } = require('../services/reacoes');
+const { tratarRespostaEnquete } = require('../services/enquete/fluxo');
 
 function registrarEventos() {
   const dadosDaReacao = (payload) => {
@@ -79,6 +80,8 @@ function registrarEventos() {
         await message.channel.send('<:earthline1:1562606683371339780> Olá, eu sou o **Global**, eu conecto comunidades através de um chat global e o meu prefixo é `g.`, caso você gostar de mim, que tal me [adicionar em seu servidor?](<https://web.fluxer.app/oauth2/authorize?client_id=1562253521942745089&scope=bot&permissions=4503600164629568>)');
         return;
       }
+
+      if (await tratarRespostaEnquete(message)) return;
 
       if (await tratarComando(message, conteudo)) return;
 

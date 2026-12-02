@@ -1,5 +1,6 @@
 const { Events, PermissionsBitField } = require('discord.js');
 const { espelharReacao, removerReacao } = require('../../services/reacoes');
+const { tratarRespostaEnquete } = require('../../services/enquete/fluxo');
 const { discordClient } = require('../../lib/discordClient');
 const { PREFIXO } = require('../../config');
 const Guild = require('../../models/Guild');
@@ -31,7 +32,7 @@ function linkDeConvite() {
   return `https://discord.com/oauth2/authorize?client_id=${discordClient.user.id}&scope=bot%20applications.commands&permissions=${PERMISSOES_CONVITE.bitfield}`;
 }
 
-const COMANDOS_SO_TEXTO = new Set(['verreacao', 'verreação', 'reacao', 'reação', 'inforeacao', 'inforeação']);
+const COMANDOS_SO_TEXTO = new Set(['enquete', 'poll', 'verreacao', 'verreação', 'reacao', 'reação', 'inforeacao', 'inforeação']);
 
 function comandoDisponivel(conteudo) {
   if (!conteudo.startsWith(PREFIXO)) return false;
@@ -52,6 +53,8 @@ async function aoCriarMensagem(raw) {
     await message.channel.send(`<:earthline:1571357865464303686> Olá, eu sou o **Global**, eu conecto comunidades através de um chat global e o meu prefixo é \`g.\`, caso você gostar de mim, que tal me [adicionar em seu servidor?](<${linkDeConvite()}>)`);
     return;
   }
+
+  if (await tratarRespostaEnquete(message)) return;
 
   if (comandoDisponivel(conteudo) && await tratarComando(message, conteudo, CATEGORIAS)) return;
 
