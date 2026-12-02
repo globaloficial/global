@@ -7,7 +7,6 @@ const { recarregarPalavras } = require('./src/services/filtros/palavras');
 const { iniciarLimpezaMensagens } = require('./src/services/limpeza');
 const { iniciarAnuncio } = require('./src/services/anuncio');
 const { registrarSugestoes } = require('./src/services/sugestoes');
-const { iniciarEnquetes } = require('./src/services/enquete');
 const { iniciarApiPublica } = require('./src/services/apiPublica');
 const { log } = require('./src/util/logger');
 
@@ -56,7 +55,6 @@ async function main(token) {
   carregarComandos();
   registrarEventos();
   registrarSugestoes();
-  iniciarEnquetes();
 
   await client.login(token);
   iniciarApiPublica();
