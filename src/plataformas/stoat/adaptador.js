@@ -4,8 +4,8 @@ const { ehRateLimit, marcarEnvio } = require('../../util/ratelimit');
 const api = require('./api');
 const dados = require('./dados');
 const fila = require('./fila');
-const { criarMensagemCompat, criarUsuarioCompat, enviarComArquivos } = require('./compat');
-const { CONTEUDO_MAX, limitar, limparTexto, corHex } = require('./texto');
+const { criarMensagemCompat, criarUsuarioCompat, enviarComArquivos, emojiDaReacao } = require('./compat');
+const { CONTEUDO_MAX, limitar, limparTexto, corHex, embedParaStoat } = require('./texto');
 
 const NOME_MASCARA_MAX = 32;
 const TITULO_EMBED_MAX = 100;
@@ -211,6 +211,30 @@ function enviarAnuncio(canalId, _anuncio, embed) {
   return enviarComArquivos(canalId, { embeds: [embed] });
 }
 
+async function enviarEnquete(canalId, embed, extras) {
+  const enviada = await fila.enfileirar(canalId, () => enviarComArquivos(canalId, { embeds: [embed] }));
+  if (!enviada || !enviada._id) throw new Error('Stoat não retornou a mensagem criada');
+  for (const emoji of extras.reacoes || []) {
+    try {
+      await api.reagirMensagem(canalId, enviada._id, emojiDaReacao(emoji));
+    } catch (e) {
+      log.warn('ENQUETE', `Não consegui reagir com ${emoji} no canal ${canalId}: ${errMsg(e)}`);
+    }
+  }
+  return { msgId: enviada._id };
+}
+
+function editarEnquete(copia, embed, _extras) {
+  return fila.enfileirar(copia.canalId, async () => {
+    await api.editarMensagem(copia.canalId, copia.msgId, { embeds: [embedParaStoat(embed)] });
+    return 'editada';
+  }, { prioridade: 'alta', idempotente: true, dedupe: `edit:${copia.msgId}` });
+}
+
+function enviarEmbed(canalId, embed) {
+  return fila.enfileirar(canalId, () => enviarComArquivos(canalId, { embeds: [embed] }));
+}
+
 function enviarAviso(canalId, texto) {
   return enviarComArquivos(canalId, { content: texto });
 }
@@ -228,5 +252,8 @@ module.exports = {
   nomeServidor,
   iconeServidor,
   enviarAnuncio,
-  enviarAviso
+  enviarAviso,
+  enviarEnquete,
+  editarEnquete,
+  enviarEmbed
 };
