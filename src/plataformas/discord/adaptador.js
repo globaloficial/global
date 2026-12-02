@@ -240,6 +240,24 @@ function enviarAviso(canalId, texto) {
   return fila.enfileirar(canalId, () => enviarPelaApi(canalId, { content: textoDoBotParaDiscord(texto), allowed_mentions: { parse: [] } }));
 }
 
+async function enviarEnquete(canalId, embed, extras) {
+  const corpo = { embeds: [embed], components: extras.botoes || [], allowed_mentions: { parse: [] } };
+  const enviada = await fila.enfileirar(canalId, () => enviarPelaApi(canalId, corpo));
+  return { msgId: enviada.id };
+}
+
+function editarEnquete(copia, embed, extras) {
+  const corpo = { embeds: [embed], components: extras.botoes || [], allowed_mentions: { parse: [] } };
+  return fila.enfileirar(copia.canalId, async () => {
+    await discordClient.rest.patch(Routes.channelMessage(String(copia.canalId), String(copia.msgId)), { body: corpo });
+    return 'editada';
+  }, { prioridade: 'alta', idempotente: true, dedupe: `edit:${copia.msgId}` });
+}
+
+function enviarEmbed(canalId, embed) {
+  return fila.enfileirar(canalId, () => enviarPelaApi(canalId, { embeds: [embed], allowed_mentions: { parse: [] } }));
+}
+
 function enviarAnuncio(canalId, anuncio) {
   const embed = { color: corNumerica(anuncio.cor) };
   if (anuncio.titulo) embed.title = limitar(anuncio.titulo, 256);
@@ -262,5 +280,8 @@ module.exports = {
   buscarUsuario,
   nomeServidor,
   enviarAnuncio,
-  enviarAviso
+  enviarAviso,
+  enviarEnquete,
+  editarEnquete,
+  enviarEmbed
 };
