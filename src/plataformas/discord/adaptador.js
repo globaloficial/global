@@ -52,12 +52,21 @@ function usernameRejeitado(e) {
   return Number(e && e.code) === 50035 && /username/i.test(errMsg(e));
 }
 
+function semCardDePerfil(payload) {
+  const conteudo = payload && typeof payload.content === 'string' ? payload.content : '';
+  const links = conteudo.match(/https?:\/\//g) || [];
+  const soPerfil = links.length === 1 && /discord\.com\/users\/\d+/.test(conteudo);
+  if (!soPerfil) return payload;
+  return { ...payload, flags: (payload.flags || 0) | FLAG_SEM_EMBEDS };
+}
+
 async function enviarComWebhook(webhook, payload) {
+  const corpo = semCardDePerfil(payload);
   try {
-    return await webhook.send(payload);
+    return await webhook.send(corpo);
   } catch (e) {
     if (!usernameRejeitado(e)) throw e;
-    return webhook.send({ ...payload, username: 'Global' });
+    return webhook.send({ ...corpo, username: 'Global' });
   }
 }
 
@@ -187,7 +196,7 @@ function editarCopia(copia, edicao, credenciais) {
     const webhook = webhooks.webhookDaCopia(copia, credenciais);
     if (!webhook) return Promise.resolve('sem-webhook');
     return fila.enfileirar(copia.canalId, async () => {
-      await webhook.editMessage(String(copia.msgId), edicao.corpoWebhook);
+      await webhook.editMessage(String(copia.msgId), semCardDePerfil(edicao.corpoWebhook));
       return 'editada';
     }, opcoes);
   }
