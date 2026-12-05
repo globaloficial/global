@@ -2,7 +2,7 @@ const { MODO_ENVIO } = require('../../config');
 const Guild = require('../../models/Guild');
 const Bloqueio = require('../../models/Bloqueio');
 const AlteracaoPainel = require('../../models/AlteracaoPainel');
-const { ehSnowflake } = require('../../util/ids');
+const { ehIdDeEntidade } = require('../../util/ids');
 const { log } = require('../../util/logger');
 const { canalEstaLivre } = require('../pontes');
 const { limparFalhasDestino } = require('../destinos');
@@ -56,9 +56,9 @@ async function listarServidores(usuario, { todos = false } = {}) {
   const guardado = cacheLista.get(chave);
   if (guardado && guardado.expira > Date.now()) return guardado.lista;
 
-  const candidatos = plataformas.PLATAFORMAS.flatMap((plataforma) => (
-    plataformas.todasAsGuilds(plataforma).map((guild) => ({ plataforma, guild }))
-  ));
+  const candidatos = (await Promise.all(plataformas.PLATAFORMAS.map(async (plataforma) => (
+    (await plataformas.todasAsGuilds(plataforma)).map((guild) => ({ plataforma, guild }))
+  )))).flat();
 
   const permitidos = (await emLotes(candidatos, async ({ plataforma, guild }) => {
     if (todos) return { plataforma, guild };
@@ -92,11 +92,11 @@ async function listarServidores(usuario, { todos = false } = {}) {
 }
 
 async function abrirServidor(usuario, plataforma, guildId) {
-  if (!plataformas.PLATAFORMAS.includes(plataforma) || !ehSnowflake(String(guildId))) {
+  if (!plataformas.PLATAFORMAS.includes(plataforma) || !ehIdDeEntidade(String(guildId))) {
     throw new ErroPainel(400, 'Servidor inválido');
   }
 
-  const guild = plataformas.guildDe(plataforma, guildId);
+  const guild = await plataformas.guildDe(plataforma, guildId);
   if (!guild) throw new ErroPainel(404, 'O Global não está neste servidor');
 
   const permissoes = await plataformas.permissoesDoUsuario(plataforma, guild, usuario.id);
@@ -130,7 +130,7 @@ function lerBooleano(valor, campo) {
 }
 
 async function validarCanalDeTexto(plataforma, guild, canalId) {
-  if (!ehSnowflake(String(canalId))) throw new ErroPainel(400, 'Canal inválido');
+  if (!ehIdDeEntidade(String(canalId))) throw new ErroPainel(400, 'Canal inválido');
   if (plataformas.servidorAdulto(guild)) throw new ErroPainel(400, 'Servidores +18 não podem usar o Global (veja a Política de Privacidade)');
 
   const canais = await plataformas.listarCanais(plataforma, guild);

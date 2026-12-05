@@ -3,7 +3,7 @@ const Bloqueio = require('../../models/Bloqueio');
 const User = require('../../models/User');
 const AlteracaoPainel = require('../../models/AlteracaoPainel');
 const { DONO_ID, SUPORTE_GUILD_ID } = require('../../config');
-const { ehSnowflake } = require('../../util/ids');
+const { ehIdDeEntidade } = require('../../util/ids');
 const { log } = require('../../util/logger');
 const { recarregarPalavras, totalEntradas } = require('../filtros/palavras');
 const { normalizarTexto } = require('../filtros/normalizacao');
@@ -90,7 +90,7 @@ async function bloquear(usuario, corpo) {
 
   const tipo = corpo.tipo;
   const id = String(corpo.id || '').trim();
-  if (!['usuario', 'servidor'].includes(tipo) || !ehSnowflake(id)) throw new ErroPainel(400, 'Tipo ou ID inválido');
+  if (!['usuario', 'servidor'].includes(tipo) || !ehIdDeEntidade(id)) throw new ErroPainel(400, 'Tipo ou ID inválido');
 
   if (tipo === 'usuario') {
     if (id === DONO_ID || id === usuario.id) throw new ErroPainel(400, 'Você não pode bloquear esse usuário');
@@ -117,7 +117,7 @@ async function bloquear(usuario, corpo) {
 async function desbloquear(usuario, tipo, id) {
   exigirEquipe(usuario);
 
-  if (!['usuario', 'servidor'].includes(tipo) || !ehSnowflake(String(id))) throw new ErroPainel(400, 'Tipo ou ID inválido');
+  if (!['usuario', 'servidor'].includes(tipo) || !ehIdDeEntidade(String(id))) throw new ErroPainel(400, 'Tipo ou ID inválido');
 
   const r = await Bloqueio.deleteOne({ tipo, id: String(id) });
   if (r.deletedCount === 0) throw new ErroPainel(404, 'Esse alvo não está bloqueado');

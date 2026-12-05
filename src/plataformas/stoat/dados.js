@@ -8,6 +8,7 @@ const usuarios = new Map();
 const servidores = new Map();
 const canais = new Map();
 const membros = new Map();
+const idsServidores = new Set();
 
 let eu = null;
 
@@ -71,13 +72,19 @@ function meuId() {
 
 function aplicarPronto(dadosProntos) {
   for (const u of dadosProntos.users || []) guardar(usuarios, u._id, u);
-  for (const s of dadosProntos.servers || []) guardar(servidores, s._id, s);
+  for (const s of dadosProntos.servers || []) {
+    guardar(servidores, s._id, s);
+    idsServidores.add(String(s._id));
+  }
   for (const c of dadosProntos.channels || []) guardar(canais, c._id, c);
   for (const m of dadosProntos.members || []) guardar(membros, `${m._id.server}:${m._id.user}`, m);
 }
 
 function guardarServidor(servidor) {
-  if (servidor && servidor._id) guardar(servidores, servidor._id, servidor);
+  if (servidor && servidor._id) {
+    guardar(servidores, servidor._id, servidor);
+    idsServidores.add(String(servidor._id));
+  }
 }
 
 function guardarCanal(canal) {
@@ -86,6 +93,7 @@ function guardarCanal(canal) {
 
 function removerServidor(id) {
   servidores.delete(String(id));
+  idsServidores.delete(String(id));
 }
 
 function removerCanal(id) {
@@ -117,6 +125,28 @@ function atualizarUsuario(id, dadosNovos, limpar) {
 
 function esquecerMembro(servidorId, usuarioId) {
   membros.delete(`${servidorId}:${usuarioId}`);
+}
+
+async function listarServidores() {
+  const lista = await Promise.all([...idsServidores].map(async (id) => {
+    try {
+      return await obterServidor(id);
+    } catch (_) {
+      return null;
+    }
+  }));
+  return lista.filter(Boolean);
+}
+
+async function listarCanaisDoServidor(servidor) {
+  const lista = await Promise.all(((servidor && servidor.channels) || []).map(async (id) => {
+    try {
+      return await obterCanal(id);
+    } catch (_) {
+      return null;
+    }
+  }));
+  return lista.filter(Boolean);
 }
 
 function urlAvatar(usuario, membro) {
@@ -152,6 +182,8 @@ module.exports = {
   obterServidor,
   obterMembro,
   servidorEmCache,
+  listarServidores,
+  listarCanaisDoServidor,
   usuarioEmCache,
   definirEu,
   meuId,
