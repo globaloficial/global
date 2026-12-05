@@ -3,19 +3,38 @@ const { PermissionFlagsBits } = require('discord.js');
 const { client } = require('../../lib/client');
 const { discordClient } = require('../../lib/discordClient');
 const { obterIconeServidor } = require('../chat/mensagem');
+const stoatDados = require('../../plataformas/stoat/dados');
+const stoatCompat = require('../../plataformas/stoat/compat');
 const { canalAdulto, servidorAdulto } = require('../filtros/adulto');
 
-const PLATAFORMAS = ['fluxer', 'discord'];
+const PLATAFORMAS = ['fluxer', 'discord', 'stoat'];
 const TIPOS_TEXTO = [0, 5];
+const PERMISSAO_STOAT_GERENCIAR_SERVIDOR = 1n << 1n;
 
-function guildDe(plataforma, guildId) {
+function stoatPronto() {
+  return Boolean(stoatDados.meuId());
+}
+
+async function guildDe(plataforma, guildId) {
   const id = String(guildId);
+  if (plataforma === 'stoat') {
+    if (!stoatPronto()) return null;
+    try {
+      return stoatCompat.guildCompat(await stoatDados.obterServidor(id));
+    } catch {
+      return null;
+    }
+  }
   if (plataforma === 'fluxer') return client.guilds.get(id) || null;
   if (plataforma === 'discord') return discordClient.isReady() ? discordClient.guilds.cache.get(id) || null : null;
   return null;
 }
 
-function todasAsGuilds(plataforma) {
+async function todasAsGuilds(plataforma) {
+  if (plataforma === 'stoat') {
+    if (!stoatPronto()) return [];
+    return (await stoatDados.listarServidores()).map((servidor) => stoatCompat.guildCompat(servidor));
+  }
   if (plataforma === 'fluxer') return Array.from(client.guilds.values());
   if (plataforma === 'discord' && discordClient.isReady()) return Array.from(discordClient.guilds.cache.values());
   return [];
@@ -30,7 +49,17 @@ async function buscarMembro(plataforma, guild, userId) {
   }
 }
 
+async function permissoesDoStoat(guild, userId) {
+  const servidor = await stoatDados.obterServidor(String(guild.id));
+  const dono = String(guild.ownerId) === String(userId);
+  const permissoes = await stoatCompat.permissoesDoMembro(servidor, String(userId));
+  const administrador = dono || (permissoes & PERMISSAO_STOAT_GERENCIAR_SERVIDOR) !== 0n;
+  const gerenciaCanais = await stoatCompat.podeGerenciar(servidor, String(userId));
+  return { dono, administrador, gerenciaCanais, pode: gerenciaCanais };
+}
+
 async function permissoesDoUsuario(plataforma, guild, userId) {
+  if (plataforma === 'stoat') return permissoesDoStoat(guild, userId);
   const dono = String(guild.ownerId) === String(userId);
   const membro = dono ? null : await buscarMembro(plataforma, guild, userId);
   const permissoes = membro ? membro.permissions : null;
@@ -57,6 +86,13 @@ function ehCanalDeTexto(canal) {
 
 async function listarCanais(plataforma, guild) {
   let canais;
+
+  if (plataforma === 'stoat') {
+    const servidor = await stoatDados.obterServidor(String(guild.id));
+    return (await stoatDados.listarCanaisDoServidor(servidor))
+      .filter((canal) => canal.channel_type === 'TextChannel')
+      .map((canal) => ({ id: String(canal._id), nome: canal.name, nsfw: canalAdulto(canal) }));
+  }
 
   if (plataforma === 'fluxer') {
     try {
