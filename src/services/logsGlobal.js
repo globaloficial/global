@@ -62,8 +62,8 @@ async function enviarEmbed(embed) {
     });
     if (resposta.ok) return;
     if (resposta.status === 429) {
-      const corpo = await resposta.json().catch(() => ({}));
-      const espera = Number(corpo.retry_after);
+      const corpo = /** @type {any} */ (await resposta.json().catch(() => ({})));
+      const espera = Number(corpo && corpo.retry_after);
       await esperar(Math.min(Math.max(Number.isFinite(espera) ? espera * (espera > 100 ? 1 : 1000) : 1000, 250), 15_000));
       continue;
     }
@@ -91,8 +91,9 @@ async function processarFila() {
   processando = false;
 }
 
-function enfileirar({ cor, titulo, descricao, campos, miniatura }) {
+function enfileirar({ cor, titulo, descricao = '', campos, miniatura = null }) {
   if (!ativo()) return;
+  /** @type {any} */
   const embed = {
     color: cor,
     description: cortar(`# ${titulo}${descricao ? `\n${descricao}` : ''}`, 3500),
