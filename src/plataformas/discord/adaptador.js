@@ -5,7 +5,7 @@ const { log, errMsg } = require('../../util/logger');
 const { ehRateLimit, marcarEnvio } = require('../../util/ratelimit');
 const { emojiDiscord } = require('./emojis');
 const { nomeWebhookDiscord, limitar, textoDoBotParaDiscord } = require('../../util/conversao');
-const { montarEmbedJson, montarPayloadWebhook, montarCorpoEdicaoWebhook } = require('../../services/chat/mensagem');
+const { montarEmbedJson, montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor } = require('../../services/chat/mensagem');
 const { ErroSemWebhook } = require('../../services/entrega/semWebhook');
 const { statusDe } = require('../../services/entrega/fila');
 const fila = require('./fila');
@@ -238,6 +238,11 @@ function nomeServidor(guildId) {
   return guild && guild.name ? guild.name : null;
 }
 
+function iconeServidor(guildId) {
+  const guild = discordClient.guilds.cache.get(String(guildId));
+  return guild ? obterIconeServidor(guild) : null;
+}
+
 function corNumerica(cor) {
   if (typeof cor === 'number') return cor;
   const texto = String(cor || '').replace('#', '');
@@ -288,6 +293,7 @@ module.exports = {
   buscarMensagem,
   buscarUsuario,
   nomeServidor,
+  iconeServidor,
   enviarAnuncio,
   enviarAviso,
   enviarEnquete,

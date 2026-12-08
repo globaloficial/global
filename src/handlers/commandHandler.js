@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { PREFIXO } = require('../config');
 const { log, descreverContexto } = require('../util/logger');
+const { logComando: registrarLogComando } = require('../services/logsGlobal');
 
 const PASTA_COMANDOS = path.join(__dirname, '..', 'commands');
 
@@ -86,6 +87,7 @@ async function tratarComando(message, conteudo, categoriasPermitidas = null) {
   if (categoriasPermitidas && !categoriasPermitidas.includes(cmd.categoria)) return false;
 
   logComando(message, nome);
+  registrarLogComando(message, cmd.name, partes.slice(1));
   try {
     await cmd.execute(message, partes.slice(1));
   } catch (e) {

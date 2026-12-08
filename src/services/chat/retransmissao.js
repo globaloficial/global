@@ -21,6 +21,7 @@ const { avisarSemWebhook } = require('../avisoWebhook');
 const { infoMensagem, semInfoDoServidor } = require('./mensagem');
 const { prepararAnexos } = require('./anexos');
 const { marcarBloqueada } = require('../cooldownReenvio');
+const { lembrarMensagem, logMensagemNaoEnviada, logErroServidor } = require('../logsGlobal');
 
 const cooldownUsuarios = new Map();
 
@@ -135,16 +136,19 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   const origem = plataformaDaMensagem(message);
   const info = await infoMensagem(message);
   const { guildId: guildIdOrigem, urlMidia } = info;
+  lembrarMensagem(message);
 
   const bloqueado = (await estaBloqueado('usuario', autor.id)) || (await estaBloqueado('servidor', guildIdOrigem));
   if (bloqueado) {
     log.warn('BAN', `Mensagem bloqueada de ${descreverContexto(message)}`);
+    logMensagemNaoEnviada(message, 'Usuário ou servidor bloqueado do Global');
     await reagir(message, [emojis.error]);
     return;
   }
 
   if (origemAdulta(message)) {
     log.warn('GLOBAL', `Mensagem de canal 18+ não retransmitida | ${descreverContexto(message)}`);
+    logMensagemNaoEnviada(message, 'Canal ou servidor +18');
     await reagir(message, [emojis.error]);
     return;
   }
@@ -179,6 +183,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
     if (tempoDecorrido < COOLDOWN_TEMPO) {
       const tempoRestante = ((COOLDOWN_TEMPO - tempoDecorrido) / 1000).toFixed(1);
       log.warn('COOLDOWN', `${descreverContexto(message)} bloqueado (${tempoRestante}s restantes)`);
+      logMensagemNaoEnviada(message, `Cooldown (${tempoRestante}s restantes)`);
       try {
         await marcarBloqueada(message, () => retransmitirMensagemGlobal(message, ponte, { reenvio: true }));
       } catch (e) {
@@ -346,6 +351,9 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
     } else {
       const motivo = r.status === 'rejected' ? errMsg(r.reason) : 'sem id de mensagem';
       falhas.push(`${destinos[i].guildId}: ${motivo}`);
+      if (r.status === 'rejected' && !(r.reason instanceof ErroSemWebhook)) {
+        logErroServidor(destinos[i].guildId, destinos[i].plataforma, 'Falha na Entrega', motivo);
+      }
       if (r.status === 'rejected' && r.reason instanceof ErroSemWebhook) {
         tratamentos.push(avisarSemWebhook(obterPlataforma(destinos[i].plataforma), destinos[i]));
       } else if (r.status === 'rejected' && !ponte) {

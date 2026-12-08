@@ -4,6 +4,7 @@ const Bloqueio = require('../models/Bloqueio');
 const { log, errMsg } = require('../util/logger');
 const { obterDestinos } = require('../lib/cacheDestinos');
 const { removerGuildDasPontes } = require('./pontes');
+const { logErroServidor } = require('./logsGlobal');
 
 const falhasConsecutivas = new Map();
 const suspensoes = new Map();
@@ -23,6 +24,7 @@ function suspenderPorPermissao(guildId) {
   const espera = ESPERAS_SEM_PERMISSAO_MS[nivel];
   suspensoes.set(gId, { ate: Date.now() + espera, nivel });
   log.warn('DESTINO', `Servidor ${gId} sem permissão no canal conectado; envios suspensos por ${Math.round(espera / 60_000)} min.`);
+  logErroServidor(gId, null, 'Sem Permissão no Canal', `Envios suspensos por ${Math.round(espera / 60_000)} min.`);
 }
 
 function destinoSuspenso(guildId) {
@@ -52,6 +54,7 @@ async function tratarFalhaDestino(guildId, e) {
     try {
       await Guild.updateOne({ guildId: gId }, { canalId: null, pausado: false });
       log.warn('LIMPEZA', `Servidor ${gId} removido da conexão global após ${n} falhas seguidas (canal/servidor inexistente).`);
+      logErroServidor(gId, null, 'Conexão Removida', `Removido após ${n} falhas seguidas: canal ou servidor inexistente.`);
     } catch (err) {
       log.error('LIMPEZA', `Erro ao remover o servidor ${gId}`, err);
     }

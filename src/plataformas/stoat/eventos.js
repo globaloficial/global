@@ -10,7 +10,8 @@ const { tratarComando } = require('../../handlers/commandHandler');
 const { log, errMsg, descreverContexto } = require('../../util/logger');
 const api = require('./api');
 const dados = require('./dados');
-const { criarMensagemCompat } = require('./compat');
+const { criarMensagemCompat, guildCompat } = require('./compat');
+const { logServidorAdicionado } = require('../../services/logsGlobal');
 const { tratarRespostaEnquete } = require('../../services/enquete/fluxo');
 const { tratarReacaoPainelStoat } = require('./paineis');
 
@@ -131,6 +132,7 @@ async function aoEvento(evento) {
     }
     case 'ServerCreate':
       dados.guardarServidor(evento.server);
+      logServidorAdicionado('stoat', guildCompat(evento.server));
       for (const canal of evento.channels || []) dados.guardarCanal(canal);
       return;
     case 'ServerUpdate':
