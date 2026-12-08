@@ -2,6 +2,7 @@ const { emojis } = require('../../util/emojis');
 const Guild = require('../../models/Guild');
 const { log, descreverContexto } = require('../../util/logger');
 const { reagir } = require('../../util/reacoes');
+const { logMensagemNaoEnviada } = require('../logsGlobal');
 const { temLink } = require('./links');
 const { acharPalavraProibida } = require('./palavras');
 
@@ -27,6 +28,7 @@ function motivoFiltroGuild(analise, cfg) {
 
 async function bloquearPorFiltro(message, motivo) {
   log.warn('FILTRO', `${descreverContexto(message)} | ${motivo}`);
+  logMensagemNaoEnviada(message, motivo);
   const apagou = await message.delete().then(() => true).catch(() => false);
   if (!apagou) await reagir(message, [emojis.error]);
   try {

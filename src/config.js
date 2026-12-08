@@ -61,6 +61,8 @@ const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/global
 
 const PASTA_LOGS = 'logs';
 
+const LOGS_WEBHOOK_URL = String(process.env.LOGS_WEBHOOK_URL || '').trim();
+
 const PASTA_LISTAS = 'listas';
 
 // deprecado
@@ -129,6 +131,7 @@ module.exports = {
   SUPORTE_GUILD_ID,
   SUPORTE_CANAL_BOAS_VINDAS,
   PASTA_LOGS,
+  LOGS_WEBHOOK_URL,
   PASTA_LISTAS,
   MONGODB_URI,
   ARQUIVO_CONFIG,

@@ -8,6 +8,7 @@ const { obterPlataforma, plataformaDaMensagem, apagarCopia } = require('../../pl
 const { infoMensagem, semInfoDoServidor } = require('./mensagem');
 const Guild = require('../../models/Guild');
 const { erroPermanente } = require('../entrega/transporte');
+const { logMensagemEditada, logMensagemNaoEnviada } = require('../logsGlobal');
 
 async function ehMensagemOriginal(id) {
   const r = await MensagemGlobal.findOne({ msgId: String(id) }).lean();
@@ -69,9 +70,12 @@ async function sincronizarEdicao(antiga, nova) {
       await apagarCopiasDoGrupo(id);
       await completa.delete().catch(() => {});
       log.warn('FILTRO', `Edição bloqueada (msg ${id}) | ${motivo}`);
+      logMensagemNaoEnviada(completa, `Edição bloqueada: ${motivo}`);
       return;
     }
   }
+
+  logMensagemEditada(completa, antiga && antiga.content != null ? antiga.content : null);
 
   const credenciais = await carregarCredenciais(copias.filter((c) => c.webhookId));
   const guildsSemInfo = ehPonte

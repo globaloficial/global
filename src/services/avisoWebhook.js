@@ -1,5 +1,6 @@
 const { PREFIXO } = require('../config');
 const { log, errMsg } = require('../util/logger');
+const { logErroServidor } = require('./logsGlobal');
 
 const INTERVALO_AVISO_MS = 6 * 60 * 60 * 1000;
 const TEXTO_AVISO =
@@ -12,6 +13,7 @@ async function avisarSemWebhook(adaptador, destino) {
   const chave = `${adaptador.nome}:${destino.canalId}`;
   if (Date.now() - (ultimosAvisos.get(chave) || 0) < INTERVALO_AVISO_MS) return false;
   ultimosAvisos.set(chave, Date.now());
+  logErroServidor(destino.guildId, adaptador.nome, 'Sem Permissão de Webhook', `Canal ${destino.canalId}: o Global não consegue criar ou usar o webhook.`);
 
   try {
     await adaptador.enviarAviso(destino.canalId, TEXTO_AVISO);

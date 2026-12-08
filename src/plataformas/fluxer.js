@@ -10,7 +10,7 @@ const {
   editarMensagemWebhook,
   apagarCopia: apagarCopiaNoTransporte
 } = require('../services/entrega/transporte');
-const { montarEmbedGlobal, montarPayloadWebhook, montarCorpoEdicaoWebhook } = require('../services/chat/mensagem');
+const { montarEmbedGlobal, montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor } = require('../services/chat/mensagem');
 const { ErroSemWebhook } = require('../services/entrega/semWebhook');
 
 function payloadWebhookDoDestino(base, mencao, origemReply) {
@@ -130,6 +130,11 @@ function nomeServidor(guildId) {
   return guild && guild.name ? guild.name : null;
 }
 
+function iconeServidor(guildId) {
+  const guild = client.guilds.get(String(guildId));
+  return guild ? obterIconeServidor(guild) : null;
+}
+
 function enviarAnuncio(canalId, _anuncio, embed) {
   return enviarMensagem(canalId, { embeds: [embed] });
 }
@@ -169,6 +174,7 @@ module.exports = {
   buscarMensagem,
   buscarUsuario,
   nomeServidor,
+  iconeServidor,
   enviarAnuncio,
   enviarAviso,
   enviarEnquete,

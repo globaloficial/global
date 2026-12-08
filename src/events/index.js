@@ -15,6 +15,9 @@ const { iniciarStatusRotativo } = require('../services/status');
 const { tratarReacaoPainel } = require('../services/paineis');
 const { espelharReacao, removerReacao } = require('../services/reacoes');
 const { tratarRespostaEnquete } = require('../services/enquete/fluxo');
+const { logServidorAdicionado } = require('../services/logsGlobal');
+
+const servidoresConhecidos = new Set();
 
 function registrarEventos() {
   const dadosDaReacao = (payload) => {
@@ -59,7 +62,17 @@ function registrarEventos() {
     ]);
     log.ok('BOT', `Conectado como ${client.user.username} (${client.user.id}) | ${canais} servidor(es) conectado(s) | ${staffs} staff(s)`);
     iniciarStatusRotativo();
+    for (const guild of client.guilds.values()) servidoresConhecidos.add(String(guild.id));
   });
+
+  if (Events.GuildCreate) {
+    client.on(Events.GuildCreate, (guild) => {
+      const id = String(guild.id);
+      if (servidoresConhecidos.has(id)) return;
+      servidoresConhecidos.add(id);
+      logServidorAdicionado('fluxer', guild);
+    });
+  }
 
   client.on(Events.GuildDelete, async (guild) => {
     try {

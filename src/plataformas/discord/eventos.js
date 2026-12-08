@@ -14,6 +14,9 @@ const { COMANDOS_SLASH } = require('../../util/conversao');
 const { log, errMsg, descreverContexto } = require('../../util/logger');
 const { criarMensagemCompat } = require('./compat');
 const { registrarSlash, tratarInteracao } = require('./slash');
+const { logServidorAdicionado } = require('../../services/logsGlobal');
+
+const servidoresConhecidos = new Set();
 
 const CATEGORIAS = ['conexao', 'geral'];
 
@@ -95,7 +98,14 @@ function registrarEventosDiscord() {
   discordClient.once(Events.ClientReady, protegido('DISCORD', async (cliente) => {
     const conectados = await Guild.countDocuments({ canalId: { $ne: null }, plataforma: 'discord' });
     log.ok('DISCORD', `Conectado como ${cliente.user.tag} (${cliente.user.id}) | ${cliente.guilds.cache.size} servidor(es) | ${conectados} conectado(s) ao global`);
+    for (const guild of cliente.guilds.cache.values()) servidoresConhecidos.add(guild.id);
     await registrarSlash(cliente);
+  }));
+
+  discordClient.on(Events.GuildCreate, protegido('LOGS', async (guild) => {
+    if (servidoresConhecidos.has(guild.id)) return;
+    servidoresConhecidos.add(guild.id);
+    logServidorAdicionado('discord', guild);
   }));
 
   discordClient.on(Events.GuildDelete, protegido('LIMPEZA', async (guild) => {
