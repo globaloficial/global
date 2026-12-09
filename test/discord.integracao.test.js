@@ -65,7 +65,8 @@ test('mensagem do Discord chega no Fluxer com menções neutralizadas e rótulo 
   assert.equal(noFluxer.length, 2);
   for (const c of noFluxer) {
     assert.match(c.opcoes.content, /^oi @usuário :rir:\n-# Servidor g3 · /);
-    assert.match(c.opcoes.content, /https:\/\/discord\.com\/users\//);
+    assert.match(c.opcoes.content, /Perfil indisponível\. \[Por quê\?\]\(<https:\/\/docs\.globalbot\.site\/updates\/16>\)/);
+    assert.doesNotMatch(c.opcoes.content, /discord\.com\/users/);
   }
 
   const noDiscord = discord.copiasVivas();
