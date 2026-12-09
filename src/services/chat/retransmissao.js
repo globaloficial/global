@@ -1,4 +1,3 @@
-const { COOLDOWN_TEMPO } = require('../../config');
 const { emojis } = require('../../util/emojis');
 const MensagemGlobal = require('../../models/MensagemGlobal');
 const { registrarMensagem } = require('../totais');
@@ -20,10 +19,8 @@ const { ErroSemWebhook } = require('../entrega/semWebhook');
 const { avisarSemWebhook } = require('../avisoWebhook');
 const { infoMensagem, semInfoDoServidor } = require('./mensagem');
 const { prepararAnexos } = require('./anexos');
-const { marcarBloqueada } = require('../cooldownReenvio');
 const { lembrarMensagem, logMensagemNaoEnviada, logErroServidor } = require('../logsGlobal');
 
-const cooldownUsuarios = new Map();
 
 const LIMITE_PREVIA = 30;
 
@@ -132,7 +129,6 @@ function cancelarRetransmissao(grupoId) {
 async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   const reenvio = Boolean(opcoes && opcoes.reenvio);
   const autor = message.author;
-  const agora = Date.now();
   const origem = plataformaDaMensagem(message);
   const info = await infoMensagem(message);
   const { guildId: guildIdOrigem, urlMidia } = info;
@@ -177,23 +173,6 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
       return;
     }
   }
-
-  if (!reenvio && cooldownUsuarios.has(autor.id)) {
-    const tempoDecorrido = agora - cooldownUsuarios.get(autor.id);
-    if (tempoDecorrido < COOLDOWN_TEMPO) {
-      const tempoRestante = ((COOLDOWN_TEMPO - tempoDecorrido) / 1000).toFixed(1);
-      log.warn('COOLDOWN', `${descreverContexto(message)} bloqueado (${tempoRestante}s restantes)`);
-      logMensagemNaoEnviada(message, `Cooldown (${tempoRestante}s restantes)`);
-      try {
-        await marcarBloqueada(message, () => retransmitirMensagemGlobal(message, ponte, { reenvio: true }));
-      } catch (e) {
-        log.error('COOLDOWN', 'Erro ao reagir à mensagem bloqueada', e);
-      }
-      return;
-    }
-  }
-
-  cooldownUsuarios.set(autor.id, agora);
 
   if (!staff) {
     const motivoMidia = await checarMidia(message);

@@ -14,7 +14,7 @@ function analisarConteudo(texto) {
 async function configDaGuild(guildId) {
   const row = await Guild.findOne({ guildId: String(guildId) }).lean();
   return {
-    filtrarPalavroes: !row || row.filtrarPalavroes !== false,
+    filtrarPalavroes: Boolean(row && row.filtrarPalavroes === true),
     filtrarLinks: !!(row && row.filtrarLinks)
   };
 }

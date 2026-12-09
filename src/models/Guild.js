@@ -7,7 +7,7 @@ const guildSchema = new Schema(
     plataforma: { type: String, enum: ['fluxer', 'discord', 'stoat', null], default: null },
     canalId: { type: String, default: null },
     pausado: { type: Boolean, default: false },
-    filtrarPalavroes: { type: Boolean, default: true },
+    filtrarPalavroes: { type: Boolean, default: false },
     filtrarLinks: { type: Boolean, default: false },
     cor: { type: Number, default: null },
     ocultarServidor: { type: Boolean, default: false },

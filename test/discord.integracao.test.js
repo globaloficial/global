@@ -65,13 +65,15 @@ test('mensagem do Discord chega no Fluxer com menções neutralizadas e rótulo 
   assert.equal(noFluxer.length, 2);
   for (const c of noFluxer) {
     assert.match(c.opcoes.content, /^oi @usuário :rir:\n-# Servidor g3 · /);
-    assert.match(c.opcoes.content, /Perfil indisponível\. \[Por quê\?\]\(<https:\/\/docs\.globalbot\.site\/updates\/16>\)/);
-    assert.doesNotMatch(c.opcoes.content, /discord\.com\/users/);
+    assert.match(c.opcoes.content, /\[Ver perfil\]\(<https:\/\/discord\.com\/users\/[^>]+>\)/);
+    assert.doesNotMatch(c.opcoes.content, /Perfil indisponível/);
   }
 
   const noDiscord = discord.copiasVivas();
   assert.equal(noDiscord.length, 1);
   assert.match(noDiscord[0].opcoes.content, /^oi <@123456789012345678> <:rir:999>\n-# Servidor g3 · /);
+  assert.match(noDiscord[0].opcoes.content, /Perfil indisponível\. \[Por quê\?\]\(<https:\/\/docs\.globalbot\.site\/updates\/16>\)/);
+  assert.doesNotMatch(noDiscord[0].opcoes.content, /discord\.com\/users/);
 });
 
 test('Discord usa webhook com nome seguro, reaproveita o webhook e prefixa reply com link', async () => {

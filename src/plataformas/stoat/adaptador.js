@@ -6,7 +6,6 @@ const dados = require('./dados');
 const fila = require('./fila');
 const { criarMensagemCompat, criarUsuarioCompat, enviarComArquivos, emojiDaReacao } = require('./compat');
 const { CONTEUDO_MAX, limitar, limparTexto, corHex, embedParaStoat } = require('./texto');
-const { TEXTO_PERFIL_INDISPONIVEL } = require('../../services/chat/mensagem');
 
 const NOME_MASCARA_MAX = 32;
 const TITULO_EMBED_MAX = 100;
@@ -34,7 +33,6 @@ function rodapeDe(info) {
   const partes = [];
   if (!info.ocultarServidor) partes.push(escaparItalico(info.nomeServidor));
   if (!info.ocultarPerfil && info.perfilUrl) partes.push(`[Ver perfil](<${info.perfilUrl}>)`);
-  if (!info.ocultarPerfil && info.perfilIndisponivel) partes.push(TEXTO_PERFIL_INDISPONIVEL);
   return partes.length ? `*${partes.join(' · ')}*` : '';
 }
 

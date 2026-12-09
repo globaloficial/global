@@ -69,7 +69,7 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
       { name: `${chave(!!config.canalId)} Canal da Conexão Global:`, value: canal, inline: true },
       { name: `${chave(webhook)} Modo de envio:`, value: webhook ? 'Webhook *(Personalizado)*' : 'Embed *(Padrão)*', inline: true },
       { name: `${chave(webhook && !!config.webhookId)} Estado do Webhook:`, value: estadoDoWebhook(config), inline: true },
-      { name: `${chave(config.filtrarPalavroes !== false)} Filtro de Palavrões:`, value: `${config.filtrarPalavroes !== false ? 'Ativo' : 'Desativado'} *(por padrão)*`, inline: true },
+      { name: `${chave(config.filtrarPalavroes === true)} Filtro de Palavrões:`, value: `${config.filtrarPalavroes === true ? 'Ativo' : 'Desativado'} *(por padrão)*`, inline: true },
       { name: `${chave(!webhook && !!config.mostrarIcone)} Ícone do Servidor (Embed):`, value: icone, inline: true },
       { name: `${chave(infoVisivel(config))} Informações de Mensagens:`, value: informacoes, inline: true },
       { name: `${chave(!config.ocultarInfoRecebida)} Info. dos Outros Servidores:`, value: `${config.ocultarInfoRecebida ? 'Oculta' : 'Visível'} *(nome do servidor e link do perfil nas mensagens que chegam neste canal, oculte para deixar cada mensagem mais limpa)*`, inline: true }
@@ -93,7 +93,7 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
 
 function embedAutomod(config = {}, plataforma = 'fluxer') {
   const discord = plataforma === 'discord';
-  const palavroes = config.filtrarPalavroes !== false;
+  const palavroes = config.filtrarPalavroes === true;
   const links = !!config.filtrarLinks;
 
   const principal = new EmbedBuilder()
@@ -179,7 +179,7 @@ const TIPOS = {
     embeds: embedAutomod,
     reacoes: [REACAO_PALAVROES, REACAO_LINKS],
     alteracao(emoji, config) {
-      if (mesmoEmoji(emoji, REACAO_PALAVROES)) return { filtrarPalavroes: config.filtrarPalavroes === false };
+      if (mesmoEmoji(emoji, REACAO_PALAVROES)) return { filtrarPalavroes: config.filtrarPalavroes !== true };
       if (mesmoEmoji(emoji, REACAO_LINKS)) return { filtrarLinks: !config.filtrarLinks };
       return null;
     }

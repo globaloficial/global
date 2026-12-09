@@ -35,7 +35,7 @@ function montarStatus(config) {
     config.canalId ? `${INFO} Modo de envio: **${modoDoServidor(config)}**` : null,
     config.canalId ? estadoDoWebhook(config) : null,
     config.canalId ? '' : null,
-    `${config.filtrarPalavroes !== false ? LIGADO : DESLIGADO} **Filtro de palavrões**`,
+    `${config.filtrarPalavroes === true ? LIGADO : DESLIGADO} **Filtro de palavrões**`,
     `${config.filtrarLinks ? LIGADO : DESLIGADO} **Filtro de links**`,
     `${config.ocultarServidor ? DESLIGADO : LIGADO} **Nome do servidor** nas mensagens`,
     `${config.ocultarPerfil ? DESLIGADO : LIGADO} **Link do perfil** nas mensagens`,

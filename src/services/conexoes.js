@@ -35,7 +35,7 @@ async function desligar(conexao) {
   if (conexao.tipo === 'global') {
     await Guild.updateOne(
       { guildId: conexao.guildId, canalId: conexao.canalId },
-      { canalId: null, pausado: false, filtrarPalavroes: true, filtrarLinks: false }
+      { canalId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false }
     );
     limparFalhasDestino(conexao.guildId);
     return;

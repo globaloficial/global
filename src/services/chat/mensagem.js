@@ -64,8 +64,15 @@ const URL_PERFIL_INDISPONIVEL = 'https://docs.globalbot.site/updates/16';
 const TEXTO_PERFIL_INDISPONIVEL = `Perfil indisponível. [Por quê?](<${URL_PERFIL_INDISPONIVEL}>)`;
 
 function urlDoPerfil(plataforma, autorId) {
-  if (plataforma === 'stoat' || plataforma === 'discord') return null;
-  return `https://web.fluxer.app/users/${autorId}`;
+  if (plataforma === 'stoat') return null;
+  return plataforma === 'discord'
+    ? `https://discord.com/users/${autorId}`
+    : `https://web.fluxer.app/users/${autorId}`;
+}
+
+function infoParaDestinoDiscord(info) {
+  if (info.plataforma !== 'discord') return info;
+  return { ...info, perfilUrl: null, perfilIndisponivel: true };
 }
 
 async function infoMensagem(message) {
@@ -110,7 +117,6 @@ async function infoMensagem(message) {
     authorText = `${etiqueta} - ${ROTULO_BADGE[badge]}`;
   }
   const perfilUrl = urlDoPerfil(plataforma, autor.id);
-  const perfilIndisponivel = plataforma === 'discord';
   const avatarUrl = autor.displayAvatarURL ? autor.displayAvatarURL() : null;
 
   return {
@@ -129,7 +135,6 @@ async function infoMensagem(message) {
     authorText,
     corEmbed,
     perfilUrl,
-    perfilIndisponivel,
     avatarUrl
   };
 }
@@ -220,5 +225,5 @@ module.exports = {
   montarCorpoEdicaoWebhook,
   obterIconeServidor,
   urlDoPerfil,
-  TEXTO_PERFIL_INDISPONIVEL
+  infoParaDestinoDiscord
 };

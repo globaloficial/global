@@ -98,7 +98,7 @@ async function carregarDestinosAtivos() {
       guildId: g.guildId,
       plataforma: g.plataforma || 'fluxer',
       canalId: g.canalId,
-      filtrarPalavroes: g.filtrarPalavroes !== false,
+      filtrarPalavroes: g.filtrarPalavroes === true,
       filtrarLinks: !!g.filtrarLinks,
       webhookId: g.webhookId || null,
       webhookToken: g.webhookToken || null,

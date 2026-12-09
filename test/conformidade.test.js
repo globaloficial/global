@@ -39,9 +39,9 @@ test('reconhece canal 18+, override 18+ e servidor 18+', () => {
   assert.equal(origemAdulta({ channel: { nsfw: false }, guild: null }), false);
 });
 
-test('servidor sem configuração já nasce com o filtro de palavras ligado', async () => {
+test('servidor sem configuração já nasce com o filtro de palavras desligado', async () => {
   const cfg = await configDaGuild('servidor-novo');
-  assert.equal(cfg.filtrarPalavroes, true);
+  assert.equal(cfg.filtrarPalavroes, false);
   assert.equal(cfg.filtrarLinks, false);
 });
 
