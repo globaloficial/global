@@ -5,7 +5,7 @@ const { log, errMsg } = require('../../util/logger');
 const { ehRateLimit, marcarEnvio } = require('../../util/ratelimit');
 const { emojiDiscord } = require('./emojis');
 const { nomeWebhookDiscord, limitar, textoDoBotParaDiscord } = require('../../util/conversao');
-const { montarEmbedJson, montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor } = require('../../services/chat/mensagem');
+const { montarEmbedJson, montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor, infoParaDestinoDiscord } = require('../../services/chat/mensagem');
 const { ErroSemWebhook } = require('../../services/entrega/semWebhook');
 const { statusDe } = require('../../services/entrega/fila');
 const fila = require('./fila');
@@ -19,7 +19,8 @@ function linkDaMensagem(guildId, canalId, msgId) {
   return `https://discord.com/channels/${guildId}/${canalId}/${msgId}`;
 }
 
-function criarPreparo({ message, info, obterAnexos, conteudo, rotulo }) {
+function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotulo }) {
+  const info = infoParaDestinoDiscord(infoOriginal);
   const opcoes = { conteudo, rotulo };
   const embed = montarEmbedJson(message, info, opcoes);
   let payloadPronto = null;
@@ -182,7 +183,8 @@ async function entregar(destino, entrega) {
   return porWebhook;
 }
 
-function montarEdicao(message, info, opcoes) {
+function montarEdicao(message, infoOriginal, opcoes) {
+  const info = infoParaDestinoDiscord(infoOriginal);
   return {
     corpoEmbed: { embeds: [montarEmbedJson(message, info, opcoes)], allowed_mentions: { parse: [] } },
     corpoWebhook: montarCorpoEdicaoWebhook(message, info, opcoes)

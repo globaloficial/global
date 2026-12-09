@@ -28,7 +28,7 @@ function visaoDaConfig(config, bloqueado) {
     conectado: Boolean(c.canalId),
     canalId: c.canalId || null,
     pausado: Boolean(c.pausado),
-    filtrarPalavroes: c.filtrarPalavroes !== false,
+    filtrarPalavroes: c.filtrarPalavroes === true,
     filtrarLinks: Boolean(c.filtrarLinks),
     ocultarServidor: Boolean(c.ocultarServidor),
     ocultarPerfil: Boolean(c.ocultarPerfil),
@@ -175,7 +175,7 @@ async function montarAlteracoes(usuario, plataforma, guild, atual, corpo) {
 
   if ('canalId' in corpo) {
     if (corpo.canalId === null) {
-      Object.assign(novo, { canalId: null, pausado: false, filtrarPalavroes: true, filtrarLinks: false });
+      Object.assign(novo, { canalId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false });
     } else {
       if (String(corpo.canalId) !== atual.canalId) await validarCanal(plataforma, guild, corpo.canalId);
       novo.canalId = String(corpo.canalId);
