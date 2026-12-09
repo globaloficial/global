@@ -60,11 +60,12 @@ function montarNomeWebhook(nickname, username, discriminator, rotulo, origem) {
   return `${prefixo}${nick}${sufixo}`.slice(0, NOME_WEBHOOK_MAX);
 }
 
+const URL_PERFIL_INDISPONIVEL = 'https://docs.globalbot.site/updates/16';
+const TEXTO_PERFIL_INDISPONIVEL = `Perfil indisponível. [Por quê?](<${URL_PERFIL_INDISPONIVEL}>)`;
+
 function urlDoPerfil(plataforma, autorId) {
-  if (plataforma === 'stoat') return null;
-  return plataforma === 'discord'
-    ? `https://discord.com/users/${autorId}`
-    : `https://web.fluxer.app/users/${autorId}`;
+  if (plataforma === 'stoat' || plataforma === 'discord') return null;
+  return `https://web.fluxer.app/users/${autorId}`;
 }
 
 async function infoMensagem(message) {
@@ -109,6 +110,7 @@ async function infoMensagem(message) {
     authorText = `${etiqueta} - ${ROTULO_BADGE[badge]}`;
   }
   const perfilUrl = urlDoPerfil(plataforma, autor.id);
+  const perfilIndisponivel = plataforma === 'discord';
   const avatarUrl = autor.displayAvatarURL ? autor.displayAvatarURL() : null;
 
   return {
@@ -127,6 +129,7 @@ async function infoMensagem(message) {
     authorText,
     corEmbed,
     perfilUrl,
+    perfilIndisponivel,
     avatarUrl
   };
 }
@@ -136,6 +139,7 @@ function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
   const partes = [];
   if (!info.ocultarServidor) partes.push(escaparMarkdown(info.nomeServidor));
   if (!info.ocultarPerfil && info.perfilUrl) partes.push(`[Ver perfil](<${info.perfilUrl}>)`);
+  if (!info.ocultarPerfil && info.perfilIndisponivel) partes.push(TEXTO_PERFIL_INDISPONIVEL);
   const rodape = partes.length ? `-# ${partes.join(' · ')}` : '';
   const texto = [conteudo || '', ...links].filter(Boolean).join('\n');
   const limite = CONTEUDO_MAX - rodape.length - RESERVA_MENCAO;
@@ -215,5 +219,6 @@ module.exports = {
   montarPayloadWebhook,
   montarCorpoEdicaoWebhook,
   obterIconeServidor,
-  urlDoPerfil
+  urlDoPerfil,
+  TEXTO_PERFIL_INDISPONIVEL
 };
