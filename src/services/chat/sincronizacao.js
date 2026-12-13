@@ -6,6 +6,7 @@ const { carregarCredenciais } = require('../webhooks');
 const { converterConteudo } = require('../../util/conversao');
 const { obterPlataforma, plataformaDaMensagem, apagarCopia } = require('../../plataformas');
 const { infoMensagem, semInfoDoServidor } = require('./mensagem');
+const { pontePorCodigo } = require('../pontes');
 const Guild = require('../../models/Guild');
 const { erroPermanente } = require('../entrega/transporte');
 const { logMensagemEditada, logMensagemNaoEnviada } = require('../logsGlobal');
@@ -59,10 +60,11 @@ async function sincronizarEdicao(antiga, nova) {
   const completa = await adaptadorOrigem.buscarMensagem(String(nova.channelId), id);
   if (!completa.author || completa.author.bot) return;
 
-  const info = await infoMensagem(completa);
-  const analise = analisarConteudo(completa.content);
   const copias = await MensagemGlobal.find({ grupoId: id, msgId: { $ne: id } }).lean();
-  const ehPonte = copias.some((c) => c.ponteId);
+  const ponteId = (copias.find((c) => c.ponteId) || {}).ponteId || null;
+  const ehPonte = Boolean(ponteId);
+  const info = await infoMensagem(completa, ponteId);
+  const analise = analisarConteudo(completa.content);
 
   if (!ehPonte && !(await ehStaffOuDono(completa.author.id))) {
     const motivo = motivoFiltroGuild(analise, await configDaGuild(info.guildId));
@@ -78,8 +80,9 @@ async function sincronizarEdicao(antiga, nova) {
   logMensagemEditada(completa, antiga && antiga.content != null ? antiga.content : null);
 
   const credenciais = await carregarCredenciais(copias.filter((c) => c.webhookId));
+  const ponteAtual = ehPonte ? await pontePorCodigo(ponteId) : null;
   const guildsSemInfo = ehPonte
-    ? new Set()
+    ? new Set(((ponteAtual && ponteAtual.participantes) || []).filter((p) => p.ocultarInfoRecebida).map((p) => p.guildId))
     : new Set((await Guild.find({ guildId: { $in: copias.map((c) => c.guildId) }, ocultarInfoRecebida: true }).select('guildId').lean()).map((g) => g.guildId));
 
   const edicoes = new Map();

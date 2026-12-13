@@ -10,6 +10,11 @@ const participanteSchema = new Schema(
     webhookToken: { type: String, default: null },
     webhookCanalId: { type: String, default: null },
     pausado: { type: Boolean, default: false },
+    modoEnvio: { type: String, enum: ['embed', 'webhook'], default: null },
+    ocultarServidor: { type: Boolean, default: false },
+    ocultarPerfil: { type: Boolean, default: false },
+    ocultarInfoRecebida: { type: Boolean, default: false },
+    mostrarIcone: { type: Boolean, default: false },
     entrouEm: { type: Number, default: () => Date.now() }
   },
   { _id: false }

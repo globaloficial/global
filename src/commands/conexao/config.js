@@ -4,6 +4,8 @@ const { idDoServidor } = require('../../util/ids');
 const { log, descreverContexto } = require('../../util/logger');
 const { temPermissaoConfig } = require('../../services/permissoes');
 const { abrirPainel } = require('../../services/paineis');
+const { lerConfig, gravarConfig } = require('../../services/configAlvo');
+const { pontePorCanal, pontesDoServidor } = require('../../services/pontes');
 const { erro, semConexao, SEM_PERMISSAO } = require('../../util/respostas');
 
 const LIGADO = '<:togglefill:1562606683371339783>';
@@ -24,7 +26,7 @@ function estadoDoWebhook(config) {
 
 function montarStatus(config) {
   const conexao = config.canalId
-    ? `${INFO} Conexão global: <#${config.canalId}>${config.pausado ? ' (pausada)' : ''}`
+    ? `${INFO} ${config.ponteId ? `Ponte ${config.ponteId}` : 'Conexão global'}: <#${config.canalId}>${config.pausado ? ' (pausada)' : ''}`
     : `${INFO} Este servidor não está conectado, use \`${PREFIXO}conectar\`.`;
 
   return [
@@ -35,15 +37,28 @@ function montarStatus(config) {
     config.canalId ? `${INFO} Modo de envio: **${modoDoServidor(config)}**` : null,
     config.canalId ? estadoDoWebhook(config) : null,
     config.canalId ? '' : null,
-    `${config.filtrarPalavroes === true ? LIGADO : DESLIGADO} **Filtro de palavrões**`,
-    `${config.filtrarLinks ? LIGADO : DESLIGADO} **Filtro de links**`,
+    config.ponteId ? null : `${config.filtrarPalavroes === true ? LIGADO : DESLIGADO} **Filtro de palavrões**`,
+    config.ponteId ? null : `${config.filtrarLinks ? LIGADO : DESLIGADO} **Filtro de links**`,
     `${config.ocultarServidor ? DESLIGADO : LIGADO} **Nome do servidor** nas mensagens`,
     `${config.ocultarPerfil ? DESLIGADO : LIGADO} **Link do perfil** nas mensagens`,
     `${config.ocultarInfoRecebida ? DESLIGADO : LIGADO} **Info dos outros servidores** nas mensagens que chegam aqui`,
     `-# Use ${PREFIXO}config modo embed|webhook para trocar como as mensagens chegam aqui.`,
     `-# Use ${PREFIXO}config servidor mostrar|ocultar, ${PREFIXO}config perfil mostrar|ocultar e ${PREFIXO}config recebidas mostrar|ocultar.`,
-    `-# Altere os filtros com \`${PREFIXO}automod\` e pause com \`${PREFIXO}pausar\`.`
+    config.ponteId ? null : `-# Altere os filtros com \`${PREFIXO}automod\` e pause com \`${PREFIXO}pausar\`.`
   ].filter((linha) => linha !== null).join('\n');
+}
+
+async function resolverPonte(message, guildId) {
+  const canalId = String((message.channel && message.channel.id) || message.channelId || '');
+  const doCanal = canalId ? await pontePorCanal(canalId) : null;
+  if (doCanal) return { ponteId: doCanal.codigo };
+
+  if (await Guild.exists({ guildId: String(guildId), canalId: { $ne: null } })) return { ponteId: null };
+
+  const doServidor = await pontesDoServidor(guildId);
+  if (doServidor.length === 1) return { ponteId: doServidor[0].codigo };
+  if (doServidor.length > 1) return { ambigua: true };
+  return { ponteId: null, semConexao: true };
 }
 
 module.exports = {
@@ -55,18 +70,24 @@ module.exports = {
     const guildId = idDoServidor(message);
     if (!guildId) return;
 
+    const alvo = await resolverPonte(message, guildId);
+    if (alvo.ambigua) {
+      await message.reply(erro('Este servidor tem mais de uma ponte', `Use \`${PREFIXO}config\` dentro do canal da ponte que você quer configurar.`));
+      return;
+    }
+    const { ponteId } = alvo;
+
     if (args.length === 0) {
       if (!(await temPermissaoConfig(message))) {
         log.warn('CONFIG', `Permissão negada para ${descreverContexto(message)}`);
         await message.reply(SEM_PERMISSAO.painel);
         return;
       }
-      const conectada = await Guild.exists({ guildId: String(guildId), canalId: { $ne: null } });
-      if (!conectada) {
+      if (alvo.semConexao) {
         await message.reply(semConexao(PREFIXO));
         return;
       }
-      const aberto = await abrirPainel(message, 'config', guildId);
+      const aberto = await abrirPainel(message, 'config', guildId, ponteId);
       if (!aberto) {
         await message.reply(erro(
           'Não consegui abrir o painel',
@@ -82,7 +103,7 @@ module.exports = {
         return;
       }
       const modo = args[1].toLowerCase();
-      await Guild.findOneAndUpdate({ guildId: String(guildId) }, { modoEnvio: modo }, { upsert: true, setDefaultsOnInsert: true });
+      await gravarConfig(guildId, ponteId, { modoEnvio: modo });
       log.ok('CONFIG', `modo de envio = ${modo} | ${descreverContexto(message)}`);
       await message.reply(`<:checkboxcirclefill:1562606683371339777> As mensagens do Global agora chegam aqui em **${modo}**.${modo === 'webhook' ? '\n-# O Global precisa da permissão **Gerenciar Webhooks** neste canal.' : ''}`);
       return;
@@ -99,13 +120,12 @@ module.exports = {
     }
 
     if (campo && ocultar !== null) {
-      await Guild.findOneAndUpdate({ guildId: String(guildId) }, { [campo]: ocultar }, { upsert: true, setDefaultsOnInsert: true });
+      await gravarConfig(guildId, ponteId, { [campo]: ocultar });
       log.ok('CONFIG', `${campo} = ${ocultar} | ${descreverContexto(message)}`);
       await message.reply(`<:checkboxcirclefill:1562606683371339777> ${{ ocultarServidor: 'Nome do servidor', ocultarPerfil: 'Link do perfil', ocultarInfoRecebida: 'Info dos outros servidores' }[campo]} ${ocultar ? 'oculto' : 'visível'} ${campo === 'ocultarInfoRecebida' ? 'nas mensagens que chegam aqui' : 'nas mensagens enviadas daqui'}.`);
       return;
     }
 
-    const config = await Guild.findOne({ guildId: String(guildId) }).lean();
-    await message.reply(montarStatus(config || {}));
+    await message.reply(montarStatus(await lerConfig(guildId, ponteId)));
   }
 };

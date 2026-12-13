@@ -130,7 +130,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   const reenvio = Boolean(opcoes && opcoes.reenvio);
   const autor = message.author;
   const origem = plataformaDaMensagem(message);
-  const info = await infoMensagem(message);
+  const info = await infoMensagem(message, ponte ? ponte.codigo : null);
   const { guildId: guildIdOrigem, urlMidia } = info;
   lembrarMensagem(message);
 
@@ -253,7 +253,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
       return adaptador.entregar(destino, {
         message,
         info,
-        preparo: preparoDe(adaptador.nome, !ponte && Boolean(destino.ocultarInfoRecebida)),
+        preparo: preparoDe(adaptador.nome, Boolean(destino.ocultarInfoRecebida)),
         mencao,
         origemReply,
         alvoReply,

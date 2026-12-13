@@ -3,6 +3,7 @@ const { client } = require('../../lib/client');
 const { DONO_ID, MUBI_ID, COR_EMBED_MUBI, ROTULO_BADGE, ehDev, NOME_WEBHOOK_MAX } = require('../../config');
 const User = require('../../models/User');
 const Guild = require('../../models/Guild');
+const { configDoParticipante } = require('../pontes');
 const { corDaBadge, badgeAtiva } = require('../badges');
 const { limitar } = require('../../util/conversao');
 
@@ -75,7 +76,7 @@ function infoParaDestinoDiscord(info) {
   return { ...info, perfilUrl: null, perfilIndisponivel: true };
 }
 
-async function infoMensagem(message) {
+async function infoMensagem(message, ponteId = null) {
   const autor = message.author;
   const plataforma = message.plataforma || 'fluxer';
   const guildId = String(message.guildId || (message.guild ? message.guild.id : '0'));
@@ -85,7 +86,9 @@ async function infoMensagem(message) {
   const nickname = autor.globalName || autor.displayName || autor.username;
   const username = autor.username;
 
-  const config = await Guild.findOne({ guildId }).select('ocultarServidor ocultarPerfil mostrarIcone cor').lean();
+  const config = ponteId
+    ? await configDoParticipante(ponteId, guildId)
+    : await Guild.findOne({ guildId }).select('ocultarServidor ocultarPerfil mostrarIcone cor').lean();
   const usuario = await User.findOne({ userId: String(autor.id) }).select('staff badges selectedBadge').lean();
   const badge = badgeAtiva(usuario);
 
