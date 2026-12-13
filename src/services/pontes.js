@@ -182,6 +182,23 @@ async function definirPausaDoParticipante(codigo, guildId, pausado) {
   return true;
 }
 
+async function definirConfigDoParticipante(codigo, guildId, campos) {
+  const ponte = await pontePorCodigo(codigo);
+  if (!ponte) return false;
+  const participantes = ponte.participantes.map((p) => (
+    p.guildId === String(guildId) ? { ...p, ...campos } : p
+  ));
+  await salvar({ ...ponte, participantes });
+  return true;
+}
+
+async function configDoParticipante(codigo, guildId) {
+  const ponte = await pontePorCodigo(codigo);
+  if (!ponte) return null;
+  const participante = ponte.participantes.find((p) => p.guildId === String(guildId));
+  return participante ? { ...participante, ponteId: ponte.codigo } : null;
+}
+
 function participanteDoCanal(ponte, canalId) {
   return ponte.participantes.find((p) => p.canalId === String(canalId)) || null;
 }
@@ -207,6 +224,8 @@ function destinosDaPonte(ponte, guildIdOrigem) {
       webhookId: p.webhookId || null,
       webhookToken: p.webhookToken || null,
       webhookCanalId: p.webhookCanalId || null,
+      modoEnvio: p.modoEnvio || null,
+      ocultarInfoRecebida: !!p.ocultarInfoRecebida,
       ponteId: ponte.codigo
     }));
 }
@@ -228,6 +247,8 @@ module.exports = {
   destinosDaPonte,
   definirWebhookDoParticipante,
   definirPausaDoParticipante,
+  definirConfigDoParticipante,
+  configDoParticipante,
   participanteDoCanal,
   credenciaisDasPontes,
   carregarPontes: carregar,

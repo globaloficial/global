@@ -18,9 +18,9 @@ const EMOJI_DA_CHAVE = {
 
 const CHAVE_DO_EMOJI = Object.fromEntries(Object.entries(EMOJI_DA_CHAVE).map(([chave, nome]) => [IDS[nome], chave]));
 
-async function abrirPainelStoat(message, tipo, embeds, chaves, guildId) {
+async function abrirPainelStoat(message, tipo, embeds, chaves, guildId, ponteId = null) {
   const painel = await enviarComArquivos(message.channelId, { embeds });
-  await Painel.create({ messageId: String(painel._id), guildId: String(guildId), userId: String(message.author.id), tipo });
+  await Painel.create({ messageId: String(painel._id), guildId: String(guildId), ponteId, userId: String(message.author.id), tipo });
   for (const chave of chaves) {
     await api.reagirMensagem(message.channelId, painel._id, IDS[EMOJI_DA_CHAVE[chave]]);
   }
@@ -37,7 +37,7 @@ async function tratarReacaoPainelStoat(evento) {
   const servidor = await dados.obterServidor(painel.guildId).catch(() => null);
   if (!(await podeGerenciar(servidor, evento.user_id))) return false;
 
-  const resultado = await alterarPainelPorChave(painel.tipo, chave, painel.guildId, 'stoat');
+  const resultado = await alterarPainelPorChave(painel.tipo, chave, painel.guildId, 'stoat', painel.ponteId || null);
   if (!resultado) return false;
 
   try {

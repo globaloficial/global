@@ -13,7 +13,7 @@ async function negar(interacao, texto) {
 }
 
 async function tratarPainel(interacao, partes) {
-  const [, tipo, chave, donoId] = partes;
+  const [, tipo, chave, donoId, ponteId = null] = partes;
   if (interacao.user.id !== donoId) {
     await negar(interacao, 'Só quem abriu este painel pode usar os botões, use o comando para abrir o seu.');
     return;
@@ -22,12 +22,12 @@ async function tratarPainel(interacao, partes) {
     await negar(interacao, SEM_PERMISSAO.painel);
     return;
   }
-  const resultado = await alterarPainelPorChave(tipo, chave, interacao.guildId);
+  const resultado = await alterarPainelPorChave(tipo, chave, interacao.guildId, 'discord', ponteId);
   if (!resultado) {
     await interacao.deferUpdate();
     return;
   }
-  await interacao.update(normalizarResposta({ embeds: resultado.embeds, botoes: botoesDoPainel(tipo, donoId) }));
+  await interacao.update(normalizarResposta({ embeds: resultado.embeds, botoes: botoesDoPainel(tipo, donoId, ponteId) }));
 }
 
 async function tratarComandoDoBotao(interacao, partes) {

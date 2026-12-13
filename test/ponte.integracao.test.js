@@ -146,3 +146,35 @@ test('dono pode remover e encerrar; sair do servidor limpa as pontes', async () 
   await comando.execute(novoDono, ['encerrar', ponte.codigo]);
   assert.equal(await pontes.pontePorCodigo(ponte.codigo), null);
 });
+
+test('g.config funciona em ponte e a config do participante vale na entrega', async () => {
+  await limpar();
+  H.popularDestinos(0);
+  const config = require('../src/commands/conexao/config');
+
+  const a = ctx('g1', 'c1');
+  await comando.execute(a, ['criar']);
+  const codigo = a.respostas[0].match(/`([A-Z0-9]{4}-[A-Z0-9]{4})`/)[1];
+  const b = ctx('g3', 'c3', 'discord');
+  await comando.execute(b, ['entrar', codigo]);
+
+  const c = ctx('g1', 'c1');
+  c.channel.send = async () => ({ id: 'painel-1', react: async () => {}, delete: async () => {} });
+  await config.execute(c, ['modo', 'embed']);
+  await config.execute(c, ['perfil', 'ocultar']);
+  await config.execute(c, ['recebidas', 'ocultar']);
+  await config.execute(c, ['servidor', 'ocultar']);
+  assert.equal(c.respostas.length, 4);
+  assert.doesNotMatch(c.respostas.join('\n'), /precisa|conectar|erro/);
+
+  const participante = (await pontes.pontePorCodigo(codigo)).participantes.find((p) => p.guildId === 'g1');
+  assert.equal(participante.modoEnvio, 'embed');
+  assert.equal(participante.ocultarPerfil, true);
+  assert.equal(participante.ocultarInfoRecebida, true);
+  assert.equal(participante.ocultarServidor, true);
+
+  const destinos = pontes.destinosDaPonte(await pontes.pontePorCodigo(codigo), 'g3');
+  assert.equal(destinos.length, 1);
+  assert.equal(destinos[0].modoEnvio, 'embed');
+  assert.equal(destinos[0].ocultarInfoRecebida, true);
+});

@@ -1,6 +1,6 @@
 const { EmbedBuilder } = require('@fluxerjs/core');
 const { client } = require('../lib/client');
-const Guild = require('../models/Guild');
+const { lerConfig, gravarConfig } = require('./configAlvo');
 const Painel = require('../models/Painel');
 const { MODO_ENVIO, ehDev, PREFIXO } = require('../config');
 const { membroPodeGerenciarCanais } = require('./permissoes');
@@ -56,6 +56,7 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
   const discord = plataforma === 'discord';
   const webhook = modoDoServidor(config) === 'webhook';
   const canal = config.canalId ? `<#${config.canalId}>` : `Não conectado, use \`${PREFIXO}conectar\``;
+  const rotuloCanal = config.ponteId ? `Canal da Ponte ${config.ponteId}:` : 'Canal da Conexão Global:';
   const icone = webhook
     ? 'Desativado automaticamente *(incompatibilidade por Webhooks, altere para o modo Embed para habilitar)*'
     : `${config.mostrarIcone ? 'Ativado' : 'Desativado'} *(aparece no rodapé das mensagens em embed)*`;
@@ -66,7 +67,7 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
     .setTitle(`${EMOJI.editar} Configurações do Servidor`)
     .setDescription(discord ? 'Configure o seu Global usando os botões abaixo.' : 'Configure o seu Global usando as reações abaixo, até o Fluxer colocar botões...')
     .addFields(
-      { name: `${chave(!!config.canalId)} Canal da Conexão Global:`, value: canal, inline: true },
+      { name: `${chave(!!config.canalId)} ${rotuloCanal}`, value: canal, inline: true },
       { name: `${chave(webhook)} Modo de envio:`, value: webhook ? 'Webhook *(Personalizado)*' : 'Embed *(Padrão)*', inline: true },
       { name: `${chave(webhook && !!config.webhookId)} Estado do Webhook:`, value: estadoDoWebhook(config), inline: true },
       { name: `${chave(config.filtrarPalavroes === true)} Filtro de Palavrões:`, value: `${config.filtrarPalavroes === true ? 'Ativo' : 'Desativado'} *(por padrão)*`, inline: true },
@@ -151,9 +152,9 @@ const EMOJI_POR_CHAVE = {
   links: REACAO_LINKS
 };
 
-function botoesDoPainel(tipo, userId) {
+function botoesDoPainel(tipo, userId, ponteId = null) {
   return BOTOES[tipo].map((b) => ({
-    id: `painel|${tipo}|${b.chave}|${userId}`,
+    id: `painel|${tipo}|${b.chave}|${userId}${ponteId ? `|${ponteId}` : ''}`,
     rotulo: b.rotulo,
     emoji: b.emoji,
     estilo: 'secondary'
@@ -186,12 +187,12 @@ const TIPOS = {
   }
 };
 
-async function abrirPainel(message, tipo, guildId) {
+async function abrirPainel(message, tipo, guildId, ponteId = null) {
   const definicao = TIPOS[tipo];
-  const atual = await Guild.findOne({ guildId: String(guildId) }).lean();
+  const atual = await lerConfig(guildId, ponteId);
   if (message.plataforma === 'discord') {
     try {
-      await message.reply({ embeds: definicao.embeds(atual || {}, 'discord'), botoes: botoesDoPainel(tipo, message.author.id) });
+      await message.reply({ embeds: definicao.embeds(atual || {}, 'discord'), botoes: botoesDoPainel(tipo, message.author.id, ponteId) });
       return true;
     } catch (e) {
       log.error('PAINEL', `Falha ao publicar o painel ${tipo}: ${errMsg(e)}`, e);
@@ -201,7 +202,7 @@ async function abrirPainel(message, tipo, guildId) {
   if (message.plataforma === 'stoat') {
     try {
       const { abrirPainelStoat } = require('../plataformas/stoat/paineis');
-      return await abrirPainelStoat(message, tipo, definicao.embeds(atual || {}, 'stoat'), BOTOES[tipo].map((b) => b.chave), guildId);
+      return await abrirPainelStoat(message, tipo, definicao.embeds(atual || {}, 'stoat'), BOTOES[tipo].map((b) => b.chave), guildId, ponteId);
     } catch (e) {
       log.error('PAINEL', `Falha ao publicar o painel ${tipo}: ${errMsg(e)}`, e);
       return false;
@@ -210,7 +211,7 @@ async function abrirPainel(message, tipo, guildId) {
   let painel = null;
   try {
     painel = await message.channel.send({ embeds: definicao.embeds(atual || {}), allowedMentions: { parse: [] } });
-    await Painel.create({ messageId: String(painel.id), guildId: String(guildId), userId: String(message.author.id), tipo });
+    await Painel.create({ messageId: String(painel.id), guildId: String(guildId), ponteId, userId: String(message.author.id), tipo });
     for (const emoji of definicao.reacoes) await painel.react(emojiParaAPI(emoji));
     return true;
   } catch (e) {
@@ -272,11 +273,12 @@ async function tratarReacaoPainel(payload) {
 
     if (!ehDev(userId) && !(await membroPodeGerenciarCanais(autorComoMensagem(payload, message, user, guildId)))) return false;
 
-    const config = (await Guild.findOne({ guildId }).lean()) || {};
+    const ponteId = painel.ponteId || null;
+    const config = await lerConfig(guildId, ponteId);
     const alteracao = definicao.alteracao(emoji, config);
     if (!alteracao) return false;
 
-    await Guild.updateOne({ guildId }, { $set: alteracao }, { upsert: true });
+    await gravarConfig(guildId, ponteId, alteracao);
 
     const emojiConfigurado = definicao.reacoes.find((r) => mesmoEmoji(emoji, r));
     try {
@@ -285,9 +287,9 @@ async function tratarReacaoPainel(payload) {
       log.warn('PAINEL', `Não consegui remover a reação do painel ${messageId}: ${errMsg(e)}`);
     }
 
-    const atualizado = await Guild.findOne({ guildId }).lean();
+    const atualizado = await lerConfig(guildId, ponteId);
     try {
-      await message.edit({ embeds: definicao.embeds(atualizado || {}), allowedMentions: { parse: [] } });
+      await message.edit({ embeds: definicao.embeds(atualizado), allowedMentions: { parse: [] } });
     } catch (e) {
       log.error('PAINEL', `Configuração salva, mas o painel ${messageId} não pôde ser atualizado`, e);
     }
@@ -300,15 +302,15 @@ async function tratarReacaoPainel(payload) {
   }
 }
 
-async function alterarPainelPorChave(tipo, chaveAcao, guildId, plataforma = 'discord') {
+async function alterarPainelPorChave(tipo, chaveAcao, guildId, plataforma = 'discord', ponteId = null) {
   const definicao = TIPOS[tipo];
   const emoji = EMOJI_POR_CHAVE[chaveAcao];
   if (!definicao || !emoji) return null;
-  const config = (await Guild.findOne({ guildId: String(guildId) }).lean()) || {};
+  const config = await lerConfig(guildId, ponteId);
   const alteracao = definicao.alteracao({ id: emoji.match(/:(\d+)>$/)[1] }, config);
   if (!alteracao) return null;
-  await Guild.updateOne({ guildId: String(guildId) }, { $set: alteracao }, { upsert: true });
-  const atualizado = (await Guild.findOne({ guildId: String(guildId) }).lean()) || {};
+  await gravarConfig(guildId, ponteId, alteracao);
+  const atualizado = await lerConfig(guildId, ponteId);
   return { embeds: definicao.embeds(atualizado, plataforma), botoes: null };
 }
 
