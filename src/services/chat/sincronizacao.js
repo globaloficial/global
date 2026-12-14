@@ -3,7 +3,7 @@ const { analisarConteudo, configDaGuild, motivoFiltroGuild } = require('../filtr
 const { log, errMsg } = require('../../util/logger');
 const { ehStaffOuDono } = require('../permissoes');
 const { carregarCredenciais } = require('../webhooks');
-const { converterConteudo } = require('../../util/conversao');
+const { conteudoParaDestino } = require('../../util/emojisMensagem');
 const { obterPlataforma, plataformaDaMensagem, apagarCopia } = require('../../plataformas');
 const { infoMensagem, semInfoDoServidor } = require('./mensagem');
 const { pontePorCodigo } = require('../pontes');
@@ -90,7 +90,7 @@ async function sincronizarEdicao(antiga, nova) {
     const chaveEdicao = `${plataforma}:${semInfo ? 1 : 0}`;
     if (!edicoes.has(chaveEdicao)) {
       edicoes.set(chaveEdicao, obterPlataforma(plataforma).montarEdicao(completa, semInfo ? semInfoDoServidor(info) : info, {
-        conteudo: converterConteudo(completa.content, origem, plataforma),
+        conteudo: conteudoParaDestino(completa, origem, plataforma),
         rotulo: origem === plataforma ? null : info.rotuloOrigem
       }));
     }

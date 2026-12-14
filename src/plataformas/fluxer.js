@@ -40,7 +40,13 @@ function criarPreparo({ message, info, obterAnexos, conteudo, rotulo }) {
     return payloadPronto;
   };
 
-  return { embed, payloadWebhook, conteudo };
+  const emojisExtras = async () => {
+    const anexos = await obterAnexos();
+    const emojis = rotulo && anexos.emojis && !anexos.emojis.somente ? anexos.emojis : null;
+    return { antes: emojis ? emojis.antes : [], depois: emojis ? emojis.depois : [] };
+  };
+
+  return { embed, payloadWebhook, emojisExtras, conteudo };
 }
 
 async function entregarPorEmbed(destino, entrega) {
@@ -76,13 +82,30 @@ async function entregarPorEmbed(destino, entrega) {
   return { guildId: destino.guildId, canalId: destino.canalId, msgId: enviada.id, comReply };
 }
 
+async function enviarEmojisSolto(destino, base, arquivos) {
+  if (arquivos.length === 0) return;
+  try {
+    await enviarPorWebhook(destino, {
+      username: base.username,
+      ...(base.avatarUrl ? { avatarUrl: base.avatarUrl } : {}),
+      files: arquivos,
+      allowedMentions: { parse: [] }
+    }, null);
+  } catch (e) {
+    log.warn('GLOBAL', `Falha ao enviar emojis no servidor ${destino.guildId}: ${errMsg(e)}`);
+  }
+}
+
 async function entregarPorWebhookFluxer(destino, entrega) {
   const { preparo, mencao, origemReply, alvoReply } = entrega;
 
   const base = await preparo.payloadWebhook();
+  const extras = await preparo.emojisExtras();
+  await enviarEmojisSolto(destino, base, extras.antes);
   const enviada = await enviarPorWebhook(destino, payloadWebhookDoDestino(base, mencao, origemReply), alvoReply);
   if (!enviada) throw new ErroSemWebhook(destino);
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
+  await enviarEmojisSolto(destino, base, extras.depois);
 
   return {
     guildId: destino.guildId,

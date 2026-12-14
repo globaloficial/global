@@ -40,7 +40,13 @@ function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotu
     return payloadPronto;
   };
 
-  return { embed, payloadWebhook, conteudo };
+  const emojisExtras = async () => {
+    const anexos = await obterAnexos();
+    const emojis = opcoes.rotulo && anexos.emojis && !anexos.emojis.somente ? anexos.emojis : null;
+    return { antes: emojis ? emojis.antes : [], depois: emojis ? emojis.depois : [] };
+  };
+
+  return { embed, payloadWebhook, emojisExtras, conteudo };
 }
 
 function webhookInvalido(e) {
@@ -114,9 +120,24 @@ function conteudoWebhookDoDestino(base, alvoReply, destino, previa, origemReply,
   return limitar(`${prefixoReply}${base.content}`, LIMITE_CONTEUDO);
 }
 
+async function enviarEmojisSolto(destino, base, arquivos) {
+  if (arquivos.length === 0) return;
+  try {
+    await executarWebhook(destino, {
+      username: base.username,
+      avatarURL: base.avatarURL,
+      files: arquivos.map((a) => ({ name: a.name, attachment: a.data })),
+      allowedMentions: { parse: [] }
+    });
+  } catch (e) {
+    log.warn('GLOBAL', `Falha ao enviar emojis no servidor ${destino.guildId}: ${errMsg(e)}`);
+  }
+}
+
 async function entregarPorWebhook(destino, entrega) {
   const { preparo, mencao, origemReply, alvoReply, previaReply, nomeReply } = entrega;
   const base = await preparo.payloadWebhook();
+  const extras = await preparo.emojisExtras();
   const pinga = mencaoDoAutorRespondido(origemReply, mencao);
   const payload = {
     ...base,
@@ -125,9 +146,11 @@ async function entregarPorWebhook(destino, entrega) {
     allowedMentions: pinga ? { parse: [], users: [origemReply.autorId] } : { parse: [] }
   };
 
+  await enviarEmojisSolto(destino, base, extras.antes);
   const enviada = await executarWebhook(destino, payload);
   if (!enviada) return null;
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
+  await enviarEmojisSolto(destino, base, extras.depois);
   return {
     guildId: destino.guildId,
     canalId: destino.canalId,

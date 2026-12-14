@@ -64,7 +64,7 @@ test('mensagem do Discord chega no Fluxer com menções neutralizadas e rótulo 
   const noFluxer = fluxer.copiasVivas();
   assert.equal(noFluxer.length, 2);
   for (const c of noFluxer) {
-    assert.match(c.opcoes.content, /^oi @usuário :rir:\n-# Servidor g3 · /);
+    assert.match(c.opcoes.content, /^oi @usuário\n-# Servidor g3 · /);
     assert.match(c.opcoes.content, /\[Ver perfil\]\(<https:\/\/discord\.com\/users\/[^>]+>\)/);
     assert.doesNotMatch(c.opcoes.content, /Perfil indisponível/);
   }

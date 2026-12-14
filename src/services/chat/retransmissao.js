@@ -12,7 +12,7 @@ const { verificarSpam } = require('../filtros/spam');
 const { log, errMsg, descreverContexto } = require('../../util/logger');
 const { ehStaffOuDono, estaBloqueado } = require('../permissoes');
 const { reagir } = require('../../util/reacoes');
-const { converterConteudo } = require('../../util/conversao');
+const { conteudoParaDestino } = require('../../util/emojisMensagem');
 const { obterPlataforma, plataformaDaMensagem, apagarCopia } = require('../../plataformas');
 const { carregarCredenciais } = require('../webhooks');
 const { ErroSemWebhook } = require('../entrega/semWebhook');
@@ -198,7 +198,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
         message,
         info: semInfo ? semInfoDoServidor(info) : info,
         obterAnexos,
-        conteudo: converterConteudo(message.content, origem, plataforma),
+        conteudo: conteudoParaDestino(message, origem, plataforma),
         rotulo: origem === plataforma ? null : info.rotuloOrigem
       }));
     }
