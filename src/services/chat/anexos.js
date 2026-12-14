@@ -1,5 +1,6 @@
 const { ANEXO_LIMITE_BYTES, ANEXO_TOTAL_BYTES, ANEXO_MAX_ARQUIVOS, ANEXO_TIMEOUT_MS } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
+const { emojisDasPontas, removerDoTexto } = require('../../util/emojisMensagem');
 
 function listar(itens) {
   if (!itens) return [];
@@ -19,9 +20,6 @@ function nomeDaUrl(url) {
 
 const TAMANHO_FIGURINHA = 160;
 const TAMANHO_EMOJI = 48;
-const MAX_EMOJIS = 5;
-const MAX_ARQUIVOS_DESTINO = 10;
-const EMOJI_PERSONALIZADO = /<(a?):([\w~]+):(\d+)>/g;
 
 function urlDaFigurinha(url) {
   try {
@@ -38,20 +36,6 @@ function urlDoEmoji(plataforma, id, animado) {
   const extensao = animado ? 'gif' : 'png';
   const base = plataforma === 'discord' ? 'https://cdn.discordapp.com' : 'https://fluxerusercontent.com';
   return `${base}/emojis/${id}.${extensao}?size=${TAMANHO_EMOJI}`;
-}
-
-function coletarEmojis(message) {
-  const plataforma = message.plataforma || 'fluxer';
-  if (plataforma !== 'fluxer' && plataforma !== 'discord') return [];
-  const vistos = new Set();
-  const itens = [];
-  for (const [, animado, nome, id] of String(message.content || '').matchAll(EMOJI_PERSONALIZADO)) {
-    if (vistos.has(id)) continue;
-    vistos.add(id);
-    itens.push({ url: urlDoEmoji(plataforma, id, animado === 'a'), nome: `${nome}.${animado === 'a' ? 'gif' : 'png'}` });
-    if (itens.length >= MAX_EMOJIS) break;
-  }
-  return itens;
 }
 
 function coletarItens(message) {
@@ -90,6 +74,33 @@ async function baixar(url) {
   }
 }
 
+async function baixarEmojis(lista, plataforma) {
+  const arquivos = [];
+  for (const emoji of lista) {
+    const extensao = emoji.animado ? 'gif' : 'png';
+    const dados = await baixar(urlDoEmoji(plataforma, emoji.id, emoji.animado));
+    if (dados) arquivos.push({ name: `${emoji.nome}.${extensao}`, filename: `${emoji.nome}.${extensao}`, data: dados });
+  }
+  return arquivos;
+}
+
+async function prepararEmojis(message, temArquivos) {
+  const plataforma = message.plataforma || 'fluxer';
+  const vazio = { antes: [], depois: [], somente: false };
+  if (plataforma !== 'fluxer' && plataforma !== 'discord') return vazio;
+
+  const pontas = emojisDasPontas(message);
+  if (pontas.antes.length + pontas.depois.length === 0) return vazio;
+
+  const [antes, depois] = await Promise.all([
+    baixarEmojis(pontas.antes, plataforma),
+    baixarEmojis(pontas.depois, plataforma)
+  ]);
+  const semTexto = removerDoTexto(message.content, pontas) === '';
+  const somente = semTexto && !temArquivos && antes.length > 0;
+  return { antes, depois, somente };
+}
+
 async function prepararAnexos(message) {
   const arquivos = [];
   const links = [];
@@ -109,12 +120,7 @@ async function prepararAnexos(message) {
     }
   }
 
-  const emojis = [];
-  for (const item of coletarEmojis(message)) {
-    if (arquivos.length + emojis.length >= MAX_ARQUIVOS_DESTINO) break;
-    const dados = await baixar(item.url);
-    if (dados) emojis.push({ name: item.nome, filename: item.nome, data: dados });
-  }
+  const emojis = await prepararEmojis(message, arquivos.length > 0 || links.length > 0);
 
   return { arquivos, links, emojis };
 }

@@ -156,14 +156,14 @@ function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
   return [corpo, rodape].filter(Boolean).join('\n');
 }
 
-function montarPayloadWebhook(message, info, anexos = { arquivos: [], links: [], emojis: [] }, opcoes = {}) {
+function montarPayloadWebhook(message, info, anexos = { arquivos: [], links: [], emojis: null }, opcoes = {}) {
   const payload = {
     username: montarNomeWebhook(info.nickname, info.username, info.discriminator, info.rotuloBadge, opcoes.rotulo),
     content: montarConteudoWebhook(message, info, anexos.links, opcoes),
     allowedMentions: { parse: [] }
   };
   if (info.avatarUrl) payload.avatarUrl = info.avatarUrl;
-  const emojis = opcoes.rotulo ? anexos.emojis || [] : [];
+  const emojis = opcoes.rotulo && anexos.emojis && anexos.emojis.somente ? anexos.emojis.antes : [];
   const arquivos = [...anexos.arquivos, ...emojis];
   if (arquivos.length > 0) payload.files = arquivos;
   return payload;
