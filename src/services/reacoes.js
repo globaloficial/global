@@ -6,13 +6,10 @@ const { tratarReacaoBloqueada } = require('./cooldownReenvio');
 const { tratarReacaoEnquete, tratarRemocaoEnquete } = require('./enquete');
 const { log, errMsg } = require('../util/logger');
 const { logRateLimit } = require('../util/ratelimit');
+const { desreagir } = require('../util/reacoes');
 
 const EMOJI_UNICODE = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]️?⃣)/u;
-const VALIDADE_MS = 60 * 60 * 1000;
-const LIMITE_CACHE = 5000;
 const LOTE = 5;
-
-const jaEspelhadas = new Map();
 
 function emojiUnicode(emoji) {
   if (!emoji) return null;
@@ -21,69 +18,129 @@ function emojiUnicode(emoji) {
   return emoji.name && EMOJI_UNICODE.test(emoji.name) ? emoji.name : null;
 }
 
-function jaFoiEspelhada(chave) {
-  const agora = Date.now();
-  if (jaEspelhadas.size > LIMITE_CACHE) {
-    for (const [k, quando] of jaEspelhadas) if (agora - quando > VALIDADE_MS) jaEspelhadas.delete(k);
+function chaveDoEmoji(unicode) {
+  return unicode.replace(/️/g, '');
+}
+
+function variantesDoEmoji(unicode) {
+  const chave = chaveDoEmoji(unicode);
+  return [chave, `${chave}️`];
+}
+
+function comEspelho(idsDoGrupo, registros) {
+  const origens = new Set(registros.map((r) => r.msgId || null));
+  if (origens.size === 0) return new Set();
+  if (origens.size === 1) {
+    const [unica] = origens;
+    return new Set(idsDoGrupo.filter((id) => id !== unica));
   }
-  const anterior = jaEspelhadas.get(chave);
-  if (anterior && agora - anterior < VALIDADE_MS) return true;
-  jaEspelhadas.set(chave, agora);
-  return false;
+  return new Set(idsDoGrupo);
+}
+
+function diferenca(a, b) {
+  return [...a].filter((id) => !b.has(id));
 }
 
 async function reagirNaCopia(linha, emoji) {
   const adaptador = obterPlataforma(linha.plataforma);
-  if (!adaptador || !adaptador.buscarMensagem) return;
+  if (!adaptador || !adaptador.buscarMensagem) return false;
   try {
     const mensagem = await adaptador.buscarMensagem(linha.canalId, linha.msgId);
     await mensagem.react(emoji);
+    return true;
   } catch (e) {
     logRateLimit(e, `reação espelhada msg ${linha.msgId}`);
     log.warn('REACAO', `Não consegui reagir em ${linha.msgId}: ${errMsg(e)}`);
+    return false;
   }
 }
 
-async function registrarReacao({ msgId, emoji, usuarioId, plataforma }) {
-  const unicode = emojiUnicode(emoji);
-  if (!unicode) return null;
-  const linha = await MensagemGlobal.findOne({ msgId: String(msgId) }).lean();
-  if (!linha) return null;
-  if (usuarioId) {
-    await ReacaoGlobal.updateOne(
-      { grupoId: linha.grupoId, usuarioId: String(usuarioId), emoji: unicode },
-      { $setOnInsert: { plataforma: plataforma || 'fluxer', criadoEm: new Date() } },
-      { upsert: true }
-    );
+async function tirarReacaoDaCopia(linha, emoji) {
+  const adaptador = obterPlataforma(linha.plataforma);
+  if (!adaptador || !adaptador.buscarMensagem) return false;
+  try {
+    const mensagem = await adaptador.buscarMensagem(linha.canalId, linha.msgId);
+    return await desreagir(mensagem, emoji);
+  } catch (e) {
+    logRateLimit(e, `remoção de reação espelhada msg ${linha.msgId}`);
+    log.warn('REACAO', `Não consegui tirar a reação de ${linha.msgId}: ${errMsg(e)}`);
+    return false;
   }
-  return { linha, unicode };
 }
 
-async function removerReacao({ msgId, emoji, emojiId = null, usuarioId, plataforma }) {
-  if (usuarioId && await tratarRemocaoEnquete({ msgId, emoji, emojiId, usuarioId, plataforma })) return;
-  const unicode = emojiUnicode(emoji);
-  if (!unicode || !usuarioId) return;
-  const linha = await MensagemGlobal.findOne({ msgId: String(msgId) }).lean();
-  if (!linha) return;
-  await ReacaoGlobal.deleteMany({ grupoId: linha.grupoId, usuarioId: String(usuarioId), emoji: unicode });
+async function aplicarEmLotes(linhas, funcao) {
+  for (let i = 0; i < linhas.length; i += LOTE) {
+    await Promise.allSettled(linhas.slice(i, i + LOTE).map(funcao));
+  }
+}
+
+async function linhasDoGrupo(grupoId) {
+  return MensagemGlobal.find({ grupoId }).lean();
 }
 
 async function espelharReacao({ msgId, emoji, emojiId = null, usuarioId, plataforma, bot }) {
   if (bot) return 0;
   if (await tratarReacaoBloqueada({ msgId, emoji, emojiId, usuarioId, plataforma })) return 0;
   if (await tratarReacaoEnquete({ msgId, emoji, emojiId, usuarioId, plataforma })) return 0;
-  if (bloqueioAtivo()) return 0;
-  const registro = await registrarReacao({ msgId, emoji, usuarioId, plataforma });
-  if (!registro) return 0;
 
-  const { linha, unicode } = registro;
-  if (jaFoiEspelhada(`${linha.grupoId}:${unicode}`)) return 0;
+  const unicode = emojiUnicode(emoji);
+  if (!unicode || !usuarioId) return 0;
+  const origem = await MensagemGlobal.findOne({ msgId: String(msgId) }).lean();
+  if (!origem) return 0;
 
-  const outras = await MensagemGlobal.find({ grupoId: linha.grupoId, msgId: { $ne: String(msgId) } }).lean();
-  for (let i = 0; i < outras.length; i += LOTE) {
-    await Promise.allSettled(outras.slice(i, i + LOTE).map((l) => reagirNaCopia(l, unicode)));
+  const chave = chaveDoEmoji(unicode);
+  const registros = await ReacaoGlobal.find({ grupoId: origem.grupoId, emoji: { $in: variantesDoEmoji(unicode) } }).lean();
+  const dele = String(usuarioId);
+  const outrosRegistros = registros.filter((r) => r.usuarioId !== dele);
+  await ReacaoGlobal.updateOne(
+    { grupoId: origem.grupoId, usuarioId: dele, emoji: chave },
+    { $set: { msgId: String(msgId), plataforma: plataforma || 'fluxer' }, $setOnInsert: { criadoEm: new Date() } },
+    { upsert: true }
+  );
+  if (registros.some((r) => r.usuarioId === dele && r.emoji !== chave)) {
+    await ReacaoGlobal.deleteMany({ grupoId: origem.grupoId, usuarioId: dele, emoji: `${chave}️` });
   }
-  return outras.length;
+
+  if (bloqueioAtivo()) return 0;
+
+  const linhas = await linhasDoGrupo(origem.grupoId);
+  const ids = linhas.map((l) => l.msgId);
+  const antes = comEspelho(ids, registros);
+  const depois = comEspelho(ids, [...outrosRegistros, { msgId: String(msgId) }]);
+  const faltando = new Set(diferenca(depois, antes));
+  const alvos = linhas.filter((l) => faltando.has(l.msgId));
+  await aplicarEmLotes(alvos, (l) => reagirNaCopia(l, unicode));
+  return alvos.length;
+}
+
+async function removerReacao({ msgId, emoji, emojiId = null, usuarioId, plataforma }) {
+  if (usuarioId && await tratarRemocaoEnquete({ msgId, emoji, emojiId, usuarioId, plataforma })) return;
+  const unicode = emojiUnicode(emoji);
+  if (!unicode || !usuarioId) return;
+  const origem = await MensagemGlobal.findOne({ msgId: String(msgId) }).lean();
+  if (!origem) return;
+
+  const dele = String(usuarioId);
+  const variantes = variantesDoEmoji(unicode);
+  const registros = await ReacaoGlobal.find({ grupoId: origem.grupoId, emoji: { $in: variantes } }).lean();
+  const restantes = registros.filter((r) => r.usuarioId !== dele);
+  const tinhaRegistro = restantes.length !== registros.length;
+  await ReacaoGlobal.deleteMany({ grupoId: origem.grupoId, usuarioId: dele, emoji: { $in: variantes } });
+
+  if (bloqueioAtivo()) return;
+  if (restantes.length > 0) {
+    const linhas = await linhasDoGrupo(origem.grupoId);
+    const ids = linhas.map((l) => l.msgId);
+    const sobraram = comEspelho(ids, restantes);
+    const tirar = new Set(diferenca(comEspelho(ids, registros), sobraram));
+    await aplicarEmLotes(linhas.filter((l) => tirar.has(l.msgId)), (l) => tirarReacaoDaCopia(l, unicode));
+    return;
+  }
+
+  const linhas = await linhasDoGrupo(origem.grupoId);
+  const ids = linhas.map((l) => l.msgId);
+  const espelhadas = tinhaRegistro ? comEspelho(ids, registros) : new Set(ids.filter((id) => id !== String(msgId)));
+  await aplicarEmLotes(linhas.filter((l) => espelhadas.has(l.msgId)), (l) => tirarReacaoDaCopia(l, unicode));
 }
 
 module.exports = { espelharReacao, removerReacao, emojiUnicode };
