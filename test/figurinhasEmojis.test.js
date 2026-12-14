@@ -3,7 +3,7 @@ H.instalarApi(H.criarApi());
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { urlDaFigurinha, prepararAnexos } = require('../src/services/chat/anexos');
-const { montarPayloadWebhook } = require('../src/services/chat/mensagem');
+const { montarPayloadWebhook, montarRodape, rodapeSeparado } = require('../src/services/chat/mensagem');
 const { emojisDasPontas, conteudoParaDestino } = require('../src/util/emojisMensagem');
 
 const info = { nickname: 'a', username: 'a', ocultarServidor: true, ocultarPerfil: true };
@@ -46,8 +46,12 @@ test('emojis do começo e do fim viram arquivos separados da mensagem', async ()
     assert.deepEqual(anexos.emojis.depois.map((e) => e.name), ['b.gif']);
     assert.equal(anexos.emojis.somente, false);
     assert.ok(cdn.pedidos.every((p) => p.startsWith('https://cdn.discordapp.com/emojis/') && p.includes('size=48')));
-    const payload = montarPayloadWebhook({ content: 'oi' }, info, anexos, { rotulo: 'Discord', conteudo: 'oi' });
+    const comRodape = { ...info, ocultarServidor: false, nomeServidor: 'Ponte', ocultarPerfil: false, perfilUrl: 'https://x/u/1' };
+    const payload = montarPayloadWebhook({ content: 'oi' }, comRodape, anexos, { rotulo: 'Discord', conteudo: 'oi' });
     assert.equal(payload.files, undefined);
+    assert.equal(payload.content, 'oi');
+    assert.equal(rodapeSeparado(anexos, { rotulo: 'Discord' }), true);
+    assert.match(montarRodape(comRodape), /^-# Ponte · \[Ver perfil\]/);
   } finally {
     cdn.restaurar();
   }

@@ -143,13 +143,22 @@ async function infoMensagem(message, ponteId = null) {
   };
 }
 
-function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
-  const conteudo = opcoes.conteudo === undefined ? message.content : opcoes.conteudo;
+function montarRodape(info) {
   const partes = [];
   if (!info.ocultarServidor) partes.push(escaparMarkdown(info.nomeServidor));
   if (!info.ocultarPerfil && info.perfilUrl) partes.push(`[Ver perfil](<${info.perfilUrl}>)`);
   if (!info.ocultarPerfil && info.perfilIndisponivel) partes.push(TEXTO_PERFIL_INDISPONIVEL);
-  const rodape = partes.length ? `-# ${partes.join(' · ')}` : '';
+  return partes.length ? `-# ${partes.join(' · ')}` : '';
+}
+
+function rodapeSeparado(anexos, opcoes = {}) {
+  const emojis = anexos && anexos.emojis;
+  return Boolean(opcoes.rotulo && emojis && !emojis.somente && emojis.depois.length > 0);
+}
+
+function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
+  const conteudo = opcoes.conteudo === undefined ? message.content : opcoes.conteudo;
+  const rodape = montarRodape(info);
   const texto = [conteudo || '', ...links].filter(Boolean).join('\n');
   const limite = CONTEUDO_MAX - rodape.length - RESERVA_MENCAO;
   const corpo = texto.length > limite ? `${texto.slice(0, limite - 1)}…` : texto;
@@ -157,9 +166,10 @@ function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
 }
 
 function montarPayloadWebhook(message, info, anexos = { arquivos: [], links: [], emojis: null }, opcoes = {}) {
+  const infoPrincipal = rodapeSeparado(anexos, opcoes) ? semInfoDoServidor(info) : info;
   const payload = {
     username: montarNomeWebhook(info.nickname, info.username, info.discriminator, info.rotuloBadge, opcoes.rotulo),
-    content: montarConteudoWebhook(message, info, anexos.links, opcoes),
+    content: montarConteudoWebhook(message, infoPrincipal, anexos.links, opcoes),
     allowedMentions: { parse: [] }
   };
   if (info.avatarUrl) payload.avatarUrl = info.avatarUrl;
@@ -228,6 +238,8 @@ module.exports = {
   montarEmbedGlobal,
   montarEmbedJson,
   montarPayloadWebhook,
+  montarRodape,
+  rodapeSeparado,
   montarCorpoEdicaoWebhook,
   obterIconeServidor,
   urlDoPerfil,
