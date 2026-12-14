@@ -178,3 +178,46 @@ test('g.config funciona em ponte e a config do participante vale na entrega', as
   assert.equal(destinos[0].modoEnvio, 'embed');
   assert.equal(destinos[0].ocultarInfoRecebida, true);
 });
+
+test('atualizar numa ponte lê o modo da própria ponte e não usa webhook no Stoat', async () => {
+  await limpar();
+  H.popularDestinos(0);
+  const atualizar = require('../src/commands/conexao/atualizar');
+
+  const a = ctx('g1', 'c1');
+  await comando.execute(a, ['criar']);
+  const codigo = a.respostas[0].match(/`([A-Z0-9]{4}-[A-Z0-9]{4})`/)[1];
+
+  await pontes.definirConfigDoParticipante(codigo, 'g1', { modoEnvio: 'embed' });
+  const embed = ctx('g1', 'c1');
+  await atualizar.execute(embed);
+  assert.match(embed.respostas[0], /embed/);
+
+  await pontes.definirConfigDoParticipante(codigo, 'g1', { modoEnvio: 'webhook' });
+  const webhook = ctx('g1', 'c1');
+  await atualizar.execute(webhook);
+  assert.doesNotMatch(webhook.respostas[0], /por \*\*embed\*\*/);
+
+  const stoat = ctx('g9', 'c9', 'stoat');
+  await comando.execute(stoat, ['entrar', codigo]);
+  await atualizar.execute(stoat);
+  assert.match(stoat.respostas[stoat.respostas.length - 1], /Stoat o Global não usa webhook/);
+});
+
+test('participante com canal inexistente é removido da ponte depois de várias falhas', async () => {
+  await limpar();
+  H.popularDestinos(0);
+  const { tratarFalhaDestinoPonte } = require('../src/services/destinos');
+  const { MAX_FALHAS_CONSECUTIVAS } = require('../src/config');
+
+  const a = ctx('g1', 'c1');
+  await comando.execute(a, ['criar']);
+  const codigo = a.respostas[0].match(/`([A-Z0-9]{4}-[A-Z0-9]{4})`/)[1];
+  const b = ctx('g3', 'c3', 'discord');
+  await comando.execute(b, ['entrar', codigo]);
+
+  const erro = Object.assign(new Error('Unknown Channel'), { code: 10003 });
+  for (let i = 0; i < MAX_FALHAS_CONSECUTIVAS; i++) await tratarFalhaDestinoPonte(codigo, 'g3', erro);
+  const ponte = await pontes.pontePorCodigo(codigo);
+  assert.deepEqual(ponte.participantes.map((p) => p.guildId), ['g1']);
+});

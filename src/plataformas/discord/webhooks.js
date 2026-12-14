@@ -12,5 +12,6 @@ function clienteDoWebhook({ webhookId, token }) {
 
 module.exports = criarGerenciadorWebhooks({
   montar: clienteDoWebhook,
-  buscarCanal: (canalId) => discordClient.channels.fetch(String(canalId))
+  buscarCanal: (canalId) => discordClient.channels.fetch(String(canalId)),
+  plataforma: 'discord'
 });

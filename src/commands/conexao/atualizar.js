@@ -33,7 +33,6 @@ async function destinoDaConexao(conexao) {
   }
 
   const participante = participanteDoCanal(conexao.ponte, conexao.canalId);
-  const g = await Guild.findOne({ guildId: conexao.guildId }).lean();
   return {
     destino: {
       guildId: conexao.guildId,
@@ -43,7 +42,7 @@ async function destinoDaConexao(conexao) {
       webhookToken: participante && participante.webhookToken,
       webhookCanalId: participante && participante.webhookCanalId
     },
-    modo: (g && g.modoEnvio) || MODO_ENVIO
+    modo: (participante && participante.modoEnvio) || MODO_ENVIO
   };
 }
 
@@ -81,6 +80,14 @@ module.exports = {
     }
     ultimasTentativas.set(chave, Date.now());
 
+    if (message.plataforma === 'stoat') {
+      await message.reply(info(
+        'Nada para atualizar',
+        `No Stoat o Global não usa webhook, então a **${conexao.nome}** deste canal não precisa de \`${PREFIXO}atualizar\`.`
+      ));
+      return;
+    }
+
     const { destino, modo } = await destinoDaConexao(conexao);
 
     if (modo !== 'webhook') {
@@ -114,9 +121,10 @@ module.exports = {
     }
 
     log.warn('ATUALIZAR', `Webhook ainda indisponível | ${descreverContexto(message)}`);
+    const motivo = resultado.motivo ? `\n-# Motivo informado: ${resultado.motivo}` : '';
     await message.reply(erro(
       'Ainda sem permissão',
-      `Ainda não consegui criar o webhook neste canal, dê a permissão **Gerenciar Webhooks** ao Global em <#${message.channel.id}> (pelo cargo, pelo canal ou direto no Global, qualquer um serve) e utilize \`${PREFIXO}atualizar\` de novo.`
+      `Ainda não consegui criar o webhook neste canal, dê a permissão **Gerenciar Webhooks** ao Global em <#${message.channel.id}> (pelo cargo, pelo canal ou direto no Global, qualquer um serve) e utilize \`${PREFIXO}atualizar\` de novo.${motivo}`
     ));
   }
 };
