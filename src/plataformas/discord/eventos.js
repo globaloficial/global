@@ -15,6 +15,7 @@ const { log, errMsg, descreverContexto } = require('../../util/logger');
 const { criarMensagemCompat } = require('./compat');
 const { registrarSlash, tratarInteracao } = require('./slash');
 const { logServidorAdicionado } = require('../../services/logsGlobal');
+const { iniciarStatusDiscord } = require('../../services/statusDiscord');
 
 const servidoresConhecidos = new Set();
 
@@ -100,6 +101,7 @@ function registrarEventosDiscord() {
     log.ok('DISCORD', `Conectado como ${cliente.user.tag} (${cliente.user.id}) | ${cliente.guilds.cache.size} servidor(es) | ${conectados} conectado(s) ao global`);
     for (const guild of cliente.guilds.cache.values()) servidoresConhecidos.add(guild.id);
     await registrarSlash(cliente);
+    iniciarStatusDiscord();
   }));
 
   discordClient.on(Events.GuildCreate, protegido('LOGS', async (guild) => {

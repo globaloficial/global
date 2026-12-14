@@ -6,6 +6,7 @@ const Guild = require('../../models/Guild');
 const { configDoParticipante } = require('../pontes');
 const { corDaBadge, badgeAtiva } = require('../badges');
 const { limitar } = require('../../util/conversao');
+const { urlDaFigurinha } = require('./anexos');
 
 const CONTEUDO_MAX = 2000;
 const DESCRICAO_EMBED_MAX = 4096;
@@ -100,7 +101,7 @@ async function infoMensagem(message, ponteId = null) {
     const figurinhas = message.stickers;
     const figurinha = Array.isArray(figurinhas) ? figurinhas[0] : (figurinhas && figurinhas.first ? figurinhas.first() : null);
     if (figurinha && figurinha.url && !/\.json(\?|$)/i.test(figurinha.url)) {
-      urlMidia = figurinha.url;
+      urlMidia = urlDaFigurinha(figurinha.url);
     }
   }
 
@@ -155,14 +156,16 @@ function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
   return [corpo, rodape].filter(Boolean).join('\n');
 }
 
-function montarPayloadWebhook(message, info, anexos = { arquivos: [], links: [] }, opcoes = {}) {
+function montarPayloadWebhook(message, info, anexos = { arquivos: [], links: [], emojis: [] }, opcoes = {}) {
   const payload = {
     username: montarNomeWebhook(info.nickname, info.username, info.discriminator, info.rotuloBadge, opcoes.rotulo),
     content: montarConteudoWebhook(message, info, anexos.links, opcoes),
     allowedMentions: { parse: [] }
   };
   if (info.avatarUrl) payload.avatarUrl = info.avatarUrl;
-  if (anexos.arquivos.length > 0) payload.files = anexos.arquivos;
+  const emojis = opcoes.rotulo ? anexos.emojis || [] : [];
+  const arquivos = [...anexos.arquivos, ...emojis];
+  if (arquivos.length > 0) payload.files = arquivos;
   return payload;
 }
 

@@ -1,10 +1,11 @@
 const { client } = require('../lib/client');
-const Guild = require('../models/Guild');
+const { contarComunidades, textoComunidades } = require('./comunidades');
 const { log } = require('../util/logger');
 
 const STATUS_ROTATIVOS = [
   async () => 'Globalmente conversando',
-  async () => `Em ${await Guild.countDocuments({ canalId: { $ne: null } })} comunidades`,
+  async () => textoComunidades((await contarComunidades()).fluxer, ' no Fluxer'),
+  async () => textoComunidades((await contarComunidades()).total, ' no total'),
   async () => '@global | g.ajuda'
 ];
 
