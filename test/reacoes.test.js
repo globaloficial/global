@@ -2,9 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('./harness/falsos');
 const { registrarPlataforma } = require('../src/plataformas');
-const { espelharReacao, emojiUnicode } = require('../src/services/reacoes');
+const { espelharReacao, removerReacao, emojiUnicode } = require('../src/services/reacoes');
 
 const reagidas = [];
+const retiradas = [];
+const estado = new Set();
 
 function adaptador(nome) {
   return {
@@ -12,7 +14,14 @@ function adaptador(nome) {
     buscarMensagem: async (canalId, msgId) => ({
       content: 'kkkkkkkkkkkkk',
       author: { username: 'dune' },
-      react: async (emoji) => reagidas.push(`${nome}:${canalId}:${msgId}:${emoji}`)
+      react: async (emoji) => {
+        reagidas.push(`${nome}:${canalId}:${msgId}:${emoji}`);
+        estado.add(`${nome}:${canalId}:${msgId}:${emoji}`);
+      },
+      desreagir: async (emoji) => {
+        estado.delete(`${nome}:${canalId}:${msgId}:${emoji}`);
+        retiradas.push(`${nome}:${canalId}:${msgId}:${emoji}`);
+      }
     }),
     buscarUsuario: async (id) => ({ username: `user-${id}` })
   };
@@ -27,17 +36,68 @@ test('só emoji padrão passa pelo filtro', () => {
   assert.equal(emojiUnicode('<:heart2fill:123>'), null);
 });
 
-test('reação em uma cópia aparece nas outras mensagens do grupo', async () => {
+function prepararGrupo() {
   H.dados.set('MensagemGlobal', []);
+  H.dados.set('ReacaoGlobal', []);
   H.dados.get('MensagemGlobal').push({ grupoId: 'm1', guildId: 'a', plataforma: 'fluxer', canalId: 'ca', msgId: 'm1', autorId: 'u' });
   H.dados.get('MensagemGlobal').push({ grupoId: 'm1', guildId: 'b', plataforma: 'discord', canalId: 'cb', msgId: 'm2', autorId: 'u' });
   H.dados.get('MensagemGlobal').push({ grupoId: 'm1', guildId: 'c', plataforma: 'fluxer', canalId: 'cc', msgId: 'm3', autorId: 'u' });
+  reagidas.length = 0;
+  retiradas.length = 0;
+  estado.clear();
+}
 
-  await espelharReacao({ msgId: 'm1', emoji: { id: null, name: '❤️' }, bot: false });
-  assert.deepEqual(reagidas.sort(), ['discord:cb:m2:❤️', 'fluxer:cc:m3:❤️']);
+const reagir = (msgId, usuarioId, plataforma) => espelharReacao({ msgId, emoji: { id: null, name: '❤️' }, usuarioId, plataforma, bot: false });
+const tirar = (msgId, usuarioId, plataforma) => removerReacao({ msgId, emoji: { id: null, name: '❤️' }, usuarioId, plataforma });
 
-  await espelharReacao({ msgId: 'm2', emoji: { id: null, name: '❤️' }, bot: false });
-  assert.equal(reagidas.length, 2);
+test('reação em uma cópia aparece nas outras mensagens do grupo', async () => {
+  prepararGrupo();
+  await reagir('m1', 'f1', 'fluxer');
+  assert.deepEqual([...reagidas].sort(), ['discord:cb:m2:❤️', 'fluxer:cc:m3:❤️']);
+});
+
+test('reação de quem está no Discord também aparece na mensagem do Fluxer onde outro já reagiu', async () => {
+  prepararGrupo();
+  await reagir('m1', 'f1', 'fluxer');
+  reagidas.length = 0;
+  await reagir('m2', 'd1', 'discord');
+  assert.deepEqual(reagidas, ['fluxer:ca:m1:❤️']);
+});
+
+test('tirar a reação remove a do bot só quando ninguém mais reage', async () => {
+  prepararGrupo();
+  await reagir('m1', 'f1', 'fluxer');
+  await reagir('m2', 'd1', 'discord');
+  retiradas.length = 0;
+
+  await tirar('m1', 'f1', 'fluxer');
+  assert.deepEqual(retiradas, ['discord:cb:m2:❤️']);
+  assert.ok(estado.has('fluxer:ca:m1:❤️') && estado.has('fluxer:cc:m3:❤️'));
+
+  retiradas.length = 0;
+  await tirar('m2', 'd1', 'discord');
+  assert.deepEqual([...retiradas].sort(), ['fluxer:ca:m1:❤️', 'fluxer:cc:m3:❤️']);
+  assert.equal(estado.size, 0);
+});
+
+test('autor reage, outro reage e o autor tira: a reação continua', async () => {
+  prepararGrupo();
+  await reagir('m1', 'autor', 'fluxer');
+  await reagir('m2', 'outro', 'discord');
+  retiradas.length = 0;
+  await tirar('m1', 'autor', 'fluxer');
+  assert.ok(estado.has('fluxer:ca:m1:❤️'));
+  assert.ok(estado.has('fluxer:cc:m3:❤️'));
+  assert.ok(!retiradas.includes('fluxer:ca:m1:❤️'));
+});
+
+test('quem reage de novo depois de tirar volta a ser espelhado', async () => {
+  prepararGrupo();
+  await reagir('m1', 'f1', 'fluxer');
+  await tirar('m1', 'f1', 'fluxer');
+  reagidas.length = 0;
+  await reagir('m1', 'f1', 'fluxer');
+  assert.deepEqual([...reagidas].sort(), ['discord:cb:m2:❤️', 'fluxer:cc:m3:❤️']);
 });
 
 test('reação de bot ou emoji personalizado é ignorada', async () => {
