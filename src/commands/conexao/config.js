@@ -16,7 +16,8 @@ function modoDoServidor(config) {
   return config.modoEnvio || MODO_ENVIO;
 }
 
-function estadoDoWebhook(config) {
+function estadoDoWebhook(config, plataforma) {
+  if (plataforma === 'stoat') return `${INFO} **Webhook** · o Stoat não usa webhook, o Global envia direto no canal`;
   if (modoDoServidor(config) !== 'webhook') return `${DESLIGADO} **Webhook** · desligado, as mensagens chegam em embed`;
   const ativo = !!config.webhookId && config.webhookCanalId === config.canalId;
   return ativo
@@ -35,7 +36,7 @@ function montarStatus(config) {
     conexao,
     '',
     config.canalId ? `${INFO} Modo de envio: **${modoDoServidor(config)}**` : null,
-    config.canalId ? estadoDoWebhook(config) : null,
+    config.canalId ? estadoDoWebhook(config, config.plataforma) : null,
     config.canalId ? '' : null,
     config.ponteId ? null : `${config.filtrarPalavroes === true ? LIGADO : DESLIGADO} **Filtro de palavrões**`,
     config.ponteId ? null : `${config.filtrarLinks ? LIGADO : DESLIGADO} **Filtro de links**`,

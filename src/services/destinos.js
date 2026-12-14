@@ -3,7 +3,7 @@ const Guild = require('../models/Guild');
 const Bloqueio = require('../models/Bloqueio');
 const { log, errMsg } = require('../util/logger');
 const { obterDestinos } = require('../lib/cacheDestinos');
-const { removerGuildDasPontes } = require('./pontes');
+const { removerGuildDasPontes, pontePorCodigo, removerParticipante } = require('./pontes');
 const { logErroServidor } = require('./logsGlobal');
 
 const falhasConsecutivas = new Map();
@@ -62,6 +62,25 @@ async function tratarFalhaDestino(guildId, e) {
   }
 }
 
+async function tratarFalhaDestinoPonte(ponteId, guildId, e) {
+  if (!erroCanalInexistente(e)) return false;
+  const chave = `${ponteId}:${guildId}`;
+  const n = (falhasConsecutivas.get(chave) || 0) + 1;
+  falhasConsecutivas.set(chave, n);
+  if (n < MAX_FALHAS_CONSECUTIVAS) return false;
+  falhasConsecutivas.delete(chave);
+  const ponte = await pontePorCodigo(ponteId);
+  if (!ponte) return false;
+  await removerParticipante(ponte, guildId);
+  log.warn('LIMPEZA', `Servidor ${guildId} removido da ponte ${ponteId} após ${n} falhas seguidas (canal/servidor inexistente).`);
+  logErroServidor(guildId, null, 'Removido da Ponte', `Ponte ${ponteId}: removido após ${n} falhas seguidas, canal ou servidor inexistente.`);
+  return true;
+}
+
+function registrarSucessoPonte(ponteId, guildId) {
+  falhasConsecutivas.delete(`${ponteId}:${guildId}`);
+}
+
 function limparFalhasDestino(guildId) {
   falhasConsecutivas.delete(String(guildId));
 }
@@ -115,6 +134,8 @@ async function listarDestinosAtivos() {
 
 module.exports = {
   tratarFalhaDestino,
+  tratarFalhaDestinoPonte,
+  registrarSucessoPonte,
   registrarSucessoDestino,
   limparFalhasDestino,
   removerConexaoDeGuild,

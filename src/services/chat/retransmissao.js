@@ -2,7 +2,7 @@ const { emojis } = require('../../util/emojis');
 const MensagemGlobal = require('../../models/MensagemGlobal');
 const { registrarMensagem } = require('../totais');
 const { contarMensagemParaAnuncio } = require('../anuncio');
-const { tratarFalhaDestino, registrarSucessoDestino, listarDestinosAtivos } = require('../destinos');
+const { tratarFalhaDestino, tratarFalhaDestinoPonte, registrarSucessoDestino, registrarSucessoPonte, listarDestinosAtivos } = require('../destinos');
 const { destinosDaPonte } = require('../pontes');
 const Bloqueio = require('../../models/Bloqueio');
 const { checarMidia } = require('../filtros/nsfw');
@@ -290,9 +290,13 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
       }
       await MensagemGlobal.updateOne({ msgId: linha.msgId }, { $setOnInsert: linha }, { upsert: true });
       if (!ponte) registrarSucessoDestino(destino.guildId);
+      else registrarSucessoPonte(ponteId, destino.guildId);
     }).catch(async (e) => {
       log.warn('GLOBAL', `Envio atrasado falhou no servidor ${destino.guildId} (msg ${message.id}): ${errMsg(e)}`);
-      if (!ponte && !(e instanceof ErroSemWebhook)) await tratarFalhaDestino(destino.guildId, e).catch(() => {});
+      if (!(e instanceof ErroSemWebhook)) {
+        const tratar = ponte ? tratarFalhaDestinoPonte(ponteId, destino.guildId, e) : tratarFalhaDestino(destino.guildId, e);
+        await tratar.catch(() => {});
+      }
     });
   };
 
@@ -315,6 +319,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
     } else if (r.status === 'fulfilled' && r.value.msgId) {
       ok++;
       if (!ponte) registrarSucessoDestino(r.value.guildId);
+      else registrarSucessoPonte(ponteId, r.value.guildId);
       if (r.value.comReply) replies++;
       linhas.push({
         grupoId,
@@ -335,8 +340,10 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
       }
       if (r.status === 'rejected' && r.reason instanceof ErroSemWebhook) {
         tratamentos.push(avisarSemWebhook(obterPlataforma(destinos[i].plataforma), destinos[i]));
-      } else if (r.status === 'rejected' && !ponte) {
-        tratamentos.push(tratarFalhaDestino(destinos[i].guildId, r.reason));
+      } else if (r.status === 'rejected') {
+        tratamentos.push(ponte
+          ? tratarFalhaDestinoPonte(ponteId, destinos[i].guildId, r.reason)
+          : tratarFalhaDestino(destinos[i].guildId, r.reason));
       }
     }
   });

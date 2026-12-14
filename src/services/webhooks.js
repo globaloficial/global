@@ -4,6 +4,7 @@ const Guild = require('../models/Guild');
 const { log, errMsg } = require('../util/logger');
 const { ehRateLimit } = require('../util/ratelimit');
 const { definirWebhookDoParticipante, credenciaisDasPontes, carregarPontes } = require('./pontes');
+const { logErroServidor } = require('./logsGlobal');
 
 const NOME_WEBHOOK = 'Global';
 const ESPERA_NOVA_TENTATIVA_MS = 60 * 60 * 1000;
@@ -49,9 +50,22 @@ async function carregarCredenciais(copias) {
   return mapa;
 }
 
-function criarGerenciadorWebhooks({ montar, buscarCanal }) {
+function descreverMotivo(e) {
+  const codigo = Number(e && (e.code ?? (e.rawError && e.rawError.code)));
+  const explicacoes = {
+    50013: 'o Global não tem a permissão Gerenciar Webhooks neste canal',
+    50001: 'o Global não consegue ver este canal (falta Ver Canal ou Acesso)',
+    30007: 'o canal já tem o máximo de webhooks (15), apague algum',
+    60003: 'o servidor exige verificação em duas etapas (2FA) para ações de moderação e o dono do bot não tem 2FA'
+  };
+  const base = errMsg(e);
+  return explicacoes[codigo] ? `${explicacoes[codigo]} (${base})` : base;
+}
+
+function criarGerenciadorWebhooks({ montar, buscarCanal, plataforma = 'fluxer' }) {
   const criacoesEmAndamento = new Map();
   const bloqueadosAte = new Map();
+  const ultimosMotivos = new Map();
 
   function webhookDe(guildId, canalId, webhookId, token) {
     return montar({
@@ -126,6 +140,8 @@ function criarGerenciadorWebhooks({ montar, buscarCanal }) {
     } catch (e) {
       if (ehRateLimit(e)) throw e;
       bloqueadosAte.set(chave, Date.now() + ESPERA_NOVA_TENTATIVA_MS);
+      ultimosMotivos.set(String(destino.canalId), descreverMotivo(e));
+      logErroServidor(destino.guildId, plataforma, 'Falha ao Criar Webhook', `Canal ${destino.canalId}: ${descreverMotivo(e)}`);
       log.warn(
         'WEBHOOK',
         `Servidor ${destino.guildId}: não consegui criar o webhook, usando envio normal por ${ESPERA_NOVA_TENTATIVA_MS / 60_000} min (${errMsg(e)})`
@@ -140,10 +156,14 @@ function criarGerenciadorWebhooks({ montar, buscarCanal }) {
     if (credencialValida(destino)) return { ok: true };
     try {
       await criarWebhook(destino);
+      ultimosMotivos.delete(String(destino.canalId));
       return { ok: true };
     } catch (e) {
       if (ehRateLimit(e)) return { ok: false, limite: true };
-      return { ok: false };
+      const motivo = descreverMotivo(e);
+      ultimosMotivos.set(String(destino.canalId), motivo);
+      log.warn('WEBHOOK', `Servidor ${destino.guildId}: atualizar falhou no canal ${destino.canalId} (${motivo})`);
+      return { ok: false, motivo };
     }
   }
 
@@ -153,7 +173,7 @@ function criarGerenciadorWebhooks({ montar, buscarCanal }) {
     return webhookDe(copia.guildId, copia.canalId, cred.webhookId, cred.webhookToken);
   }
 
-  return { obterWebhook, esquecerWebhook, verificarWebhook, webhookDaCopia };
+  return { obterWebhook, esquecerWebhook, verificarWebhook, webhookDaCopia, motivoDaFalha: (canalId) => ultimosMotivos.get(String(canalId)) || null };
 }
 
 const gerenciadorFluxer = criarGerenciadorWebhooks({
@@ -162,7 +182,8 @@ const gerenciadorFluxer = criarGerenciadorWebhooks({
     channelId: canalId,
     name: NOME_WEBHOOK
   }),
-  buscarCanal: (canalId) => client.channels.fetch(String(canalId))
+  buscarCanal: (canalId) => client.channels.fetch(String(canalId)),
+  plataforma: 'fluxer'
 });
 
 module.exports = {

@@ -50,6 +50,9 @@ function ajuda() {
     `**Sair:** \`${PREFIXO}ponte sair\``,
     `**Remover:** \`${PREFIXO}ponte remover <código> <id do servidor>\``,
     `**Encerrar:** \`${PREFIXO}ponte encerrar <código>\``,
+    `**Configurar:** \`${PREFIXO}config\` no canal da ponte (modo webhook/embed, nome do servidor, perfil e info dos outros servidores)`,
+    `**Webhook:** se a ponte estiver em modo webhook e as mensagens não chegarem, dê **Gerenciar Webhooks** ao Global e use \`${PREFIXO}atualizar\` no canal da ponte`,
+    `**Pausar:** \`${PREFIXO}pausar\` e \`${PREFIXO}retomar\` no canal da ponte`,
     `-# Até ${MAX_PARTICIPANTES} servidores por ponte. Um canal não fica no global e numa ponte ao mesmo tempo.`
   ].join('\n');
 }
