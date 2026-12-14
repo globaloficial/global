@@ -17,6 +17,43 @@ function nomeDaUrl(url) {
   }
 }
 
+const TAMANHO_FIGURINHA = 160;
+const TAMANHO_EMOJI = 48;
+const MAX_EMOJIS = 5;
+const MAX_ARQUIVOS_DESTINO = 10;
+const EMOJI_PERSONALIZADO = /<(a?):([\w~]+):(\d+)>/g;
+
+function urlDaFigurinha(url) {
+  try {
+    const alvo = new URL(url);
+    if (!/(^|\.)(discordapp\.(com|net)|discord\.com)$/i.test(alvo.hostname)) return String(url);
+    alvo.searchParams.set('size', String(TAMANHO_FIGURINHA));
+    return alvo.toString();
+  } catch (_) {
+    return String(url);
+  }
+}
+
+function urlDoEmoji(plataforma, id, animado) {
+  const extensao = animado ? 'gif' : 'png';
+  const base = plataforma === 'discord' ? 'https://cdn.discordapp.com' : 'https://fluxerusercontent.com';
+  return `${base}/emojis/${id}.${extensao}?size=${TAMANHO_EMOJI}`;
+}
+
+function coletarEmojis(message) {
+  const plataforma = message.plataforma || 'fluxer';
+  if (plataforma !== 'fluxer' && plataforma !== 'discord') return [];
+  const vistos = new Set();
+  const itens = [];
+  for (const [, animado, nome, id] of String(message.content || '').matchAll(EMOJI_PERSONALIZADO)) {
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    itens.push({ url: urlDoEmoji(plataforma, id, animado === 'a'), nome: `${nome}.${animado === 'a' ? 'gif' : 'png'}` });
+    if (itens.length >= MAX_EMOJIS) break;
+  }
+  return itens;
+}
+
 function coletarItens(message) {
   const anexos = listar(message.attachments)
     .filter((a) => a && a.url)
@@ -29,7 +66,7 @@ function coletarItens(message) {
   const figurinhas = listar(message.stickers)
     .filter((s) => s && s.url && !/\.json(\?|$)/i.test(s.url))
     .map((s, i) => ({
-      url: String(s.url),
+      url: urlDaFigurinha(s.url),
       nome: nomeDaUrl(s.url) || `${s.name || 'figurinha'}-${i + 1}.png`,
       tamanho: null
     }));
@@ -72,7 +109,14 @@ async function prepararAnexos(message) {
     }
   }
 
-  return { arquivos, links };
+  const emojis = [];
+  for (const item of coletarEmojis(message)) {
+    if (arquivos.length + emojis.length >= MAX_ARQUIVOS_DESTINO) break;
+    const dados = await baixar(item.url);
+    if (dados) emojis.push({ name: item.nome, filename: item.nome, data: dados });
+  }
+
+  return { arquivos, links, emojis };
 }
 
-module.exports = { prepararAnexos };
+module.exports = { prepararAnexos, urlDaFigurinha };

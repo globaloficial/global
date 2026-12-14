@@ -32,7 +32,7 @@ function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotu
           username: nomeWebhookDiscord(base.username),
           content: base.content,
           avatarURL: base.avatarUrl,
-          files: anexos.arquivos.map((a) => ({ name: a.name, attachment: a.data })),
+          files: (base.files || []).map((a) => ({ name: a.name, attachment: a.data })),
           allowedMentions: { parse: [] }
         };
       });
