@@ -5,7 +5,7 @@ const { log, errMsg } = require('../../util/logger');
 const { ehRateLimit, marcarEnvio } = require('../../util/ratelimit');
 const { emojiDiscord } = require('./emojis');
 const { nomeWebhookDiscord, limitar, textoDoBotParaDiscord } = require('../../util/conversao');
-const { montarEmbedJson, montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor, infoParaDestinoDiscord } = require('../../services/chat/mensagem');
+const { montarEmbedJson, montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor, infoParaDestinoDiscord, montarRodape, rodapeSeparado } = require('../../services/chat/mensagem');
 const { ErroSemWebhook } = require('../../services/entrega/semWebhook');
 const { statusDe } = require('../../services/entrega/fila');
 const fila = require('./fila');
@@ -43,7 +43,11 @@ function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotu
   const emojisExtras = async () => {
     const anexos = await obterAnexos();
     const emojis = opcoes.rotulo && anexos.emojis && !anexos.emojis.somente ? anexos.emojis : null;
-    return { antes: emojis ? emojis.antes : [], depois: emojis ? emojis.depois : [] };
+    return {
+      antes: emojis ? emojis.antes : [],
+      depois: emojis ? emojis.depois : [],
+      rodape: rodapeSeparado(anexos, opcoes) ? montarRodape(info) : ''
+    };
   };
 
   return { embed, payloadWebhook, emojisExtras, conteudo };
@@ -120,13 +124,14 @@ function conteudoWebhookDoDestino(base, alvoReply, destino, previa, origemReply,
   return limitar(`${prefixoReply}${base.content}`, LIMITE_CONTEUDO);
 }
 
-async function enviarEmojisSolto(destino, base, arquivos) {
-  if (arquivos.length === 0) return;
+async function enviarEmojisSolto(destino, base, arquivos, rodape = '') {
+  if (arquivos.length === 0 && !rodape) return;
   try {
     await executarWebhook(destino, {
       username: base.username,
       avatarURL: base.avatarURL,
       files: arquivos.map((a) => ({ name: a.name, attachment: a.data })),
+      ...(rodape ? { content: rodape, flags: FLAG_SEM_EMBEDS } : {}),
       allowedMentions: { parse: [] }
     });
   } catch (e) {
@@ -151,6 +156,7 @@ async function entregarPorWebhook(destino, entrega) {
   if (!enviada) return null;
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
   await enviarEmojisSolto(destino, base, extras.depois);
+  await enviarEmojisSolto(destino, base, [], extras.rodape);
   return {
     guildId: destino.guildId,
     canalId: destino.canalId,

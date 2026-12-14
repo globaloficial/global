@@ -10,7 +10,7 @@ const {
   editarMensagemWebhook,
   apagarCopia: apagarCopiaNoTransporte
 } = require('../services/entrega/transporte');
-const { montarEmbedGlobal, montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor } = require('../services/chat/mensagem');
+const { montarEmbedGlobal, montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor, montarRodape, rodapeSeparado } = require('../services/chat/mensagem');
 const { ErroSemWebhook } = require('../services/entrega/semWebhook');
 
 function payloadWebhookDoDestino(base, mencao, origemReply) {
@@ -43,7 +43,11 @@ function criarPreparo({ message, info, obterAnexos, conteudo, rotulo }) {
   const emojisExtras = async () => {
     const anexos = await obterAnexos();
     const emojis = rotulo && anexos.emojis && !anexos.emojis.somente ? anexos.emojis : null;
-    return { antes: emojis ? emojis.antes : [], depois: emojis ? emojis.depois : [] };
+    return {
+      antes: emojis ? emojis.antes : [],
+      depois: emojis ? emojis.depois : [],
+      rodape: rodapeSeparado(anexos, opcoes) ? montarRodape(info) : ''
+    };
   };
 
   return { embed, payloadWebhook, emojisExtras, conteudo };
@@ -82,13 +86,14 @@ async function entregarPorEmbed(destino, entrega) {
   return { guildId: destino.guildId, canalId: destino.canalId, msgId: enviada.id, comReply };
 }
 
-async function enviarEmojisSolto(destino, base, arquivos) {
-  if (arquivos.length === 0) return;
+async function enviarEmojisSolto(destino, base, arquivos, rodape = '') {
+  if (arquivos.length === 0 && !rodape) return;
   try {
     await enviarPorWebhook(destino, {
       username: base.username,
       ...(base.avatarUrl ? { avatarUrl: base.avatarUrl } : {}),
-      files: arquivos,
+      ...(arquivos.length > 0 ? { files: arquivos } : {}),
+      ...(rodape ? { content: rodape } : {}),
       allowedMentions: { parse: [] }
     }, null);
   } catch (e) {
@@ -106,6 +111,7 @@ async function entregarPorWebhookFluxer(destino, entrega) {
   if (!enviada) throw new ErroSemWebhook(destino);
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
   await enviarEmojisSolto(destino, base, extras.depois);
+  await enviarEmojisSolto(destino, base, [], extras.rodape);
 
   return {
     guildId: destino.guildId,
