@@ -63,6 +63,7 @@ async function resolverPonte(message, guildId) {
 }
 
 module.exports = {
+  resolverPonte,
   name: 'config',
   aliases: ['configurar', 'configurações'],
   description: 'Mostra o estado da conexão global e do webhook.',
