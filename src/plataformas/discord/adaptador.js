@@ -110,8 +110,24 @@ function mencaoDoAutorRespondido(origemReply, mencao) {
   return origemReply && origemReply.plataforma === 'discord' && mencao ? mencao : null;
 }
 
+const REGEX_MENCAO_PREVIA = /(<@[!&]?(?:\d+|[0-9A-HJKMNP-TV-Z]{26})>|<#\d+>)/;
+
+function linkDaPrevia(texto, link) {
+  const partes = String(texto || 'mensagem').split(REGEX_MENCAO_PREVIA);
+  const saida = [];
+  for (const parte of partes) {
+    if (!parte) continue;
+    if (REGEX_MENCAO_PREVIA.test(parte)) {
+      saida.push(parte);
+      continue;
+    }
+    const seg = parte.replace(/[[\]]/g, '').trim();
+    if (seg) saida.push(`[${seg}](<${link}>)`);
+  }
+  return saida.length ? saida.join(' ') : `[mensagem](<${link}>)`;
+}
+
 function conteudoWebhookDoDestino(base, alvoReply, destino, previa, origemReply, nomeReply) {
-  const texto = (previa || 'mensagem').replace(/[[\]]/g, '');
   let prefixoReply = '';
   if (alvoReply) {
     const rotulo = ROTULO_PLATAFORMA[origemReply && origemReply.plataforma] || 'Global';
@@ -119,7 +135,7 @@ function conteudoWebhookDoDestino(base, alvoReply, destino, previa, origemReply,
     const nome = String(nomeReply || '').replace(/[[\]<>@`*_~|]/g, '').trim();
     const autor = doDiscord ? ` <@${origemReply.autorId}> :` : nome ? ` ${nome} :` : ':';
     const link = linkDaMensagem(destino.guildId, alvoReply.canalId, alvoReply.msgId);
-    prefixoReply = `-# ${emojiDiscord('reply_l')}${emojiDiscord('reply_r')}Respondendo a [${rotulo}]${autor} [${texto}](<${link}>)\n`;
+    prefixoReply = `-# ${emojiDiscord('reply_l')}${emojiDiscord('reply_r')}Respondendo a [${rotulo}]${autor} ${linkDaPrevia(previa, link)}\n`;
   }
   return limitar(`${prefixoReply}${base.content}`, LIMITE_CONTEUDO);
 }
@@ -315,6 +331,7 @@ function enviarAnuncio(canalId, anuncio) {
 
 module.exports = {
   nome: 'discord',
+  conteudoWebhookDoDestino,
   enfileirar: fila.enfileirar,
   criarPreparo,
   entregar,

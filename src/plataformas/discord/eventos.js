@@ -5,6 +5,7 @@ const { discordClient } = require('../../lib/discordClient');
 const { PREFIXO } = require('../../config');
 const Guild = require('../../models/Guild');
 const { removerConexaoDeGuild } = require('../../services/destinos');
+const { desconectarCanalRemovido, varrerCanaisInexistentes } = require('../../services/canaisRemovidos');
 const { sincronizarEdicao } = require('../../services/chat/sincronizacao');
 const { retransmitirMensagemGlobal } = require('../../services/chat/retransmissao');
 const { aoApagarOriginal } = require('../../services/chat/exclusao');
@@ -102,6 +103,7 @@ function registrarEventosDiscord() {
     for (const guild of cliente.guilds.cache.values()) servidoresConhecidos.add(guild.id);
     await registrarSlash(cliente);
     iniciarStatusDiscord();
+    varrerCanaisInexistentes('discord', (id) => cliente.channels.fetch(String(id))).catch((e) => log.warn('LIMPEZA', `Falha na varredura de canais: ${errMsg(e)}`));
   }));
 
   discordClient.on(Events.GuildCreate, protegido('LOGS', async (guild) => {
@@ -113,6 +115,10 @@ function registrarEventosDiscord() {
   discordClient.on(Events.GuildDelete, protegido('LIMPEZA', async (guild) => {
     if (guild.available === false) return;
     await removerConexaoDeGuild(guild.id);
+  }));
+
+  discordClient.on(Events.ChannelDelete, protegido('LIMPEZA', async (canal) => {
+    if (canal && canal.id) await desconectarCanalRemovido(canal.id);
   }));
 
   discordClient.on(Events.MessageCreate, protegido('MSG', aoCriarMensagem));

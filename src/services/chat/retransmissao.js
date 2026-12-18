@@ -29,7 +29,7 @@ function limparPrevia(texto) {
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('-#') && !/^(<@!?(?:\d+|[0-9A-HJKMNP-TV-Z]{26})>\s*)+$/.test(l));
-  return linhas.join(' ').replace(/<?https?:\/\/[^\s>]+>?/gi, 'link').replace(/<a?:[\w~]+:\d+>/g, '').replace(/\s+/g, ' ').trim();
+  return linhas.join(' ').replace(/<?https?:\/\/[^\s>]+>?/gi, '(link)').replace(/<a?:[\w~]+:\d+>/g, '').replace(/\s+/g, ' ').trim();
 }
 
 function encurtarPrevia(texto) {
@@ -61,7 +61,16 @@ function nomeDoAutor(original) {
   if (!autor) return null;
   const membro = original.member;
   const apelido = membro && (membro.displayName || membro.nickname);
-  return apelido || autor.globalName || autor.displayName || autor.username || null;
+  return apenasApelido(apelido || autor.globalName || autor.displayName || autor.username || null);
+}
+
+function apenasApelido(nome) {
+  if (!nome) return null;
+  const limpo = String(nome)
+    .replace(/^\[[^\]]{1,20}\]\s+/, '')
+    .replace(/\s*\(@[^)]*\)(\s*[—-].*)?$/, '')
+    .trim();
+  return limpo || null;
 }
 
 async function previaDaMensagem(message, refId, origemReply) {
