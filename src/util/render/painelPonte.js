@@ -76,10 +76,13 @@ function lista(ctx, pontes) {
       const centro = 178 + altura * (i + 0.5);
       const espaco = pontes.length === 1 ? 76 : 44;
       caixa(ctx, 48, 178 + i * altura, 1184, altura - 16, 30);
-      escrever(ctx, p.nome, 80, centro - espaco + 10, 34, FONTE_SEMI, COR.tinta, 'left', 913);
+      escrever(ctx, p.nome, 80, centro - espaco + 10, 34, FONTE_SEMI, COR.tinta, 'left', p.servidorDestino ? 530 : 913);
+      if (p.servidorDestino) {
+        escrever(ctx, p.servidorDestino, 656, centro - espaco + 10, 34, FONTE_SEMI, COR.tinta, 'left', 360);
+      }
       estado(ctx, p.status, centro - espaco);
       escrever(ctx, 'Canal local', 80, centro + 17, 20, FONTE_SEMI, COR.mudo);
-      escrever(ctx, p.servidorDestino || 'Destino', 656, centro + 17, 20, FONTE_SEMI, COR.mudo, 'left', 540);
+      escrever(ctx, 'Destino', 656, centro + 17, 20, FONTE_SEMI, COR.mudo);
       escrever(ctx, p.origem, 80, centro + 54, 27, FONTE_SEMI, COR.azul, 'left', 530);
       escrever(ctx, destinoResumido(ctx, p, 27, 540), 656, centro + 54, 27, FONTE_SEMI);
     });
@@ -99,7 +102,7 @@ function lista(ctx, pontes) {
     escrever(ctx, p.nome, 80, y + 8, 24, FONTE_SEMI, COR.tinta, 'left', 306);
     escrever(ctx, p.origem, 412, y + 8, 22, FONTE_REGULAR, COR.tinta, 'left', 254);
     if (p.servidorDestino) {
-      escrever(ctx, p.servidorDestino, 692, y - 5, 19, FONTE_SEMI, COR.mudo, 'left', 310);
+      escrever(ctx, p.servidorDestino, 692, y - 4, 24, FONTE_SEMI, COR.tinta, 'left', 310);
     }
     escrever(ctx, destinoResumido(ctx, p, 22, 310), 692, y + (p.servidorDestino ? 21 : 8), 22);
     estado(ctx, p.status, y);
