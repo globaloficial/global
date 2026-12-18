@@ -94,10 +94,12 @@ module.exports = {
       ];
     }
 
-    if (!sub) {
+    if (!sub || sub === 'ajuda') {
       try {
-        const imagem = await imagemDasPontes(message, gId, await pontesDoServidor(gId));
-        await message.reply({ ...opcoes, files: [{ name: 'pontes.png', data: imagem }] });
+        const pontes = sub === 'ajuda' ? [] : await pontesDoServidor(gId);
+        const imagem = await imagemDasPontes(message, gId, pontes);
+        const name = pontes.length ? 'pontes.png' : 'ajuda-pontes.png';
+        await message.reply({ ...opcoes, files: [{ name, data: imagem }] });
         return;
       } catch (e) {
         log.warn('PONTE', `Falha ao abrir o painel em imagem: ${e.message}`);

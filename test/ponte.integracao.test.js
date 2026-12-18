@@ -272,3 +272,25 @@ test('sem permissão para anexar a imagem, ponte volta à ajuda em texto', async
   await comando.execute(msg);
   assert.match(msg.respostas[0], /ponte criar/);
 });
+
+test('ponte mostra o guia sem pontes e mantém a ajuda acessível após conectar', async () => {
+  await limpar();
+  H.popularDestinos(0);
+  const msg = ctx('guia', 'canal-guia');
+  msg.reply = async (dados) => msg.respostas.push(dados);
+  await comando.execute(msg);
+  const guia = msg.respostas[0].files[0];
+  assert.equal(guia.name, 'ajuda-pontes.png');
+
+  await comando.execute(msg, ['criar', 'Amigos']);
+  await comando.execute(msg);
+  const resumo = msg.respostas[2].files[0];
+  assert.equal(resumo.name, 'pontes.png');
+  assert.ok(!guia.data.equals(resumo.data));
+
+  await comando.execute(msg, ['ajuda']);
+  assert.ok(guia.data.equals(msg.respostas[3].files[0].data));
+  await require('../src/commands/geral/ajuda').execute(msg);
+  const campos = msg.respostas[4].embeds[0].toJSON().fields;
+  assert.ok(campos.some((campo) => campo.value.includes('g.ponte ajuda')));
+});
