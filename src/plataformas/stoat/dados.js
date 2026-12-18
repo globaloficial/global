@@ -53,6 +53,10 @@ async function obterMembro(servidorId, usuarioId) {
   }
 }
 
+function canalEmCache(id) {
+  return lerCache(canais, id);
+}
+
 function servidorEmCache(id) {
   return lerCache(servidores, id);
 }
@@ -181,6 +185,7 @@ module.exports = {
   obterCanal,
   obterServidor,
   obterMembro,
+  canalEmCache,
   servidorEmCache,
   listarServidores,
   listarCanaisDoServidor,

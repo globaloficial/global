@@ -3,6 +3,7 @@ const { EMOJI, sucesso, info, erro, erroSimples, SEM_PERMISSAO } = require('../.
 const { idDoServidor } = require('../../util/ids');
 const { log, descreverContexto } = require('../../util/logger');
 const { temPermissaoConfig } = require('../../services/permissoes');
+const { imagemDasPontes } = require('../../services/painelPonteImagem');
 const { origemAdulta } = require('../../services/filtros/adulto');
 const {
   MAX_PARTICIPANTES,
@@ -82,20 +83,27 @@ module.exports = {
     if (sub === 'remover') return this.remover(message, gId, args[1], args[2]);
     if (sub === 'encerrar') return this.encerrar(message, gId, args[1]);
 
+    const opcoes = {};
     if (message.plataforma === 'discord') {
       const dono = message.author.id;
-      await message.reply({
-        content: ajuda(),
-        botoes: [
-          { id: `cmd|${dono}|ponte|criar`, rotulo: 'Criar', estilo: 'primary', emoji: EMOJI.mundo },
-          { id: `modal-abrir|${dono}|entrar`, rotulo: 'Entrar', emoji: EMOJI.privado },
-          { id: `cmd|${dono}|ponte|listar`, rotulo: 'Listar', emoji: EMOJI.janela },
-          { id: `cmd|${dono}|ponte|sair`, rotulo: 'Sair', estilo: 'danger', emoji: EMOJI.desligado }
-        ]
-      });
-      return;
+      opcoes.botoes = [
+        { id: `cmd|${dono}|ponte|criar`, rotulo: 'Criar', estilo: 'primary', emoji: EMOJI.mundo },
+        { id: `modal-abrir|${dono}|entrar`, rotulo: 'Entrar', emoji: EMOJI.privado },
+        { id: `cmd|${dono}|ponte|listar`, rotulo: 'Listar', emoji: EMOJI.janela },
+        { id: `cmd|${dono}|ponte|sair`, rotulo: 'Sair', estilo: 'danger', emoji: EMOJI.desligado }
+      ];
     }
-    await message.reply(ajuda());
+
+    if (!sub) {
+      try {
+        const imagem = await imagemDasPontes(message, gId, await pontesDoServidor(gId));
+        await message.reply({ ...opcoes, files: [{ name: 'pontes.png', data: imagem }] });
+        return;
+      } catch (e) {
+        log.warn('PONTE', `Falha ao abrir o painel em imagem: ${e.message}`);
+      }
+    }
+    await message.reply(opcoes.botoes ? { ...opcoes, content: ajuda() } : ajuda());
   },
 
   dadosDoCanal(message, gId) {

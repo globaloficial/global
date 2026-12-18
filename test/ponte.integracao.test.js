@@ -16,6 +16,8 @@ const { retransmitirMensagemGlobal } = require('../src/services/chat/retransmiss
 const { apagarCopiasDoGrupo } = require('../src/services/chat/sincronizacao');
 const { removerConexaoDeGuild } = require('../src/services/destinos');
 const comando = require('../src/commands/conexao/ponte');
+const { resumirPonte } = require('../src/services/painelPonteImagem');
+const { normalizarResposta } = require('../src/plataformas/discord/compat');
 
 async function limpar() {
   await Ponte.deleteMany({});
@@ -220,4 +222,53 @@ test('participante com canal inexistente é removido da ponte depois de várias 
   for (let i = 0; i < MAX_FALHAS_CONSECUTIVAS; i++) await tratarFalhaDestinoPonte(codigo, 'g3', erro);
   const ponte = await pontes.pontePorCodigo(codigo);
   assert.deepEqual(ponte.participantes.map((p) => p.guildId), ['g1']);
+});
+
+test('painel de pontes respeita permissões e envia a imagem nas três plataformas', async () => {
+  await limpar();
+  const negado = ctx('g1', 'c1');
+  negado.podeGerenciarCanais = async () => false;
+  await comando.execute(negado);
+  assert.match(negado.respostas[0], /Gerenciar canais/);
+
+  for (const plataforma of ['fluxer', 'discord', 'stoat']) {
+    const msg = ctx('g1', 'c1', plataforma);
+    msg.reply = async (dados) => msg.respostas.push(dados);
+    await comando.execute(msg);
+    const resposta = msg.respostas[0];
+    const png = resposta.files[0].data;
+    assert.equal(png.subarray(0, 4).toString('hex'), '89504e47');
+    assert.equal(png.readUInt32BE(16), 2560);
+    assert.equal(png.readUInt32BE(20), 1440);
+    if (plataforma === 'discord') {
+      const payload = normalizarResposta(resposta);
+      assert.equal(payload.files[0].attachment, png);
+      assert.equal(payload.components[0].components.length, 4);
+    }
+  }
+});
+
+test('resumo usa o canal local, conta destinos e omite o código da ponte', () => {
+  const local = { guildId: 'g1', canalId: 'c1', plataforma: 'fluxer' };
+  const canal = { id: 'c1', name: 'chat' };
+  const ponte = { nome: 'Amigos', codigo: 'AAAA-BBBB', participantes: [local] };
+  const resumo = () => resumirPonte(ponte, 'g1', canal);
+  assert.equal(resumo().status, 'Aguardando');
+  ponte.participantes.push({ guildId: 'g2', canalId: 'c2', plataforma: 'discord', pausado: true });
+  assert.equal(resumo().status, 'Pausada');
+  ponte.participantes.push({ guildId: 'g3', canalId: 'c3', plataforma: 'stoat', nomeServidor: 'Café' });
+  assert.deepEqual(resumo(), { nome: 'Amigos', origem: '#chat', destino: 'Stoat Café', extras: 1, status: 'Ativa' });
+  local.pausado = true;
+  assert.equal(resumo().status, 'Pausada');
+});
+
+test('sem permissão para anexar a imagem, ponte volta à ajuda em texto', async () => {
+  await limpar();
+  const msg = ctx('g1', 'c1');
+  msg.reply = async (dados) => {
+    if (dados.files) throw new Error('Sem anexos');
+    msg.respostas.push(dados);
+  };
+  await comando.execute(msg);
+  assert.match(msg.respostas[0], /ponte criar/);
 });
