@@ -1,3 +1,4 @@
+const { reacaoStoat } = require('../../services/comunidadesPonte');
 const Painel = require('../../models/Painel');
 const { alterarPainelPorChave } = require('../../services/paineis');
 const { log, errMsg } = require('../../util/logger');
@@ -28,6 +29,7 @@ async function abrirPainelStoat(message, tipo, embeds, chaves, guildId, ponteId 
 }
 
 async function tratarReacaoPainelStoat(evento) {
+  if (await reacaoStoat(evento)) return true;
   const chave = CHAVE_DO_EMOJI[evento.emoji_id];
   if (!chave || evento.user_id === dados.meuId()) return false;
 

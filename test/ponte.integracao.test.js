@@ -16,6 +16,9 @@ const { retransmitirMensagemGlobal } = require('../src/services/chat/retransmiss
 const { apagarCopiasDoGrupo } = require('../src/services/chat/sincronizacao');
 const { removerConexaoDeGuild } = require('../src/services/destinos');
 const comando = require('../src/commands/conexao/ponte');
+const { DONO_ID } = require('../src/config');
+const { tratarReacaoPainel } = require('../src/services/paineis');
+const { reacaoDiscord, reacaoStoat } = require('../src/services/comunidadesPonte');
 const { resumirPonte } = require('../src/services/painelPonteImagem');
 const { normalizarResposta } = require('../src/plataformas/discord/compat');
 
@@ -51,17 +54,29 @@ test('criar, entrar, listar e sair de uma ponte', async () => {
   assert.match(b.respostas[0], /2 servidor/);
 
   const envios = [];
-  b.reply = b.channel.send = async (dados) => envios.push(dados);
+  const reacoes = [];
+  b.reply = b.channel.send = async (dados) => {
+    envios.push(dados);
+    return { id: 'lista-discord', react: async (emoji) => reacoes.push(emoji) };
+  };
   await comando.execute(b, ['listar']);
-  assert.equal(envios.length, 2);
+  assert.equal(envios.length, 1);
   const png = envios[0].files[0].data;
   assert.equal(png.readUInt32BE(16), 2560);
   assert.equal(png.readUInt32BE(20), 1440);
-  assert.deepEqual(envios[1].content.split('\n'), [
-    `-# Código da ponte · \`${codigo}\``,
-    '-# 1. ID do servidor · `g1`',
-    '-# 2. ID do servidor · `g3`'
-  ]);
+  assert.equal(envios[0].content, undefined);
+  assert.equal(reacoes.length, 1);
+  const message = {
+    id: 'lista-discord', guildId: 'g3',
+    guild: { members: { fetch: async () => ({ permissions: { has: () => true } }) } },
+    reply: async (dados) => envios.push(dados)
+  };
+  await reacaoDiscord({ message, emoji: { id: reacoes[0].split(':')[1] } }, { id: DONO_ID });
+  const embed = envios[1].embeds[0];
+  assert.equal(embed.color, 0x050506);
+  assert.match(embed.description, /Comunidades da Ponte __Amigos__/);
+  assert.equal(embed.fields.length, 2);
+  assert.ok(embed.fields.every((campo) => campo.inline && campo.value.startsWith('#')));
 
   await comando.execute(b, ['sair']);
   assert.equal((await pontes.pontePorCodigo(codigo)).participantes.length, 1);
@@ -306,29 +321,62 @@ test('ponte mostra o guia sem pontes e mantém a ajuda acessível após conectar
   assert.ok(campos.some((campo) => campo.value.includes('g.ponte ajuda')));
 });
 
-test('listar separa os códigos por ponte e mantém os IDs se faltar permissão de anexo', async () => {
+test('Fluxer responde à imagem com a tabela e limita a uma resposta a cada cinco segundos', async () => {
   await limpar();
   H.popularDestinos(0);
   const msg = ctx('local', 'primeiro');
   const envios = [];
-  msg.interacao = {};
-  msg.reply = async (dados) => {
-    if (dados.files && !envios.length) throw new Error('Sem anexos');
+  const respostas = [];
+  const reacoes = [];
+  msg.reply = msg.channel.send = async (dados) => {
     envios.push(dados);
+    return { id: 'lista-fluxer', react: async (emoji) => reacoes.push(emoji) };
   };
-  const codigos = [];
+  const { ponte } = await pontes.criarPonte({ nome: 'Animal', donoId: 'u', guildId: 'local', plataforma: 'fluxer', canalId: 'primeiro' });
+  await comando.execute(msg, ['listar']);
+  assert.equal(envios.length, 1);
+  assert.deepEqual(reacoes, ['communityfill:1571280344701743105']);
+  const message = { id: 'lista-fluxer', reply: async (dados) => respostas.push(dados) };
+  const payload = { message, userId: DONO_ID, emoji: { id: '1571280344701743105' } };
+  assert.equal(await tratarReacaoPainel({ ...payload, emoji: { id: 'outro' } }), false);
+  assert.equal(await tratarReacaoPainel({ ...payload, userId: 'intruso' }), false);
+  await Promise.all([tratarReacaoPainel(payload), tratarReacaoPainel(payload)]);
+  assert.equal(respostas.length, 1);
+  assert.match(respostas[0].content, /\| Servidor \| Canal \| ID do servidor \|/);
+  assert.match(respostas[0].content, /Animal/);
+  assert.ok(respostas[0].content.includes('`local`'));
+  await new Promise((resolve) => setTimeout(resolve, 5050));
+  await tratarReacaoPainel(payload);
+  assert.equal(respostas.length, 2);
+  await pontes.encerrarPonte(ponte);
+});
+
+test('Stoat responde à imagem de cada ponte com a embed da comunidade correspondente', async (t) => {
+  await limpar();
+  const api = require('../src/plataformas/stoat/api');
+  const dados = require('../src/plataformas/stoat/dados');
+  const msg = ctx('stoat-local', 'primeiro', 'stoat');
+  const envios = [];
+  const reacoes = [];
+  const respostas = [];
+  dados.guardarServidor({ _id: 'stoat-local', name: 'Servidor de teste', owner: DONO_ID });
+  t.mock.method(api, 'reagirMensagem', async (canal, id, emoji) => reacoes.push({ channel_id: canal, id, emoji_id: emoji, user_id: DONO_ID }));
+  t.mock.method(api, 'enviarMensagem', async (_, corpo) => respostas.push(corpo));
+  msg.reply = msg.channel.send = async (corpo) => {
+    envios.push(corpo);
+    return { _id: `stoat-${envios.length}` };
+  };
   for (const canalId of ['primeiro', 'segundo']) {
-    const { ponte } = await pontes.criarPonte({ nome: canalId, donoId: 'u', guildId: 'local', plataforma: 'fluxer', canalId });
-    codigos.push(ponte.codigo);
+    dados.guardarCanal({ _id: canalId, name: canalId });
+    await pontes.criarPonte({ nome: canalId, donoId: 'u', guildId: 'stoat-local', plataforma: 'stoat', canalId });
   }
   await comando.execute(msg, ['listar']);
-  assert.equal(envios.length, 4);
-  assert.match(envios[0].content, /primeiro/);
-  assert.equal(envios[2].files[0].name, 'ponte-2.png');
-  for (const [i, codigo] of codigos.entries()) {
-    const texto = envios[2 * i + 1].content;
-    assert.ok(texto.includes(codigo));
-    assert.ok(texto.includes('`local`'));
-    assert.ok(texto.split('\n').every((linha) => linha.startsWith('-# ')));
-  }
+  assert.equal(envios.length, 2);
+  assert.equal(reacoes.length, 2);
+  for (const evento of reacoes) await reacaoStoat(evento);
+  assert.equal(respostas.length, 2);
+  assert.equal(respostas[1].embeds[0].colour, '#050506');
+  assert.match(respostas[1].embeds[0].description, /__segundo__/);
+  assert.match(respostas[1].embeds[0].description, /#segundo/);
+  assert.deepEqual(respostas[1].replies, [{ id: 'stoat-2', mention: false }]);
 });

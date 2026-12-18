@@ -177,7 +177,7 @@ async function gerarListaPonte(nome, codigo, participantes, pagina, total) {
     }
     estado(ctx, p.status, dupla ? y - 13 : y, x + largura - 20);
   });
-  escrever(ctx, 'Copie o código e os IDs na mensagem abaixo. Compartilhe o código só com quem você confia.', 48, 681, 21, FONTE_REGULAR, COR.mudo);
+  escrever(ctx, 'Reaja com o ícone de comunidades para ver os servidores e canais desta ponte.', 48, 681, 21, FONTE_REGULAR, COR.mudo);
   return canvas.toBuffer('image/png');
 }
 
