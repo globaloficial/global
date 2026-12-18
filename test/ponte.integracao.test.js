@@ -50,9 +50,18 @@ test('criar, entrar, listar e sair de uma ponte', async () => {
   await comando.execute(b, ['entrar', codigo.toLowerCase()]);
   assert.match(b.respostas[0], /2 servidor/);
 
+  const envios = [];
+  b.reply = b.channel.send = async (dados) => envios.push(dados);
   await comando.execute(b, ['listar']);
-  assert.match(b.respostas[1], /Amigos/);
-  assert.match(b.respostas[1], /Discord/);
+  assert.equal(envios.length, 2);
+  const png = envios[0].files[0].data;
+  assert.equal(png.readUInt32BE(16), 2560);
+  assert.equal(png.readUInt32BE(20), 1440);
+  assert.deepEqual(envios[1].content.split('\n'), [
+    `-# Código da ponte · \`${codigo}\``,
+    '-# 1. ID do servidor · `g1`',
+    '-# 2. ID do servidor · `g3`'
+  ]);
 
   await comando.execute(b, ['sair']);
   assert.equal((await pontes.pontePorCodigo(codigo)).participantes.length, 1);
@@ -295,4 +304,31 @@ test('ponte mostra o guia sem pontes e mantém a ajuda acessível após conectar
   await require('../src/commands/geral/ajuda').execute(msg);
   const campos = msg.respostas[4].embeds[0].toJSON().fields;
   assert.ok(campos.some((campo) => campo.value.includes('g.ponte ajuda')));
+});
+
+test('listar separa os códigos por ponte e mantém os IDs se faltar permissão de anexo', async () => {
+  await limpar();
+  H.popularDestinos(0);
+  const msg = ctx('local', 'primeiro');
+  const envios = [];
+  msg.interacao = {};
+  msg.reply = async (dados) => {
+    if (dados.files && !envios.length) throw new Error('Sem anexos');
+    envios.push(dados);
+  };
+  const codigos = [];
+  for (const canalId of ['primeiro', 'segundo']) {
+    const { ponte } = await pontes.criarPonte({ nome: canalId, donoId: 'u', guildId: 'local', plataforma: 'fluxer', canalId });
+    codigos.push(ponte.codigo);
+  }
+  await comando.execute(msg, ['listar']);
+  assert.equal(envios.length, 4);
+  assert.match(envios[0].content, /primeiro/);
+  assert.equal(envios[2].files[0].name, 'ponte-2.png');
+  for (const [i, codigo] of codigos.entries()) {
+    const texto = envios[2 * i + 1].content;
+    assert.ok(texto.includes(codigo));
+    assert.ok(texto.includes('`local`'));
+    assert.ok(texto.split('\n').every((linha) => linha.startsWith('-# ')));
+  }
 });

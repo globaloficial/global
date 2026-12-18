@@ -2,7 +2,7 @@ const { client } = require('../lib/client');
 const { obterPlataforma } = require('../plataformas');
 const { canalEmCache } = require('../plataformas/stoat/dados');
 const { guildDoPainel, urlDoIcone } = require('./painelImagem');
-const { gerarPainelPonte } = require('../util/render/painelPonte');
+const { gerarPainelPonte, gerarListaPonte } = require('../util/render/painelPonte');
 
 const PLATAFORMAS = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
 
@@ -53,4 +53,21 @@ function imagemDasPontes(message, guildId, pontes) {
   return gerarPainelPonte(servidor, pontes.map((p) => resumirPonte(p, guildId, message.channel)));
 }
 
-module.exports = { imagemDasPontes, resumirPonte };
+function imagemDaLista(message, guildId, ponte, pagina, total) {
+  const participantes = ponte.participantes.map((p) => {
+    const plataforma = obterPlataforma(p.plataforma);
+    const local = p.guildId === guildId;
+    return {
+      nome: (local && message.guild?.name) || plataforma?.nomeServidor?.(p.guildId) || p.nomeServidor || 'Servidor',
+      icone: (local && urlDoIcone(message.guild)) || plataforma?.iconeServidor?.(p.guildId),
+      canal: nomeCanal(p, message.channel) || `#${p.canalId}`,
+      plataforma: PLATAFORMAS[p.plataforma] || 'Fluxer',
+      dono: p.guildId === ponte.donoGuildId,
+      local,
+      status: p.pausado ? 'Pausada' : ponte.participantes.length === 1 ? 'Aguardando' : 'Ativa'
+    };
+  });
+  return gerarListaPonte(ponte.nome || 'Ponte sem nome', ponte.codigo, participantes, pagina, total);
+}
+
+module.exports = { imagemDasPontes, imagemDaLista, resumirPonte };

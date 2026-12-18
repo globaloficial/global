@@ -52,12 +52,12 @@ function ajuda(ctx) {
   escrever(ctx, 'Substitua os valores entre < > pelos dados da ponte. O nome entre [ ] é opcional.', 48, 684, 20, FONTE_REGULAR, COR.mudo);
 }
 
-function estado(ctx, status, y) {
+function estado(ctx, status, y, direita = 1200) {
   const ativa = status === 'Ativa';
   const cor = ativa ? COR.azul : COR.mudo;
   ctx.font = `19px ${FONTE_SEMI}`;
   const largura = ctx.measureText(status).width + 56;
-  const x = 1200 - largura;
+  const x = direita - largura;
   caixa(ctx, x, y - 20, largura, 40, 20, COR.fundo, ativa ? '#829bff' : COR.linha);
   caixa(ctx, x + 17, y - 5, 10, 10, 5, cor, null);
   escrever(ctx, status, x + 36, y + 7, 19, FONTE_SEMI, cor);
@@ -127,4 +127,58 @@ async function gerarPainelPonte(servidor, pontes) {
   return canvas.toBuffer('image/png');
 }
 
-module.exports = { gerarPainelPonte };
+function iconeParticipante(ctx, foto, nome, x, y) {
+  ctx.save();
+  caminho(ctx, x, y - 26, 52, 52, 26);
+  ctx.clip();
+  if (foto) {
+    ctx.drawImage(foto, x, y - 26, 52, 52);
+  } else {
+    ctx.fillStyle = COR.azul;
+    ctx.fillRect(x, y - 26, 52, 52);
+    escrever(ctx, Array.from(nome.trim())[0]?.toUpperCase() || '?', x + 26, y + 8, 24, FONTE_SEMI, COR.fundo, 'center');
+  }
+  ctx.restore();
+}
+
+async function gerarListaPonte(nome, codigo, participantes, pagina, total) {
+  const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(ESCALA, ESCALA);
+  ctx.fillStyle = COR.fundo;
+  ctx.fillRect(0, 0, LARGURA, ALTURA);
+  escrever(ctx, `Pontes privadas  /  ${pagina} de ${total}`, 48, 57, 21, FONTE_SEMI, COR.azul);
+  escrever(ctx, nome, 48, 118, 50, FONTE_TITULO, COR.tinta, 'left', 850);
+  caixa(ctx, 952, 42, 280, 92, 24, COR.fundo2, null);
+  escrever(ctx, 'Código da ponte', 1092, 76, 19, FONTE_SEMI, COR.mudo, 'center');
+  escrever(ctx, codigo, 1092, 112, 29, FONTE_SEMI, COR.azul, 'center');
+
+  const fotos = await Promise.all(participantes.map((p) => carregarFoto(p.icone, 1800)));
+  const dupla = participantes.length > 5;
+  const largura = dupla ? 584 : 1184;
+  const linhas = Math.ceil(participantes.length / (dupla ? 2 : 1));
+  const altura = Math.min(166, 476 / linhas);
+  const inicio = 164 + (476 - altura * linhas) / 2;
+  participantes.forEach((p, i) => {
+    const x = 48 + (dupla ? (i % 2) * 600 : 0);
+    const topo = inicio + (dupla ? Math.floor(i / 2) : i) * altura;
+    const y = topo + (altura - 12) / 2;
+    caixa(ctx, x, topo, largura, altura - 12, 24);
+    escrever(ctx, String(i + 1), x + 30, y + 7, 20, FONTE_SEMI, COR.mudo, 'center');
+    iconeParticipante(ctx, fotos[i], p.nome, x + 56, y);
+    const papel = [p.dono && 'Dono', p.local && 'Este servidor'].filter(Boolean).join(' · ');
+    const detalhe = [p.plataforma, papel].filter(Boolean).join(' · ');
+    escrever(ctx, p.nome, x + 126, y - 4, 24, FONTE_SEMI, COR.tinta, 'left', dupla ? 270 : 396);
+    escrever(ctx, detalhe, x + 126, y + 22, 18, FONTE_SEMI, COR.mudo, 'left', 280);
+    if (dupla) {
+      escrever(ctx, p.canal, x + largura - 20, y + 23, 18, FONTE_SEMI, COR.azul, 'right', 154);
+    } else {
+      escrever(ctx, p.canal, x + 554, y + 8, 23, FONTE_SEMI, COR.azul, 'left', 403);
+    }
+    estado(ctx, p.status, dupla ? y - 13 : y, x + largura - 20);
+  });
+  escrever(ctx, 'Copie o código e os IDs na mensagem abaixo. Compartilhe o código só com quem você confia.', 48, 681, 21, FONTE_REGULAR, COR.mudo);
+  return canvas.toBuffer('image/png');
+}
+
+module.exports = { gerarPainelPonte, gerarListaPonte };
