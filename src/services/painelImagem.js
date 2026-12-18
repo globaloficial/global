@@ -219,4 +219,4 @@ async function tratarReacaoImagem({ message, canal, painel, emoji }) {
   return true;
 }
 
-module.exports = { abrirPainelImagem, tratarReacaoImagem, emojisDoPainel, opcoesDoPainel, montarDados, mesmoEmoji };
+module.exports = { abrirPainelImagem, tratarReacaoImagem, emojisDoPainel, opcoesDoPainel, montarDados, mesmoEmoji, emojiParaAPI, nomeDoCanal, urlDoIcone, guildDoPainel };

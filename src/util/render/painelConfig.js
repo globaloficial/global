@@ -23,7 +23,7 @@ const COR = {
 const ASSETS = path.join(__dirname, '..', '..', 'assets');
 const ICONE_PATH = path.join(ASSETS, 'global-icon.png');
 const ICONES_DIR = path.join(ASSETS, 'icons');
-const NOMES_ICONES = ['chat', 'imagem', 'info', 'cartao'];
+const NOMES_ICONES = ['chat', 'imagem', 'info', 'cartao', 'privado', 'link'];
 
 GlobalFonts.registerFromPath(path.join(ASSETS, 'fonts', 'DMSans-Regular.ttf'), 'GlobalDMRegular');
 GlobalFonts.registerFromPath(path.join(ASSETS, 'fonts', 'DMSans-Medium.ttf'), 'GlobalDMMedium');
@@ -317,7 +317,11 @@ function cartaoOpcoes(ctx, dados, icones) {
   const largura = LARGURA_DIREITA - padding * 2;
   const fimCampo = campoCanal(ctx, dados.rotuloCanal, dados.canal, x, topo + padding, largura);
 
-  const restante = topo + altura - padding - (fimCampo + 8);
+  if (dados.aviso) {
+    texto(ctx, dados.aviso, x, topo + altura - padding, { fonte: `20px ${FONTE_REGULAR}`, cor: COR.mudo });
+  }
+
+  const restante = topo + altura - padding - (fimCampo + 8) - (dados.aviso ? 28 : 0);
   const alturaLinha = Math.min(112, restante / dados.itens.length);
   const inicio = fimCampo + 8 + (restante - alturaLinha * dados.itens.length) / 2;
   dados.itens.forEach((item, i) => {
