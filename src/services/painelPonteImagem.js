@@ -1,4 +1,5 @@
 const { client } = require('../lib/client');
+const { obterPlataforma } = require('../plataformas');
 const { canalEmCache } = require('../plataformas/stoat/dados');
 const { guildDoPainel, urlDoIcone } = require('./painelImagem');
 const { gerarPainelPonte } = require('../util/render/painelPonte');
@@ -18,19 +19,24 @@ function nomeCanal(p, atual) {
   } else {
     canal = client.channels.get?.(id);
   }
-  return canal?.name ? `#${canal.name}` : p.nomeServidor || 'Canal conectado';
+  return canal?.name ? `#${canal.name}` : null;
 }
 
 function resumirPonte(ponte, guildId, canal) {
   const local = ponte.participantes.find((p) => p.guildId === guildId);
   const outros = ponte.participantes.filter((p) => p.guildId !== guildId);
   const destino = outros.find((p) => !p.pausado) || outros[0];
+  const servidorDestino = destino
+    ? obterPlataforma(destino.plataforma)?.nomeServidor?.(destino.guildId) || destino.nomeServidor || null
+    : null;
+  const canalDestino = destino && nomeCanal(destino);
   const pausada = local.pausado || (destino && destino.pausado);
   const status = pausada ? 'Pausada' : destino ? 'Ativa' : 'Aguardando';
   return {
     nome: ponte.nome || 'Ponte sem nome',
-    origem: nomeCanal(local, canal),
-    destino: destino ? `${PLATAFORMAS[destino.plataforma] || 'Fluxer'} ${nomeCanal(destino)}` : 'Sem outro servidor',
+    origem: nomeCanal(local, canal) || 'Canal conectado',
+    servidorDestino,
+    destino: destino ? [PLATAFORMAS[destino.plataforma] || 'Fluxer', canalDestino].filter(Boolean).join(' ') : 'Sem outro servidor',
     extras: Math.max(0, outros.length - 1),
     status
   };

@@ -254,10 +254,12 @@ test('resumo usa o canal local, conta destinos e omite o código da ponte', () =
   const ponte = { nome: 'Amigos', codigo: 'AAAA-BBBB', participantes: [local] };
   const resumo = () => resumirPonte(ponte, 'g1', canal);
   assert.equal(resumo().status, 'Aguardando');
+  assert.equal(resumo().servidorDestino, null);
   ponte.participantes.push({ guildId: 'g2', canalId: 'c2', plataforma: 'discord', pausado: true });
   assert.equal(resumo().status, 'Pausada');
+  assert.equal(resumo().servidorDestino, 'Discord g2');
   ponte.participantes.push({ guildId: 'g3', canalId: 'c3', plataforma: 'stoat', nomeServidor: 'Café' });
-  assert.deepEqual(resumo(), { nome: 'Amigos', origem: '#chat', destino: 'Stoat Café', extras: 1, status: 'Ativa' });
+  assert.deepEqual(resumo(), { nome: 'Amigos', origem: '#chat', servidorDestino: 'Café', destino: 'Stoat', extras: 1, status: 'Ativa' });
   local.pausado = true;
   assert.equal(resumo().status, 'Pausada');
 });
