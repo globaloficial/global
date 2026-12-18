@@ -116,29 +116,35 @@ async function contarUsuariosAtivos() {
   return TotalMensagens.countDocuments({ tipo: 'usuario' });
 }
 
+async function obterResumo(inicio = inicioDoDia()) {
+  const [mensagensHoje, servidores, usuariosAtivos] = await Promise.all([
+    MensagemGlobal.countDocuments({ ...SOMENTE_ORIGEM, criadoEm: { $gte: inicio } }),
+    Guild.countDocuments({ canalId: { $ne: null } }),
+    contarUsuariosAtivos()
+  ]);
+  return { mensagensHoje, servidores, usuariosAtivos };
+}
+
 async function gerarEstatisticas() {
   const [usuariosBloqueados, servidoresBloqueados] = await Promise.all([
     Bloqueio.find({ tipo: 'usuario' }).distinct('id'),
     Bloqueio.find({ tipo: 'servidor' }).distinct('id')
   ]);
 
-  const [mensagensHoje, mensagensHojeDiscord, servidores, servidoresDiscord, usuariosAtivos, topUsuarios, topServidores] = await Promise.all([
-    MensagemGlobal.countDocuments({ ...SOMENTE_ORIGEM, criadoEm: { $gte: inicioDoDia() } }),
-    MensagemGlobal.countDocuments({ ...SOMENTE_ORIGEM, plataforma: 'discord', criadoEm: { $gte: inicioDoDia() } }),
-    Guild.countDocuments({ canalId: { $ne: null } }),
+  const inicio = inicioDoDia();
+  const [resumo, mensagensHojeDiscord, servidoresDiscord, topUsuarios, topServidores] = await Promise.all([
+    obterResumo(inicio),
+    MensagemGlobal.countDocuments({ ...SOMENTE_ORIGEM, plataforma: 'discord', criadoEm: { $gte: inicio } }),
     Guild.countDocuments({ canalId: { $ne: null }, plataforma: 'discord' }),
-    contarUsuariosAtivos(),
     rankingPor('usuario', usuariosBloqueados),
     rankingPor('servidor', servidoresBloqueados)
   ]);
 
   return {
     atualizadoEm: Date.now(),
-    mensagensHoje,
+    ...resumo,
     mensagensHojeDiscord,
-    servidores,
     servidoresDiscord,
-    usuariosAtivos,
     topUsuarios: await Promise.all(topUsuarios.map(descreverUsuario)),
     topServidores: topServidores.map(descreverServidor)
   };
@@ -152,4 +158,4 @@ async function obterEstatisticas() {
   return dados;
 }
 
-module.exports = { obterEstatisticas };
+module.exports = { obterEstatisticas, obterResumo };
