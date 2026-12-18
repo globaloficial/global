@@ -152,10 +152,10 @@ function logo(ctx, icone) {
   if (icone) ctx.drawImage(pintar(icone, 120, COR.azul), 26, 22, 30, 30);
 }
 
-async function carregarFoto(url) {
+async function carregarFoto(url, timeout = 0) {
   if (!url) return null;
   try {
-    const resposta = await fetch(url);
+    const resposta = await fetch(url, timeout ? { signal: AbortSignal.timeout(timeout) } : undefined);
     if (!resposta.ok) return null;
     return await loadImage(Buffer.from(await resposta.arrayBuffer()));
   } catch {
@@ -353,4 +353,7 @@ async function gerarPainelConfig(dados) {
   return canvas.toBuffer('image/png');
 }
 
-module.exports = { gerarPainelConfig, COR };
+module.exports = {
+  gerarPainelConfig, COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_MEDIA, FONTE_SEMI, FONTE_TITULO,
+  seletorServidor, carregarFoto, caminho, texto, cortar
+};
