@@ -254,10 +254,12 @@ test('resumo usa o canal local, conta destinos e omite o código da ponte', () =
   const ponte = { nome: 'Amigos', codigo: 'AAAA-BBBB', participantes: [local] };
   const resumo = () => resumirPonte(ponte, 'g1', canal);
   assert.equal(resumo().status, 'Aguardando');
+  assert.equal(resumo().servidorDestino, null);
   ponte.participantes.push({ guildId: 'g2', canalId: 'c2', plataforma: 'discord', pausado: true });
   assert.equal(resumo().status, 'Pausada');
+  assert.equal(resumo().servidorDestino, 'Discord g2');
   ponte.participantes.push({ guildId: 'g3', canalId: 'c3', plataforma: 'stoat', nomeServidor: 'Café' });
-  assert.deepEqual(resumo(), { nome: 'Amigos', origem: '#chat', destino: 'Stoat Café', extras: 1, status: 'Ativa' });
+  assert.deepEqual(resumo(), { nome: 'Amigos', origem: '#chat', servidorDestino: 'Café', destino: 'Stoat', extras: 1, status: 'Ativa' });
   local.pausado = true;
   assert.equal(resumo().status, 'Pausada');
 });
@@ -271,4 +273,26 @@ test('sem permissão para anexar a imagem, ponte volta à ajuda em texto', async
   };
   await comando.execute(msg);
   assert.match(msg.respostas[0], /ponte criar/);
+});
+
+test('ponte mostra o guia sem pontes e mantém a ajuda acessível após conectar', async () => {
+  await limpar();
+  H.popularDestinos(0);
+  const msg = ctx('guia', 'canal-guia');
+  msg.reply = async (dados) => msg.respostas.push(dados);
+  await comando.execute(msg);
+  const guia = msg.respostas[0].files[0];
+  assert.equal(guia.name, 'ajuda-pontes.png');
+
+  await comando.execute(msg, ['criar', 'Amigos']);
+  await comando.execute(msg);
+  const resumo = msg.respostas[2].files[0];
+  assert.equal(resumo.name, 'pontes.png');
+  assert.ok(!guia.data.equals(resumo.data));
+
+  await comando.execute(msg, ['ajuda']);
+  assert.ok(guia.data.equals(msg.respostas[3].files[0].data));
+  await require('../src/commands/geral/ajuda').execute(msg);
+  const campos = msg.respostas[4].embeds[0].toJSON().fields;
+  assert.ok(campos.some((campo) => campo.value.includes('g.ponte ajuda')));
 });

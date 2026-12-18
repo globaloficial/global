@@ -1,7 +1,7 @@
-const { createCanvas, Path2D } = require('@napi-rs/canvas');
+const { createCanvas } = require('@napi-rs/canvas');
 const { PREFIXO } = require('../../config');
 const {
-  COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_MEDIA, FONTE_SEMI, FONTE_TITULO,
+  COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_SEMI, FONTE_TITULO,
   seletorServidor, carregarFoto, caminho, texto, cortar
 } = require('./painelConfig');
 
@@ -23,49 +23,33 @@ function escrever(ctx, valor, x, y, tamanho, fonte = FONTE_REGULAR, cor = COR.ti
   });
 }
 
-const ICONES = {
-  config: new Path2D('M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22M12 1C5 5 5 19 12 23C19 19 19 5 12 1M1 12H23'),
-  ponte: new Path2D('M9 14l6-6M10 6l2-2a6 6 0 0 1 8 8l-3 3M14 18l-2 2a6 6 0 0 1-8-8l3-3'),
-  automod: new Path2D('M12 1L22 5Q22 19 12 23Q2 19 2 5Z')
-};
+const COMANDOS = [
+  ['ponte criar [nome]', 'Cria uma ponte neste canal e gera', 'um código para convidar amigos.'],
+  ['ponte entrar <código>', 'Use o código do convite para ligar', 'este canal à ponte.'],
+  ['ponte listar', 'Mostra os códigos das pontes e os', 'servidores que participam delas.'],
+  ['ponte', 'Mostra as pontes do servidor ou', 'abre esta ajuda se não houver pontes.'],
+  ['config', 'No canal da ponte, ajuste o envio', 'e as informações das mensagens.'],
+  ['atualizar', 'Verifica o webhook deste canal', 'quando as mensagens não chegam.'],
+  ['pausar', 'Interrompe o envio e a recepção', 'de mensagens neste canal.'],
+  ['retomar', 'Volta a enviar e receber mensagens', 'na ponte deste canal.'],
+  ['ponte sair', 'Desconecta este canal. Se for o', 'último, a ponte é encerrada.'],
+  ['ponte remover <código> <id>', 'O servidor dono pode remover outro', 'servidor pelo ID dele.'],
+  ['ponte encerrar <código>', 'O servidor dono pode desligar todos', 'os canais e apagar a ponte.'],
+  ['ponte ajuda', 'Abre este guia mesmo quando já', 'há pontes no servidor.']
+];
 
-function abas(ctx) {
-  const opcoes = [
-    { x: 528, largura: 256, nome: 'Conexão global', comando: 'config' },
-    { x: 800, largura: 208, nome: 'Pontes', comando: 'ponte' },
-    { x: 1024, largura: 208, nome: 'Filtros', comando: 'automod' }
-  ];
-  for (const { x, largura, nome, comando } of opcoes) {
-    const ativa = comando === 'ponte';
-    const centro = x + largura / 2;
-    caixa(ctx, x, 40, largura, 80, 40, ativa ? COR.azul : COR.fundo, ativa ? null : COR.linha);
-    const cor = ativa ? COR.fundo : COR.tinta;
-    ctx.font = `23px ${FONTE_SEMI}`;
-    ctx.save();
-    ctx.translate(centro - ctx.measureText(nome).width / 2 - 16, 56);
-    ctx.strokeStyle = cor;
-    ctx.lineWidth = 1.8;
-    ctx.lineCap = 'round';
-    ctx.stroke(ICONES[comando]);
-    ctx.restore();
-    escrever(ctx, nome, centro + 16, 76, 23, FONTE_SEMI, cor, 'center');
-    escrever(ctx, PREFIXO + comando, centro, 101, 18, FONTE_REGULAR, ativa ? COR.fundo : COR.mudo, 'center');
-  }
-}
-
-function comandos(ctx) {
-  caixa(ctx, 48, 297, 456, 368, 33);
-  const acoes = [
-    { y: 358, titulo: 'Criar uma ponte', uso: 'criar [nome]' },
-    { y: 529, titulo: 'Entrar em uma ponte', uso: 'entrar <código>' }
-  ];
-  for (const { y, titulo, uso } of acoes) {
-    escrever(ctx, titulo, 80, y, 24, FONTE_SEMI);
-    caixa(ctx, 80, y + 21, 392, 70, 35);
-    escrever(ctx, `${PREFIXO}ponte ${uso}`, 104, y + 64, 22, FONTE_MEDIA);
-  }
-  ctx.fillStyle = COR.linha;
-  ctx.fillRect(80, 480, 392, 1.5);
+function ajuda(ctx) {
+  escrever(ctx, 'Guia de pontes', 48, 72, 48, FONTE_TITULO);
+  escrever(ctx, 'Use os comandos no canal que você quer conectar. É preciso ter a permissão Gerenciar Canais.', 48, 111, 21, FONTE_REGULAR, COR.mudo);
+  COMANDOS.forEach(([uso, primeira, segunda], i) => {
+    const x = 48 + (i % 3) * 400;
+    const y = 140 + Math.floor(i / 3) * 126;
+    caixa(ctx, x, y, 384, 112, 24, COR.fundo2, null);
+    escrever(ctx, PREFIXO + uso, x + 20, y + 35, 22, FONTE_SEMI, COR.azul);
+    escrever(ctx, primeira, x + 20, y + 66, 19, FONTE_REGULAR);
+    escrever(ctx, segunda, x + 20, y + 90, 19, FONTE_REGULAR);
+  });
+  escrever(ctx, 'Substitua os valores entre < > pelos dados da ponte. O nome entre [ ] é opcional.', 48, 684, 20, FONTE_REGULAR, COR.mudo);
 }
 
 function estado(ctx, status, y) {
@@ -77,42 +61,51 @@ function estado(ctx, status, y) {
   caixa(ctx, x, y - 20, largura, 40, 20, COR.fundo, ativa ? '#829bff' : COR.linha);
   caixa(ctx, x + 17, y - 5, 10, 10, 5, cor, null);
   escrever(ctx, status, x + 36, y + 7, 19, FONTE_SEMI, cor);
-  return x;
+}
+
+function destinoResumido(ctx, ponte, tamanho, largura) {
+  const extra = ponte.extras ? `  +${ponte.extras}` : '';
+  ctx.font = `${tamanho}px ${tamanho === 27 ? FONTE_SEMI : FONTE_REGULAR}`;
+  return cortar(ctx, ponte.destino, largura - ctx.measureText(extra).width) + extra;
 }
 
 function lista(ctx, pontes) {
-  caixa(ctx, 528, 297, 704, 368, 33);
-  if (!pontes.length) {
-    escrever(ctx, 'Nenhuma ponte por aqui', 880, 472, 28, FONTE_SEMI, COR.tinta, 'center');
-    escrever(ctx, 'Crie uma ponte ou entre com um código.', 880, 510, 21, FONTE_REGULAR, COR.mudo, 'center');
+  if (pontes.length <= 2) {
+    const altura = 400 / pontes.length;
+    pontes.forEach((p, i) => {
+      const centro = 178 + altura * (i + 0.5);
+      const espaco = pontes.length === 1 ? 76 : 44;
+      caixa(ctx, 48, 178 + i * altura, 1184, altura - 16, 30);
+      escrever(ctx, p.nome, 80, centro - espaco + 10, 34, FONTE_SEMI, COR.tinta, 'left', p.servidorDestino ? 530 : 913);
+      if (p.servidorDestino) {
+        escrever(ctx, p.servidorDestino, 656, centro - espaco + 10, 34, FONTE_SEMI, COR.tinta, 'left', 360);
+      }
+      estado(ctx, p.status, centro - espaco);
+      escrever(ctx, 'Canal local', 80, centro + 17, 20, FONTE_SEMI, COR.mudo);
+      escrever(ctx, 'Destino', 656, centro + 17, 20, FONTE_SEMI, COR.mudo);
+      escrever(ctx, p.origem, 80, centro + 54, 27, FONTE_SEMI, COR.azul, 'left', 530);
+      escrever(ctx, destinoResumido(ctx, p, 27, 540), 656, centro + 54, 27, FONTE_SEMI);
+    });
     return;
   }
 
-  const altura = 368 / pontes.length;
+  escrever(ctx, 'Ponte', 80, 185, 21, FONTE_SEMI, COR.mudo);
+  escrever(ctx, 'Canal local', 412, 185, 21, FONTE_SEMI, COR.mudo);
+  escrever(ctx, 'Destino', 692, 185, 21, FONTE_SEMI, COR.mudo);
+  escrever(ctx, 'Status', 1200, 185, 21, FONTE_SEMI, COR.mudo, 'right');
+
+  const altura = Math.min(126, 400 / pontes.length);
   pontes.forEach((p, i) => {
-    const y = 297 + altura * (i + 0.5);
-    if (i) {
-      ctx.fillStyle = COR.linha;
-      ctx.fillRect(560, y - altura / 2, 640, 1.5);
+    const topo = 205 + altura * i;
+    const y = topo + (altura - 12) / 2;
+    caixa(ctx, 48, topo, 1184, altura - 12, 24);
+    escrever(ctx, p.nome, 80, y + 8, 24, FONTE_SEMI, COR.tinta, 'left', 306);
+    escrever(ctx, p.origem, 412, y + 8, 22, FONTE_REGULAR, COR.tinta, 'left', 254);
+    if (p.servidorDestino) {
+      escrever(ctx, p.servidorDestino, 692, y - 4, 24, FONTE_SEMI, COR.tinta, 'left', 310);
     }
-    const largura = estado(ctx, p.status, y) - 580;
-    escrever(ctx, p.nome, 560, y - 6, altura < 90 ? 22 : 26, FONTE_SEMI, COR.tinta, 'left', largura);
-    ctx.font = `20px ${FONTE_REGULAR}`;
-    const origem = cortar(ctx, p.origem, largura * 0.39);
-    const extra = p.extras ? `  +${p.extras}` : '';
-    const x = 560 + ctx.measureText(origem).width + 23;
-    escrever(ctx, origem, 560, y + 21, 20, FONTE_REGULAR, COR.mudo);
-    ctx.strokeStyle = COR.mudo;
-    ctx.lineWidth = 1.7;
-    for (const d of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(x - d * 10, y + 14 - d * 3);
-      ctx.lineTo(x + d * 10, y + 14 - d * 3);
-      ctx.lineTo(x + d * 5, y + 14 - d * 8);
-      ctx.stroke();
-    }
-    const destino = cortar(ctx, p.destino, largura - (x + 23 - 560) - ctx.measureText(extra).width);
-    escrever(ctx, destino + extra, x + 23, y + 21, 20, FONTE_REGULAR, COR.mudo);
+    escrever(ctx, destinoResumido(ctx, p, 22, 310), 692, y + (p.servidorDestino ? 21 : 8), 22);
+    estado(ctx, p.status, y);
   });
 }
 
@@ -122,14 +115,15 @@ async function gerarPainelPonte(servidor, pontes) {
   ctx.scale(ESCALA, ESCALA);
   ctx.fillStyle = COR.fundo;
   ctx.fillRect(0, 0, LARGURA, ALTURA);
-  seletorServidor(ctx, servidor, await carregarFoto(servidor.iconeUrl, 2000), 40);
-  abas(ctx);
-  escrever(ctx, 'Pontes', 48, 212, 58, FONTE_TITULO);
-  escrever(ctx, 'Ligue canais de plataformas diferentes em uma única conversa.', 48, 254, 23, FONTE_REGULAR, COR.mudo);
-  caixa(ctx, 1014, 190, 218, 60, 30, COR.azul, null);
-  escrever(ctx, `${PREFIXO}ponte listar`, 1123, 228, 22, FONTE_SEMI, COR.fundo, 'center');
-  comandos(ctx);
-  lista(ctx, pontes);
+  if (pontes.length) {
+    seletorServidor(ctx, servidor, await carregarFoto(servidor.iconeUrl, 2000), 40);
+    escrever(ctx, pontes.length === 1 ? 'Minha ponte' : 'Minhas pontes', 1232, 97, 46, FONTE_TITULO, COR.tinta, 'right');
+    lista(ctx, pontes);
+    escrever(ctx, `Use ${PREFIXO}ajuda para ver todos os comandos e como usar cada um.`, 48, 670, 22, FONTE_REGULAR, COR.mudo);
+    escrever(ctx, `${PREFIXO}ponte ajuda`, 1232, 670, 22, FONTE_SEMI, COR.azul, 'right');
+  } else {
+    ajuda(ctx);
+  }
   return canvas.toBuffer('image/png');
 }
 
