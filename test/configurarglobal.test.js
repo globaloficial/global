@@ -5,34 +5,82 @@ const H = require('./harness/falsos');
 H.instalarApi(H.criarApi());
 
 const Guild = require('../src/models/Guild');
+const Painel = require('../src/models/Painel');
 const comando = require('../src/commands/dono/configurarglobal');
+const { tratarReacaoPainel } = require('../src/services/paineis');
 const { DONO_ID } = require('../src/config');
 
-function mensagem(autorId) {
+function canalFalso() {
+  const enviadas = [];
+  const canal = {
+    id: 'c1',
+    name: 'chat-global',
+    enviadas,
+    send: async (conteudo) => {
+      const mensagem = {
+        id: `p${enviadas.length + 1}`,
+        conteudo,
+        reacoes: [],
+        apagada: false,
+        channel: canal,
+        react: async (emoji) => { mensagem.reacoes.push(emoji); },
+        delete: async () => { mensagem.apagada = true; }
+      };
+      enviadas.push(mensagem);
+      return mensagem;
+    }
+  };
+  return canal;
+}
+
+function mensagemDe(autorId, canal) {
   const respostas = [];
   return {
     respostas,
     plataforma: 'fluxer',
     guildId: 'g1',
     guild: { id: 'g1', name: 'Servidor Um' },
-    channel: { id: 'c1', name: 'chat-global' },
+    channel: canal,
     author: { id: autorId },
     reply: async (conteudo) => { respostas.push(conteudo); return { id: 'r1' }; }
   };
 }
 
-test('só o desenvolvedor recebe o painel em imagem', async () => {
-  await Guild.updateOne({ guildId: 'g1' }, { $set: { guildId: 'g1', canalId: 'c1', plataforma: 'fluxer' } }, { upsert: true });
-
-  const intruso = mensagem('999');
+test('só o desenvolvedor abre o painel em imagem', async () => {
+  const canal = canalFalso();
+  const intruso = mensagemDe('999', canal);
   await comando.execute(intruso);
+  assert.equal(canal.enviadas.length, 0);
   assert.equal(intruso.respostas.length, 1);
-  assert.equal(Boolean(intruso.respostas[0] && intruso.respostas[0].files), false);
+});
 
-  const dono = mensagem(DONO_ID);
-  await comando.execute(dono);
-  assert.equal(dono.respostas.length, 1);
-  const [arquivo] = dono.respostas[0].files;
-  assert.equal(arquivo.name, 'configuracoes.png');
-  assert.equal(arquivo.data.subarray(0, 4).toString('hex'), '89504e47');
+test('painel em imagem abre com reações numeradas e muda a config ao reagir', async () => {
+  await Guild.updateOne({ guildId: 'g1' }, { $set: { guildId: 'g1', canalId: 'c1', plataforma: 'fluxer', modoEnvio: 'webhook' } }, { upsert: true });
+
+  const canal = canalFalso();
+  await comando.execute(mensagemDe(DONO_ID, canal));
+
+  assert.equal(canal.enviadas.length, 1);
+  const painel = canal.enviadas[0];
+  assert.equal(painel.conteudo.files[0].data.subarray(0, 4).toString('hex'), '89504e47');
+  assert.deepEqual(painel.reacoes, ['chat1fill:1569877160041132032', 'imagecirclefill1:1583193120206487552', 'information2fill:1562606683371339784', 'infocardfill1:1583194225292349440']);
+
+  const reagir = (mensagem, id, userId = DONO_ID) => tratarReacaoPainel({ userId, emoji: { id }, message: mensagem, messageId: mensagem.id, channel: canal });
+
+  assert.equal(await reagir(painel, '1569877160041132032', '999'), false);
+  assert.equal((await Guild.findOne({ guildId: 'g1' })).modoEnvio, 'webhook');
+
+  assert.equal(await reagir(painel, '1569877160041132032'), true);
+  assert.equal((await Guild.findOne({ guildId: 'g1' })).modoEnvio, 'embed');
+  assert.equal(painel.apagada, true);
+  assert.equal(canal.enviadas.length, 2);
+  assert.equal(canal.enviadas[1].reacoes.length, 4);
+  assert.ok(await Painel.findOne({ messageId: 'p2' }));
+
+  assert.equal(await reagir(canal.enviadas[1], '1583193120206487552'), true);
+  assert.equal((await Guild.findOne({ guildId: 'g1' })).mostrarIcone, true);
+  assert.equal(await reagir(canal.enviadas[2], '1583194225292349440'), true);
+  assert.equal((await Guild.findOne({ guildId: 'g1' })).ocultarInfoRecebida, true);
+  assert.equal(await reagir(canal.enviadas[3], '1562606683371339784'), true);
+  assert.equal((await Guild.findOne({ guildId: 'g1' })).ocultarServidor, true);
 });

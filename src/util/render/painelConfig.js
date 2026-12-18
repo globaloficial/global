@@ -1,7 +1,8 @@
 const path = require('path');
 const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 
-const LARGURA = 1000;
+const LARGURA = 1280;
+const ALTURA = 720;
 const ESCALA = 2;
 const MARGEM = 48;
 const LARGURA_UTIL = LARGURA - MARGEM * 2;
@@ -21,6 +22,8 @@ const COR = {
 
 const ASSETS = path.join(__dirname, '..', '..', 'assets');
 const ICONE_PATH = path.join(ASSETS, 'global-icon.png');
+const ICONES_DIR = path.join(ASSETS, 'icons');
+const NOMES_ICONES = ['chat', 'imagem', 'info', 'cartao'];
 
 GlobalFonts.registerFromPath(path.join(ASSETS, 'fonts', 'DMSans-Regular.ttf'), 'GlobalDMRegular');
 GlobalFonts.registerFromPath(path.join(ASSETS, 'fonts', 'DMSans-Medium.ttf'), 'GlobalDMMedium');
@@ -103,17 +106,19 @@ function pintar(img, tamanho, cor) {
 }
 
 function interruptor(ctx, x, y, ligado, desativado) {
+  const largura = 68;
+  const altura = 40;
   ctx.save();
   if (desativado) ctx.globalAlpha = 0.45;
-  caminho(ctx, x, y, 50, 30, 15);
+  caminho(ctx, x, y, largura, altura, altura / 2);
   ctx.fillStyle = ligado ? COR.azul : COR.neutro;
   ctx.fill();
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.2)';
-  ctx.shadowBlur = 3;
+  ctx.shadowBlur = 4;
   ctx.shadowOffsetY = 1;
   ctx.beginPath();
-  ctx.arc(ligado ? x + 50 - 15 : x + 15, y + 15, 12, 0, Math.PI * 2);
+  ctx.arc(ligado ? x + largura - altura / 2 : x + altura / 2, y + altura / 2, 16, 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.restore();
@@ -123,195 +128,223 @@ function interruptor(ctx, x, y, ligado, desativado) {
 function chevron(ctx, cx, cy, cor) {
   ctx.save();
   ctx.strokeStyle = cor;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.6;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  ctx.moveTo(cx - 5, cy - 2.5);
-  ctx.lineTo(cx, cy + 2.5);
-  ctx.lineTo(cx + 5, cy - 2.5);
+  ctx.moveTo(cx - 7, cy - 3.5);
+  ctx.lineTo(cx, cy + 3.5);
+  ctx.lineTo(cx + 7, cy - 3.5);
   ctx.stroke();
   ctx.restore();
 }
 
-function cabecalho(ctx, icone, y) {
-  if (icone) ctx.drawImage(pintar(icone, 120, COR.azul), MARGEM, y, 34, 34);
-  texto(ctx, 'Global', MARGEM + 46, y + 27, { fonte: `30px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-1.5px' });
-  return y + 34;
+const COLUNA_ESQUERDA = 456;
+const X_DIREITA = MARGEM + COLUNA_ESQUERDA + 40;
+const LARGURA_DIREITA = LARGURA - MARGEM - X_DIREITA;
+
+function medir(ctx, fonte, valor) {
+  ctx.font = fonte;
+  return ctx.measureText(valor).width;
 }
 
-function seletorServidor(ctx, servidor, y) {
-  const altura = 68;
-  caminho(ctx, MARGEM, y, LARGURA_UTIL, altura, 24);
+function logo(ctx, icone) {
+  if (icone) ctx.drawImage(pintar(icone, 120, COR.azul), 26, 22, 30, 30);
+}
+
+async function carregarFoto(url) {
+  if (!url) return null;
+  try {
+    const resposta = await fetch(url);
+    if (!resposta.ok) return null;
+    return await loadImage(Buffer.from(await resposta.arrayBuffer()));
+  } catch {
+    return null;
+  }
+}
+
+async function carregarIcones() {
+  const icones = {};
+  for (const nome of NOMES_ICONES) {
+    try {
+      icones[nome] = await loadImage(path.join(ICONES_DIR, `${nome}.png`));
+    } catch {
+      icones[nome] = null;
+    }
+  }
+  return icones;
+}
+
+function seletorServidor(ctx, servidor, foto, y) {
+  const altura = 80;
+  caminho(ctx, MARGEM, y, COLUNA_ESQUERDA, altura, 28);
   ctx.fillStyle = COR.fundo;
   ctx.fill();
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.5;
   ctx.strokeStyle = COR.linha;
   ctx.stroke();
 
-  ctx.beginPath();
-  ctx.arc(MARGEM + 38, y + altura / 2, 20, 0, Math.PI * 2);
-  ctx.fillStyle = COR.azul;
-  ctx.fill();
-  texto(ctx, (servidor.nome || '?').trim().charAt(0).toUpperCase() || '?', MARGEM + 38, y + altura / 2 + 6, {
-    fonte: `17px ${FONTE_SEMI}`, cor: '#FFFFFF', alinhar: 'center'
-  });
+  const cx = MARGEM + 46;
+  const cy = y + altura / 2;
+  if (foto) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(foto, cx - 26, cy - 26, 52, 52);
+    ctx.restore();
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+    ctx.fillStyle = COR.azul;
+    ctx.fill();
+    texto(ctx, (servidor.nome || '?').trim().charAt(0).toUpperCase() || '?', cx, cy + 9, {
+      fonte: `26px ${FONTE_SEMI}`, cor: '#FFFFFF', alinhar: 'center'
+    });
+  }
 
-  ctx.font = `17px ${FONTE_SEMI}`;
-  const nome = cortar(ctx, servidor.nome || 'Servidor', LARGURA_UTIL - 160);
-  texto(ctx, nome, MARGEM + 72, y + 31, { fonte: `17px ${FONTE_SEMI}`, cor: COR.tinta, espaco: '-0.3px' });
-  texto(ctx, servidor.plataforma, MARGEM + 72, y + 52, { fonte: `14px ${FONTE_REGULAR}`, cor: COR.mudo });
-  chevron(ctx, MARGEM + LARGURA_UTIL - 30, y + altura / 2, COR.tinta);
+  ctx.font = `25px ${FONTE_SEMI}`;
+  texto(ctx, cortar(ctx, servidor.nome || 'Servidor', COLUNA_ESQUERDA - 150), MARGEM + 88, y + 38, {
+    fonte: `25px ${FONTE_SEMI}`, cor: COR.tinta, espaco: '-0.4px'
+  });
+  texto(ctx, servidor.plataforma, MARGEM + 88, y + 62, { fonte: `19px ${FONTE_REGULAR}`, cor: COR.mudo });
+  chevron(ctx, MARGEM + COLUNA_ESQUERDA - 38, y + altura / 2, COR.tinta);
   return y + altura;
 }
 
 function titulo(ctx, dados, y) {
-  texto(ctx, dados.titulo, MARGEM, y + 44, { fonte: `46px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-2.3px' });
-  texto(ctx, dados.subtitulo, MARGEM, y + 78, { fonte: `16px ${FONTE_REGULAR}`, cor: COR.mudo });
-  return y + 90;
+  texto(ctx, dados.titulo, MARGEM, y + 46, { fonte: `58px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-2.9px' });
+  texto(ctx, dados.subtitulo, MARGEM, y + 82, { fonte: `23px ${FONTE_REGULAR}`, cor: COR.mudo });
+  return y + 96;
 }
 
 function blocos(ctx, tiles, y) {
   const espaco = 14;
-  const largura = (LARGURA_UTIL - espaco * (tiles.length - 1)) / tiles.length;
-  const altura = 98;
+  const largura = (COLUNA_ESQUERDA - espaco) / 2;
+  const altura = 124;
   tiles.forEach((tile, i) => {
-    const x = MARGEM + i * (largura + espaco);
-    caminho(ctx, x, y, largura, altura, 28);
+    const x = MARGEM + (i % 2) * (largura + espaco);
+    const topo = y + Math.floor(i / 2) * (altura + espaco);
+    caminho(ctx, x, topo, largura, altura, 30);
     ctx.fillStyle = COR.fundo2;
     ctx.fill();
-    ctx.font = `36px ${FONTE_TITULO}`;
-    espacar(ctx, '-1.8px');
-    const valor = cortar(ctx, tile.valor, largura - 44);
-    espacar(ctx, '0px');
-    texto(ctx, valor, x + 22, y + 52, { fonte: `36px ${FONTE_TITULO}`, cor: TONS[tile.tom] || COR.azul, espaco: '-1.8px' });
-    texto(ctx, tile.rotulo, x + 22, y + 78, { fonte: `14px ${FONTE_REGULAR}`, cor: COR.mudo });
+
+    let tamanho = 40;
+    while (tamanho > 24 && medir(ctx, `${tamanho}px ${FONTE_TITULO}`, tile.valor) > largura - 44) tamanho -= 2;
+    texto(ctx, tile.valor, x + 24, topo + 64, { fonte: `${tamanho}px ${FONTE_TITULO}`, cor: TONS[tile.tom] || COR.azul, espaco: '-1.6px' });
+    texto(ctx, tile.rotulo, x + 24, topo + 98, { fonte: `20px ${FONTE_REGULAR}`, cor: COR.mudo });
   });
-  return y + altura;
+  return y + Math.ceil(tiles.length / 2) * (altura + espaco) - espaco;
 }
 
-function campoSeletor(ctx, rotulo, valor, x, y, largura) {
-  texto(ctx, rotulo, x, y + 14, { fonte: `13.5px ${FONTE_SEMI}`, cor: COR.mudo });
-  const topo = y + 26;
-  caminho(ctx, x, topo, largura, 50, 25);
+function seloValor(ctx, valor, xDireita, yCentro, cor) {
+  const fonte = `23px ${FONTE_SEMI}`;
+  const largura = medir(ctx, fonte, valor) + 42;
+  const altura = 48;
+  const x = xDireita - largura;
+  caminho(ctx, x, yCentro - altura / 2, largura, altura, altura / 2);
+  ctx.fillStyle = `${cor}14`;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = cor;
+  ctx.stroke();
+  texto(ctx, valor, x + largura / 2, yCentro + 8, { fonte, cor, alinhar: 'center' });
+}
+
+function larguraDoSelo(ctx, valor) {
+  return medir(ctx, `23px ${FONTE_SEMI}`, valor) + 42;
+}
+
+function campoCanal(ctx, rotulo, valor, x, y, largura) {
+  texto(ctx, rotulo, x, y + 16, { fonte: `18px ${FONTE_SEMI}`, cor: COR.mudo });
+  const topo = y + 30;
+  caminho(ctx, x, topo, largura, 60, 30);
   ctx.fillStyle = COR.fundo;
   ctx.fill();
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.5;
   ctx.strokeStyle = COR.linha;
   ctx.stroke();
-  ctx.font = `15px ${FONTE_REGULAR}`;
-  texto(ctx, cortar(ctx, valor, largura - 76), x + 20, topo + 31, { fonte: `15px ${FONTE_REGULAR}`, cor: COR.tinta });
-  chevron(ctx, x + largura - 28, topo + 25, COR.tinta);
-  return topo + 50;
+  ctx.font = `23px ${FONTE_REGULAR}`;
+  texto(ctx, cortar(ctx, valor, largura - 90), x + 26, topo + 38, { fonte: `23px ${FONTE_REGULAR}`, cor: COR.tinta });
+  chevron(ctx, x + largura - 34, topo + 30, COR.tinta);
+  return topo + 60;
 }
 
-function campoSegmentado(ctx, rotulo, opcoes, selecionada, x, y, largura) {
-  texto(ctx, rotulo, x, y + 14, { fonte: `13.5px ${FONTE_SEMI}`, cor: COR.mudo });
-  const topo = y + 26;
-  const altura = 46;
-  caminho(ctx, x, topo, largura, altura, altura / 2);
-  ctx.fillStyle = COR.fundo;
-  ctx.fill();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = COR.linha;
-  ctx.stroke();
-
-  const miolo = largura - 8;
-  const parte = miolo / opcoes.length;
-  opcoes.forEach((opcao, i) => {
-    const ativa = opcao === selecionada;
-    const px = x + 4 + i * parte;
-    if (ativa) {
-      caminho(ctx, px, topo + 4, parte, altura - 8, (altura - 8) / 2);
-      ctx.fillStyle = COR.azul;
-      ctx.fill();
-    }
-    texto(ctx, opcao, px + parte / 2, topo + 28, {
-      fonte: `14px ${FONTE_SEMI}`, cor: ativa ? '#FFFFFF' : COR.mudo, alinhar: 'center'
-    });
-  });
-  return topo + altura;
-}
-
-function medirLinha(ctx, linha, larguraTexto) {
-  ctx.font = `14px ${FONTE_REGULAR}`;
-  return quebrar(ctx, linha.descricao, larguraTexto, 2).length;
-}
-
-function linhaDeOpcao(ctx, linha, x, y, largura, primeira) {
-  const larguraTexto = largura - 50 - 24;
-  const linhasDescricao = quebrar((ctx.font = `14px ${FONTE_REGULAR}`, ctx), linha.descricao, larguraTexto, 2);
-  const altura = 32 + 22 + linhasDescricao.length * 20;
-
+function linha(ctx, item, icones, x, y, largura, altura, primeira) {
   if (!primeira) {
     ctx.fillStyle = COR.linha;
-    ctx.fillRect(x, y, largura, 1);
+    ctx.fillRect(x, y, largura, 1.5);
   }
-  const base = y + 16;
-  texto(ctx, linha.titulo, x, base + 16, { fonte: `15.5px ${FONTE_SEMI}`, cor: COR.tinta, espaco: '-0.3px' });
-  linhasDescricao.forEach((l, i) => texto(ctx, l, x, base + 38 + i * 20, { fonte: `14px ${FONTE_REGULAR}`, cor: COR.mudo }));
-  interruptor(ctx, x + largura - 50, y + altura / 2 - 15, linha.ligado, linha.desativado);
-  return altura;
+  const centro = y + altura / 2;
+  const icone = icones[item.icone];
+  if (icone) ctx.drawImage(pintar(icone, 120, COR.azul), x, centro - 24, 48, 48);
+
+  let controle = 0;
+  if (item.tipo === 'interruptor') controle = 68;
+  if (item.tipo === 'valor') controle = larguraDoSelo(ctx, item.valor);
+  const xTexto = x + 74;
+  const larguraTexto = largura - 74 - controle - 22;
+
+  const fonteTitulo = `27px ${FONTE_SEMI}`;
+  ctx.font = fonteTitulo;
+  espacar(ctx, '-0.5px');
+  const tituloCortado = cortar(ctx, item.titulo, larguraTexto);
+  espacar(ctx, '0px');
+  ctx.font = `20px ${FONTE_REGULAR}`;
+  const descricao = quebrar(ctx, item.descricao, larguraTexto, 2);
+  const blocoAltura = 27 + descricao.length * 25;
+  const topo = centro - blocoAltura / 2 + 22;
+
+  texto(ctx, tituloCortado, xTexto, topo, { fonte: fonteTitulo, cor: COR.tinta, espaco: '-0.5px' });
+  descricao.forEach((l, i) => texto(ctx, l, xTexto, topo + 28 + i * 25, { fonte: `20px ${FONTE_REGULAR}`, cor: COR.mudo }));
+
+  if (item.tipo === 'interruptor') interruptor(ctx, x + largura - 68, centro - 20, item.ligado, item.desativado);
+  if (item.tipo === 'valor') seloValor(ctx, item.valor, x + largura, centro, TONS[item.tom] || COR.azul);
 }
 
-function alturaDoCartao(ctx, dados, larguraInterna) {
+function cartaoOpcoes(ctx, dados, icones) {
   const padding = 28;
-  let altura = padding * 2;
-  altura += 76 + 18;
-  altura += 72 + 14 - 18;
-  dados.linhas.forEach((linha) => {
-    altura += 32 + 22 + medirLinha(ctx, linha, larguraInterna - 50 - 24) * 20;
-  });
-  return altura;
-}
-
-function cartao(ctx, dados, y) {
-  const padding = 28;
-  const larguraInterna = LARGURA_UTIL - padding * 2;
-  const altura = alturaDoCartao(ctx, dados, larguraInterna);
-
-  caminho(ctx, MARGEM, y, LARGURA_UTIL, altura, 28);
+  const topo = 40;
+  const altura = ALTURA - 80;
+  caminho(ctx, X_DIREITA, topo, LARGURA_DIREITA, altura, 36);
   ctx.fillStyle = COR.fundo;
   ctx.fill();
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.5;
   ctx.strokeStyle = COR.linha;
   ctx.stroke();
 
-  const x = MARGEM + padding;
-  let cursor = y + padding;
-  cursor = campoSeletor(ctx, dados.campos.rotuloCanal, dados.campos.canal, x, cursor, larguraInterna) + 18;
-  cursor = campoSegmentado(ctx, 'Modo de envio', ['Webhook', 'Embed'], dados.campos.modo, x, cursor, larguraInterna) + 14;
-  dados.linhas.forEach((linha, i) => {
-    cursor += linhaDeOpcao(ctx, linha, x, cursor, larguraInterna, i === 0);
-  });
-  return y + altura;
-}
+  const x = X_DIREITA + padding;
+  const largura = LARGURA_DIREITA - padding * 2;
+  const fimCampo = campoCanal(ctx, dados.rotuloCanal, dados.canal, x, topo + padding, largura);
 
-function medirAltura(dados) {
-  const medidor = createCanvas(10, 10).getContext('2d');
-  const padding = 28;
-  const cartaoAltura = alturaDoCartao(medidor, dados, LARGURA_UTIL - padding * 2);
-  return 34 + 30 + 68 + 36 + 90 + 24 + 98 + 18 + cartaoAltura + 30 + 50;
+  const restante = topo + altura - padding - (fimCampo + 8);
+  const alturaLinha = Math.min(112, restante / dados.itens.length);
+  const inicio = fimCampo + 8 + (restante - alturaLinha * dados.itens.length) / 2;
+  dados.itens.forEach((item, i) => {
+    linha(ctx, item, icones, x, inicio + i * alturaLinha, largura, alturaLinha, i === 0);
+  });
 }
 
 async function gerarPainelConfig(dados) {
-  const altura = medirAltura(dados);
-  const canvas = createCanvas(LARGURA * ESCALA, altura * ESCALA);
+  const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');
   ctx.scale(ESCALA, ESCALA);
 
   ctx.fillStyle = COR.fundo;
-  ctx.fillRect(0, 0, LARGURA, altura);
+  ctx.fillRect(0, 0, LARGURA, ALTURA);
 
-  const icone = await carregarIcone();
-  let y = 34;
-  y = cabecalho(ctx, icone, y) + 30;
-  y = seletorServidor(ctx, dados.servidor, y) + 36;
-  y = titulo(ctx, dados, y) + 24;
-  y = blocos(ctx, dados.tiles, y) + 18;
-  y = cartao(ctx, dados, y) + 30;
+  const [icone, foto, icones] = await Promise.all([carregarIcone(), carregarFoto(dados.servidor.iconeUrl), carregarIcones()]);
+  logo(ctx, icone);
+  let y = 72;
+  y = seletorServidor(ctx, dados.servidor, foto, y) + 26;
+  y = titulo(ctx, dados, y) + 18;
+  blocos(ctx, dados.tiles, y);
 
-  texto(ctx, dados.rodape, MARGEM, y + 8, { fonte: `13.5px ${FONTE_REGULAR}`, cor: COR.apagado });
+  ctx.font = `20px ${FONTE_REGULAR}`;
+  const rodape = quebrar(ctx, dados.rodape, COLUNA_ESQUERDA, 2);
+  rodape.forEach((l, i) => texto(ctx, l, MARGEM, ALTURA - 40 - (rodape.length - 1 - i) * 26, { fonte: `20px ${FONTE_REGULAR}`, cor: COR.mudo }));
+
+  cartaoOpcoes(ctx, dados, icones);
 
   return canvas.toBuffer('image/png');
 }
