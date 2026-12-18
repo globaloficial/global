@@ -1,5 +1,4 @@
-const path = require('path');
-const { createCanvas, loadImage } = require('@napi-rs/canvas');
+const { createCanvas } = require('@napi-rs/canvas');
 const {
   COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_SEMI, FONTE_TITULO,
   carregarFoto, caminho, texto, cortar
@@ -21,10 +20,7 @@ function avatar(ctx, foto, nome, x, y, tamanho) {
 }
 
 async function gerarBotinfo(resumo, contribuidores, prefixo) {
-  const [logo, ...fotos] = await Promise.all([
-    loadImage(path.join(__dirname, '../../assets/global-icon.png')),
-    ...contribuidores.map((pessoa) => carregarFoto(pessoa.avatar, 2500))
-  ]);
+  const fotos = await Promise.all(contribuidores.map((pessoa) => carregarFoto(pessoa.avatar, 2500)));
   const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');
   ctx.scale(ESCALA, ESCALA);
@@ -39,16 +35,9 @@ async function gerarBotinfo(resumo, contribuidores, prefixo) {
   const direita = { ...legenda, alinhar: 'right' };
   const hora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 
-  ctx.drawImage(logo, 48, 42, 54, 54);
-  ctx.globalCompositeOperation = 'source-in';
-  ctx.fillStyle = COR.azul;
-  ctx.fillRect(48, 42, 54, 54);
-  ctx.globalCompositeOperation = 'destination-over';
   ctx.fillStyle = COR.fundo;
   ctx.fillRect(0, 0, LARGURA, ALTURA);
-  ctx.globalCompositeOperation = 'source-over';
-  texto(ctx, 'Global', 118, 85, { fonte: `48px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-2px' });
-  texto(ctx, 'Um só chat para comunidades do Fluxer, Discord e Stoat.', 48, 132, legenda);
+  texto(ctx, 'Um só chat para comunidades do Fluxer, Discord e Stoat.', 48, 85, titulo);
   caminho(ctx, 961, 53, 271, 46, 23);
   ctx.strokeStyle = COR.linha;
   ctx.stroke();
@@ -64,12 +53,12 @@ async function gerarBotinfo(resumo, contribuidores, prefixo) {
   ];
   numeros.forEach(({ nome, valor }, i) => {
     const x = 48 + i * 408;
-    linha(x, 169, 368);
+    linha(x, 144, 368);
     const numero = valor.toLocaleString('pt-BR');
     ctx.font = `64px ${FONTE_TITULO}`;
     const tamanho = Math.min(64, Math.floor(64 * 368 / ctx.measureText(numero).width));
-    texto(ctx, numero, x, 244, { fonte: `${tamanho}px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-2px' });
-    texto(ctx, nome, x, 280, legenda);
+    texto(ctx, numero, x, 232, { fonte: `${tamanho}px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-2px' });
+    texto(ctx, nome, x, 272, legenda);
   });
 
   texto(ctx, 'Contribuidores', 48, 353, titulo);
@@ -96,8 +85,7 @@ async function gerarBotinfo(resumo, contribuidores, prefixo) {
     texto(ctx, valor, 1232, y + 40, direita);
   });
   linha(48, 650, 1184);
-  texto(ctx, 'globalbot.site/estatisticas', 48, 693, { ...destaque, cor: COR.azul });
-  texto(ctx, `${prefixo}ajuda para ver todos os comandos`, 1232, 693, direita);
+  texto(ctx, `${prefixo}ajuda para ver todos os comandos`, 48, 693, legenda);
   return canvas.toBuffer('image/png');
 }
 
