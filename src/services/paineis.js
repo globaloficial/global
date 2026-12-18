@@ -6,6 +6,7 @@ const { MODO_ENVIO, ehDev, PREFIXO } = require('../config');
 const { membroPodeGerenciarCanais } = require('./permissoes');
 const { log, errMsg } = require('../util/logger');
 const { EMOJI } = require('../util/respostas');
+const { tratarReacaoAutomodImagem } = require('./painelAutomodImagem');
 const { tratarReacaoImagem } = require('./painelImagem');
 
 const COR = 0x0330EF;
@@ -274,6 +275,9 @@ async function tratarReacaoPainel(payload) {
 
     if (!ehDev(userId) && !(await membroPodeGerenciarCanais(autorComoMensagem(payload, message, user, guildId)))) return false;
 
+    if (painel.tipo === 'automodimagem') {
+      return await tratarReacaoAutomodImagem({ message, canal: payload.channel || null, painel, emoji });
+    }
     if (painel.tipo === 'configimagem') {
       return await tratarReacaoImagem({ message, canal: payload.channel || null, painel, emoji });
     }
