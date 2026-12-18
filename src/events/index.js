@@ -4,6 +4,7 @@ const { SUPORTE_GUILD_ID, SUPORTE_CANAL_BOAS_VINDAS } = require('../config');
 const Guild = require('../models/Guild');
 const User = require('../models/User');
 const { removerConexaoDeGuild } = require('../services/destinos');
+const { desconectarCanalRemovido, varrerCanaisInexistentes } = require('../services/canaisRemovidos');
 const { sincronizarEdicao } = require('../services/chat/sincronizacao');
 const { retransmitirMensagemGlobal } = require('../services/chat/retransmissao');
 const { aoApagarOriginal } = require('../services/chat/exclusao');
@@ -62,8 +63,16 @@ function registrarEventos() {
     ]);
     log.ok('BOT', `Conectado como ${client.user.username} (${client.user.id}) | ${canais} servidor(es) conectado(s) | ${staffs} staff(s)`);
     iniciarStatusRotativo();
+    varrerCanaisInexistentes('fluxer', (id) => client.channels.fetch(String(id))).catch((e) => log.warn('LIMPEZA', `Falha na varredura de canais: ${e && e.message}`));
     for (const guild of client.guilds.values()) servidoresConhecidos.add(String(guild.id));
   });
+
+  if (Events.ChannelDelete) {
+    client.on(Events.ChannelDelete, async (canal) => {
+      const id = canal && canal.id;
+      if (id) await desconectarCanalRemovido(id).catch((e) => log.warn('LIMPEZA', `Falha ao desconectar canal ${id}: ${e && e.message}`));
+    });
+  }
 
   if (Events.GuildCreate) {
     client.on(Events.GuildCreate, (guild) => {

@@ -2,6 +2,7 @@ const { espelharReacao, removerReacao } = require('../../services/reacoes');
 const { PREFIXO } = require('../../config');
 const Guild = require('../../models/Guild');
 const { removerConexaoDeGuild } = require('../../services/destinos');
+const { desconectarCanalRemovido, varrerCanaisInexistentes } = require('../../services/canaisRemovidos');
 const { sincronizarEdicao } = require('../../services/chat/sincronizacao');
 const { retransmitirMensagemGlobal } = require('../../services/chat/retransmissao');
 const { aoApagarOriginal } = require('../../services/chat/exclusao');
@@ -108,6 +109,7 @@ async function aoEvento(evento) {
     case 'Ready':
       dados.aplicarPronto(evento);
       log.ok('STOAT', `Pronto | ${(evento.servers || []).length} servidor(es)`);
+      varrerCanaisInexistentes('stoat', (id) => api.obterCanalApi(id)).catch((e) => log.warn('LIMPEZA', `Falha na varredura de canais: ${errMsg(e)}`));
       return;
     case 'Message':
       await aoCriarMensagem(evento);
@@ -160,6 +162,7 @@ async function aoEvento(evento) {
       return;
     case 'ChannelDelete':
       dados.removerCanal(evento.id);
+      await desconectarCanalRemovido(evento.id);
       return;
     case 'UserUpdate':
       dados.atualizarUsuario(evento.id, evento.data, evento.clear);
