@@ -6,6 +6,7 @@ const { MODO_ENVIO, ehDev, PREFIXO } = require('../config');
 const { membroPodeGerenciarCanais } = require('./permissoes');
 const { log, errMsg } = require('../util/logger');
 const { EMOJI } = require('../util/respostas');
+const { tratarReacaoImagem } = require('./painelImagem');
 
 const COR = 0x0330EF;
 
@@ -269,10 +270,15 @@ async function tratarReacaoPainel(payload) {
     const painel = messageId ? await Painel.findOne({ messageId }).lean() : null;
     if (!painel || painel.userId !== userId) return false;
 
-    const definicao = TIPOS[painel.tipo];
     const guildId = painel.guildId;
 
     if (!ehDev(userId) && !(await membroPodeGerenciarCanais(autorComoMensagem(payload, message, user, guildId)))) return false;
+
+    if (painel.tipo === 'configimagem') {
+      return await tratarReacaoImagem({ message, canal: payload.channel || null, painel, emoji });
+    }
+
+    const definicao = TIPOS[painel.tipo];
 
     const ponteId = painel.ponteId || null;
     const config = await lerConfig(guildId, ponteId);
