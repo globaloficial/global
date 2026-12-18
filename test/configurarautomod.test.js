@@ -53,6 +53,14 @@ test('o aviso de denúncia fica fora das opções de filtro', () => {
   assert.ok(dados.aviso.includes(`${PREFIXO}report`));
 });
 
+test('o painel usa o ícone do servidor pelo método ou pelo identificador do Fluxer', () => {
+  const servidor = { id: 'g1', name: 'Servidor Um' };
+  const icone = (dados) => montarDados({}, { guildId: 'g1', servidor: { ...servidor, ...dados } }).servidor.iconeUrl;
+  assert.equal(icone({ iconURL: () => 'https://example.org/icone.png' }), 'https://example.org/icone.png');
+  assert.equal(icone({ icon: 'abc' }), 'https://fluxerusercontent.com/icons/g1/abc.png?size=128');
+  assert.equal(icone({}), null);
+});
+
 test('só o desenvolvedor abre o painel de filtros em imagem', async () => {
   const canal = canalFalso();
   const intruso = mensagemDe('999', canal);

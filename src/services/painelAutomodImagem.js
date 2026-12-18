@@ -39,6 +39,7 @@ function montarDados(config, { guildId, plataforma = 'fluxer', servidor = null, 
       iconeUrl: urlDoIcone(guild)
     },
     titulo: 'Filtros',
+    compacto: true,
     subtitulo: config.ponteId ? `Ponte ${config.ponteId}` : 'Conexão global',
     tiles: [
       { valor: palavroes ? 'Ativo' : 'Liberado', rotulo: 'Palavrões', tom: palavroes ? 'ok' : 'mudo' },
@@ -106,7 +107,7 @@ async function tratarReacaoAutomodImagem({ message, canal, painel, emoji }) {
 
   const destino = canal || message.channel;
   try {
-    const nova = await publicar(destino, painel.guildId, painel.ponteId, { plataforma: 'fluxer', canal: destino });
+    const nova = await publicar(destino, painel.guildId, painel.ponteId, { plataforma: 'fluxer', servidor: message.guild || destino.guild, canal: destino });
     await Painel.updateOne({ messageId: String(message.id) }, { $set: { messageId: String(nova.id) } });
     if (typeof message.delete === 'function') await message.delete().catch(() => {});
     await reagirTodas(nova);

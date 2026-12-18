@@ -302,10 +302,9 @@ function linha(ctx, item, icones, x, y, largura, altura, primeira) {
   if (item.tipo === 'valor') seloValor(ctx, item.valor, x + largura, centro, TONS[item.tom] || COR.azul);
 }
 
-function cartaoOpcoes(ctx, dados, icones) {
+function cartaoOpcoes(ctx, dados, icones, topo, fim) {
   const padding = 28;
-  const topo = 40;
-  const altura = ALTURA - 80;
+  const altura = fim - topo;
   caminho(ctx, X_DIREITA, topo, LARGURA_DIREITA, altura, 36);
   ctx.fillStyle = COR.fundo;
   ctx.fill();
@@ -315,13 +314,10 @@ function cartaoOpcoes(ctx, dados, icones) {
 
   const x = X_DIREITA + padding;
   const largura = LARGURA_DIREITA - padding * 2;
-  const fimCampo = campoCanal(ctx, dados.rotuloCanal, dados.canal, x, topo + padding, largura);
+  const topoCanal = topo + (dados.compacto ? 64 : padding);
+  const fimCampo = campoCanal(ctx, dados.rotuloCanal, dados.canal, x, topoCanal, largura);
 
-  if (dados.aviso) {
-    texto(ctx, dados.aviso, x, topo + altura - padding, { fonte: `20px ${FONTE_REGULAR}`, cor: COR.mudo });
-  }
-
-  const restante = topo + altura - padding - (fimCampo + 8) - (dados.aviso ? 28 : 0);
+  const restante = fim - padding - (fimCampo + 8);
   const alturaLinha = Math.min(112, restante / dados.itens.length);
   const inicio = fimCampo + 8 + (restante - alturaLinha * dados.itens.length) / 2;
   dados.itens.forEach((item, i) => {
@@ -339,16 +335,20 @@ async function gerarPainelConfig(dados) {
 
   const [icone, foto, icones] = await Promise.all([carregarIcone(), carregarFoto(dados.servidor.iconeUrl), carregarIcones()]);
   logo(ctx, icone);
-  let y = 72;
-  y = seletorServidor(ctx, dados.servidor, foto, y) + 26;
+  const topoServidor = 72;
+  let y = seletorServidor(ctx, dados.servidor, foto, topoServidor) + 26;
   y = titulo(ctx, dados, y) + 18;
-  blocos(ctx, dados.tiles, y);
+  const fimBlocos = blocos(ctx, dados.tiles, y);
 
   ctx.font = `20px ${FONTE_REGULAR}`;
   const rodape = quebrar(ctx, dados.rodape, COLUNA_ESQUERDA, 2);
   rodape.forEach((l, i) => texto(ctx, l, MARGEM, ALTURA - 40 - (rodape.length - 1 - i) * 26, { fonte: `20px ${FONTE_REGULAR}`, cor: COR.mudo }));
 
-  cartaoOpcoes(ctx, dados, icones);
+  if (dados.aviso) {
+    texto(ctx, dados.aviso, X_DIREITA, ALTURA - 40, { fonte: `20px ${FONTE_REGULAR}`, cor: COR.mudo });
+  }
+
+  cartaoOpcoes(ctx, dados, icones, dados.compacto ? topoServidor : 40, dados.compacto ? fimBlocos : ALTURA - 40);
 
   return canvas.toBuffer('image/png');
 }

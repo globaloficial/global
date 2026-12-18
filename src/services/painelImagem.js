@@ -1,3 +1,4 @@
+const { obterIconeServidor } = require('./chat/mensagem');
 const { client } = require('../lib/client');
 const { MODO_ENVIO, PREFIXO } = require('../config');
 const Painel = require('../models/Painel');
@@ -94,12 +95,13 @@ function nomeDoServidorAtual(config, guildId, plataforma, servidorAtual) {
 }
 
 function urlDoIcone(guild) {
-  if (!guild || typeof guild.iconURL !== 'function') return null;
-  try {
-    return guild.iconURL({ extension: 'png', forceStatic: true, size: 128 }) || guild.iconURL() || null;
-  } catch (_) {
-    return null;
+  if (guild && typeof guild.iconURL === 'function') {
+    try {
+      const url = guild.iconURL({ extension: 'png', forceStatic: true, size: 128 });
+      if (url) return url;
+    } catch (_) {}
   }
+  return obterIconeServidor(guild);
 }
 
 function guildDoPainel(guildId, servidorAtual) {
