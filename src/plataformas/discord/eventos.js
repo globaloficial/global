@@ -13,6 +13,7 @@ const { pontePorCanal } = require('../../services/pontes');
 const { tratarComando } = require('../../handlers/commandHandler');
 const { COMANDOS_SLASH } = require('../../util/conversao');
 const { log, errMsg, descreverContexto } = require('../../util/logger');
+const { reacaoDiscord } = require('../../services/comunidadesPonte');
 const { criarMensagemCompat } = require('./compat');
 const { registrarSlash, tratarInteracao } = require('./slash');
 const { logServidorAdicionado } = require('../../services/logsGlobal');
@@ -137,6 +138,7 @@ function registrarEventosDiscord() {
     bot: Boolean(usuario && usuario.bot)
   });
   discordClient.on(Events.MessageReactionAdd, protegido('REACAO', async (reacao, usuario) => {
+    if (await reacaoDiscord(reacao, usuario)) return;
     await espelharReacao(dadosDaReacao(reacao, usuario));
   }));
   discordClient.on(Events.MessageReactionRemove, protegido('REACAO', async (reacao, usuario) => {

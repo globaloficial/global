@@ -8,6 +8,7 @@ const { log, errMsg } = require('../util/logger');
 const { EMOJI } = require('../util/respostas');
 const { tratarReacaoAutomodImagem } = require('./painelAutomodImagem');
 const { tratarReacaoImagem } = require('./painelImagem');
+const { responderLista, EMOJI_COMUNIDADE } = require('./comunidadesPonte');
 
 const COR = 0x0330EF;
 
@@ -269,12 +270,16 @@ async function tratarReacaoPainel(payload) {
 
     const messageId = String(payload.messageId || message.id || '');
     const painel = messageId ? await Painel.findOne({ messageId }).lean() : null;
-    if (!painel || painel.userId !== userId) return false;
+    if (!painel || (painel.tipo !== 'listaponte' && painel.userId !== userId)) return false;
+    if (painel.tipo === 'listaponte' && !mesmoEmoji(emoji, EMOJI_COMUNIDADE)) return false;
 
     const guildId = painel.guildId;
 
     if (!ehDev(userId) && !(await membroPodeGerenciarCanais(autorComoMensagem(payload, message, user, guildId)))) return false;
 
+    if (painel.tipo === 'listaponte') {
+      return await responderLista(painel, 'fluxer', (dados) => message.reply(dados));
+    }
     if (painel.tipo === 'automodimagem') {
       return await tratarReacaoAutomodImagem({ message, canal: payload.channel || null, painel, emoji });
     }

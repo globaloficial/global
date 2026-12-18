@@ -3,6 +3,7 @@ const { EMOJI, sucesso, info, erro, erroSimples, SEM_PERMISSAO } = require('../.
 const { idDoServidor } = require('../../util/ids');
 const { log, descreverContexto } = require('../../util/logger');
 const { temPermissaoConfig } = require('../../services/permissoes');
+const { registrarLista } = require('../../services/comunidadesPonte');
 const { imagemDasPontes, imagemDaLista } = require('../../services/painelPonteImagem');
 const { origemAdulta } = require('../../services/filtros/adulto');
 const {
@@ -184,26 +185,28 @@ module.exports = {
     }
 
     for (const [i, ponte] of pontes.entries()) {
-      const linhas = [
-        `-# Código da ponte · \`${ponte.codigo}\``,
-        ...ponte.participantes.map((p, j) => `-# ${j + 1}. ID do servidor · \`${p.guildId}\``)
-      ];
       const enviar = (dados) => message.interacao ? message.reply(dados) : message.channel.send(dados);
       const publicar = i === 0 ? (dados) => message.reply(dados) : enviar;
+      let enviada;
       try {
         const data = await imagemDaLista(message, gId, ponte, i + 1, pontes.length);
-        await publicar({ files: [{ name: `ponte-${i + 1}.png`, data }] });
+        enviada = await publicar({ files: [{ name: `ponte-${i + 1}.png`, data }] });
       } catch (e) {
         log.warn('PONTE', `Falha ao enviar a lista em imagem: ${e.message}`);
         const participantes = ponte.participantes.map((p, j) =>
           `${j + 1}. ${descreverParticipante(p)}${p.guildId === ponte.donoGuildId ? ' · dono' : ''}`
         );
         await publicar({
-          content: [`**${nomeDaPonte(ponte)}**`, ...participantes].join('\n'),
+          content: [`**${nomeDaPonte(ponte)}** · ${ponte.codigo}`, ...participantes].join('\n'),
           allowedMentions: { parse: [] }
         });
+        continue;
       }
-      await enviar({ content: linhas.join('\n'), allowedMentions: { parse: [] } });
+      try {
+        await registrarLista(message, enviada, gId, ponte.codigo);
+      } catch (e) {
+        log.warn('PONTE', `Falha ao adicionar a reação da lista: ${e.message}`);
+      }
     }
   },
 

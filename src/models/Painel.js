@@ -5,7 +5,7 @@ const painelSchema = new Schema({
   guildId: { type: String, required: true },
   ponteId: { type: String, default: null },
   userId: { type: String, required: true },
-  tipo: { type: String, enum: ['config', 'automod', 'configimagem', 'automodimagem'], required: true },
+  tipo: { type: String, enum: ['config', 'automod', 'configimagem', 'automodimagem', 'listaponte'], required: true },
   criadoEm: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 7 }
 });
 

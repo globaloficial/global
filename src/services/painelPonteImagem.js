@@ -70,4 +70,4 @@ function imagemDaLista(message, guildId, ponte, pagina, total) {
   return gerarListaPonte(ponte.nome || 'Ponte sem nome', ponte.codigo, participantes, pagina, total);
 }
 
-module.exports = { imagemDasPontes, imagemDaLista, resumirPonte };
+module.exports = { nomeCanal, imagemDasPontes, imagemDaLista, resumirPonte };
