@@ -3,7 +3,7 @@ const { EMOJI, sucesso, info, erro, erroSimples, SEM_PERMISSAO } = require('../.
 const { idDoServidor } = require('../../util/ids');
 const { log, descreverContexto } = require('../../util/logger');
 const { temPermissaoConfig } = require('../../services/permissoes');
-const { imagemDasPontes } = require('../../services/painelPonteImagem');
+const { imagemDasPontes, imagemDaLista } = require('../../services/painelPonteImagem');
 const { origemAdulta } = require('../../services/filtros/adulto');
 const {
   MAX_PARTICIPANTES,
@@ -183,11 +183,28 @@ module.exports = {
       return;
     }
 
-    const blocos = pontes.map((p) => {
-      const titulo = `**${nomeDaPonte(p)}** · \`${p.codigo}\`${p.donoGuildId === gId ? ' · você é o dono' : ''}`;
-      return `${titulo}\n${p.participantes.map((x) => `- ${descreverParticipante(x)}`).join('\n')}`;
-    });
-    await message.reply(`# ${EMOJI.mundo} Pontes deste servidor\n${blocos.join('\n\n')}`);
+    for (const [i, ponte] of pontes.entries()) {
+      const linhas = [
+        `-# Código da ponte · \`${ponte.codigo}\``,
+        ...ponte.participantes.map((p, j) => `-# ${j + 1}. ID do servidor · \`${p.guildId}\``)
+      ];
+      const enviar = (dados) => message.interacao ? message.reply(dados) : message.channel.send(dados);
+      const publicar = i === 0 ? (dados) => message.reply(dados) : enviar;
+      try {
+        const data = await imagemDaLista(message, gId, ponte, i + 1, pontes.length);
+        await publicar({ files: [{ name: `ponte-${i + 1}.png`, data }] });
+      } catch (e) {
+        log.warn('PONTE', `Falha ao enviar a lista em imagem: ${e.message}`);
+        const participantes = ponte.participantes.map((p, j) =>
+          `${j + 1}. ${descreverParticipante(p)}${p.guildId === ponte.donoGuildId ? ' · dono' : ''}`
+        );
+        await publicar({
+          content: [`**${nomeDaPonte(ponte)}**`, ...participantes].join('\n'),
+          allowedMentions: { parse: [] }
+        });
+      }
+      await enviar({ content: linhas.join('\n'), allowedMentions: { parse: [] } });
+    }
   },
 
   async carregarPonteDoDono(message, gId, codigo) {
