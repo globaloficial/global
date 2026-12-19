@@ -14,7 +14,7 @@ function identidade(info) {
     badge: info.rotuloBadge || '',
     plataform: info.rotuloOrigem,
     username: limpar(info.username) || 'Usuário',
-    nickname: limpar(info.nickname)
+    nickname: limpar(info.nickname) || limpar(info.username) || 'Usuário'
   };
 }
 

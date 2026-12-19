@@ -91,10 +91,10 @@ test('confere a identidade da plataforma e restringe o layout ao dono', async t 
   await assert.rejects(servidores.alterarServidor(usuario, 'discord', id, { layout: null }), { status: 403 });
 });
 
-test('o formato exige badge, usuário e mensagem e mantém dados privados ocultos', () => {
+test('o formato exige badge, nome de exibição e mensagem e mantém dados privados ocultos', () => {
   const autor = '[$badge] [$plataform] $nickname ($username)';
   const corpo = '$message\n$servername · $profile{Meu perfil}';
-  for (const invalido of ['$username', '$badge', '$badge $username $message', '[$badge $username', '$badge $username $fake', '$badge $username $username']) {
+  for (const invalido of ['$nickname', '$badge', '$badge $username', '$badge $nickname $message', '[$badge $nickname', '$badge $nickname $fake', '$badge $nickname $nickname']) {
     assert.throws(() => validarLayout({ autor: invalido, corpo }), { status: 400 });
   }
   for (const invalido of ['', '@everyone', '$message $message', '$message $profile{}', '$message $profile{$badge}', '$message $profile{a', '$message https://teste.com']) {
@@ -102,6 +102,12 @@ test('o formato exige badge, usuário e mensagem e mantém dados privados oculto
   }
   const layout = validarLayout({ autor, corpo });
   const info = { username: 'lia', nickname: 'Lia', rotuloOrigem: 'Fluxer', rotuloBadge: 'Staff', nomeServidor: 'Café', perfilUrl: 'url' };
+  const curto = validarLayout({ autor: '[$badge] $nickname', corpo });
+  assert.equal(formatar(curto, info, 'Oi').info.authorText, '[Staff] Lia');
+  assert.equal(formatar(curto, { ...info, nickname: '' }, 'Oi').info.authorText, '[Staff] lia');
+  const antigo = { autor: '$username · $badge', corpo };
+  assert.equal(formatar(antigo, info, 'Oi').info.authorText, 'Lia · Staff');
+  assert.equal(antigo.autor, '$username · $badge');
   const envio = formatar(layout, info, 'Olá $username');
   assert.equal(envio.info.authorText, '[Staff] [Fluxer] Lia (lia)');
   assert.equal(envio.conteudo, 'Olá $username\nCafé · [Meu perfil](<url>)');
