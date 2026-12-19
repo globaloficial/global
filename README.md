@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/readme/hero.png" alt="Mensagens do Fluxer, do Discord e do Stoat chegando ao mesmo tempo em notebook, computador, celular e tablet" width="860">
+<img src=".github/assets/readme/hero.png?v=7d5b71d" alt="Mensagens do Fluxer, do Discord e do Stoat chegando ao mesmo tempo em notebook, computador, celular e tablet" width="860">
 
 <br>
 <br>
@@ -16,7 +16,7 @@
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-sobre.png"><img src=".github/assets/readme/t-sobre-light.png" alt="Sobre o Global" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-sobre.png?v=7d5b71d"><img src=".github/assets/readme/t-sobre-light.png?v=7d5b71d" alt="Sobre o Global" height="60"></picture>
 
 <br>
 
@@ -34,7 +34,7 @@ Editar, apagar e responder também funciona entre os servidores.
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-funciona.png"><img src=".github/assets/readme/t-funciona-light.png" alt="Como funciona" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-funciona.png?v=7d5b71d"><img src=".github/assets/readme/t-funciona-light.png?v=7d5b71d" alt="Como funciona" height="60"></picture>
 
 <br>
 
@@ -55,7 +55,7 @@ Editar, apagar e responder também funciona entre os servidores.
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-pontes.png"><img src=".github/assets/readme/t-pontes-light.png" alt="Pontes privadas" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-pontes.png?v=7d5b71d"><img src=".github/assets/readme/t-pontes-light.png?v=7d5b71d" alt="Pontes privadas" height="60"></picture>
 
 <br>
 
@@ -81,7 +81,7 @@ As mensagens ficam só dentro da ponte.
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-comandos.png"><img src=".github/assets/readme/t-comandos-light.png" alt="Comandos" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-comandos.png?v=7d5b71d"><img src=".github/assets/readme/t-comandos-light.png?v=7d5b71d" alt="Comandos" height="60"></picture>
 
 <br>
 
@@ -106,7 +106,7 @@ No Discord os comandos também existem como slash. É preciso ter a permissão <
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-instalacao.png"><img src=".github/assets/readme/t-instalacao-light.png" alt="Instalação" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-instalacao.png?v=7d5b71d"><img src=".github/assets/readme/t-instalacao-light.png?v=7d5b71d" alt="Instalação" height="60"></picture>
 
 <br>
 
@@ -149,7 +149,7 @@ Para o Stoat, crie um bot nas configurações da sua conta e coloque o token em 
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-execucao.png"><img src=".github/assets/readme/t-execucao-light.png" alt="Execução" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-execucao.png?v=7d5b71d"><img src=".github/assets/readme/t-execucao-light.png?v=7d5b71d" alt="Execução" height="60"></picture>
 
 </div>
 
@@ -167,7 +167,7 @@ node --env-file=.env index.js
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-desenvolvimento.png"><img src=".github/assets/readme/t-desenvolvimento-light.png" alt="Desenvolvimento" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-desenvolvimento.png?v=7d5b71d"><img src=".github/assets/readme/t-desenvolvimento-light.png?v=7d5b71d" alt="Desenvolvimento" height="60"></picture>
 
 </div>
 
@@ -181,7 +181,7 @@ bun run test
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-estrutura.png"><img src=".github/assets/readme/t-estrutura-light.png" alt="Estrutura" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-estrutura.png?v=7d5b71d"><img src=".github/assets/readme/t-estrutura-light.png?v=7d5b71d" alt="Estrutura" height="60"></picture>
 
 </div>
 
@@ -205,13 +205,13 @@ global/
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-adicionar.png"><img src=".github/assets/readme/t-adicionar-light.png" alt="Adicione ao seu servidor" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-adicionar.png?v=7d5b71d"><img src=".github/assets/readme/t-adicionar-light.png?v=7d5b71d" alt="Adicione ao seu servidor" height="60"></picture>
 
 <br>
 
-<a href="https://fluxer.com/oauth2/authorize?client_id=1562253521942745089&scope=bot&permissions=4503600164629568"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/c-fluxer.png"><img src=".github/assets/readme/c-fluxer-light.png" alt="Adicionar o Global ao Fluxer" width="280"></picture></a>&nbsp;&nbsp;
-<a href="https://discord.com/oauth2/authorize?client_id=1570965038087413971&permissions=2252764571102209&integration_type=0&scope=applications.commands+bot"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/c-discord.png"><img src=".github/assets/readme/c-discord-light.png" alt="Adicionar o Global ao Discord" width="280"></picture></a>&nbsp;&nbsp;
-<a href="https://stoat.chat/bot/01M7ZPBRQA2YZXZMYHFF1D65P6"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/c-stoat.png"><img src=".github/assets/readme/c-stoat-light.png" alt="Adicionar o Global ao Stoat" width="280"></picture></a>
+<a href="https://fluxer.com/oauth2/authorize?client_id=1562253521942745089&scope=bot&permissions=4503600164629568"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/c-fluxer.png?v=7d5b71d"><img src=".github/assets/readme/c-fluxer-light.png?v=7d5b71d" alt="Adicionar o Global ao Fluxer" width="280"></picture></a>&nbsp;&nbsp;
+<a href="https://discord.com/oauth2/authorize?client_id=1570965038087413971&permissions=2252764571102209&integration_type=0&scope=applications.commands+bot"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/c-discord.png?v=7d5b71d"><img src=".github/assets/readme/c-discord-light.png?v=7d5b71d" alt="Adicionar o Global ao Discord" width="280"></picture></a>&nbsp;&nbsp;
+<a href="https://stoat.chat/bot/01M7ZPBRQA2YZXZMYHFF1D65P6"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/c-stoat.png?v=7d5b71d"><img src=".github/assets/readme/c-stoat-light.png?v=7d5b71d" alt="Adicionar o Global ao Stoat" width="280"></picture></a>
 
 </div>
 
@@ -219,7 +219,7 @@ global/
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-licenca.png"><img src=".github/assets/readme/t-licenca-light.png" alt="Privacidade e licença" height="60"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-licenca.png?v=7d5b71d"><img src=".github/assets/readme/t-licenca-light.png?v=7d5b71d" alt="Privacidade e licença" height="60"></picture>
 
 <br>
 
