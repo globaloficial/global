@@ -18,8 +18,10 @@ async function lerCapa(bytes, tipo) {
   try {
     const form = await new Response(bytes, { headers: { 'Content-Type': tipo } }).formData();
     const imagem = form.get('imagem');
-    const dados = JSON.parse(form.get('dados'));
-    if (!dados || typeof dados !== 'object' || Array.isArray(dados) || imagem?.type !== 'image/png') throw new Error();
+    const texto = form.get('dados');
+    if (typeof texto !== 'string' || !imagem || typeof imagem === 'string' || imagem.type !== 'image/png') throw new Error();
+    const dados = JSON.parse(texto);
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados)) throw new Error();
     return { ...dados, imagem: Buffer.from(await imagem.arrayBuffer()) };
   } catch {
     throw new ErroPainel(400, 'Envie uma capa PNG e os dados da atualização.');

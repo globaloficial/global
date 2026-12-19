@@ -122,10 +122,11 @@ test('a capa da atualização é recebida como arquivo PNG somente de autores', 
   Atualizacao.create = async item => item;
   t.mock.method(Contador, 'findOneAndUpdate', async () => ({ valor: 1 }));
 
-  async function enviar(session, dados) {
+  async function enviar(session, dados, substituir = {}) {
     const form = new FormData();
     form.append('dados', JSON.stringify({ titulo: 'Teste', descricao: 'Post', tag: 'site', publicado: false }));
     form.append('imagem', new Blob([dados], { type: 'image/png' }), 'capa.png');
+    for (const [campo, valor] of Object.entries(substituir)) form.set(campo, valor);
     const envio = new Response(form);
     const req = Readable.from([Buffer.from(await envio.arrayBuffer())]);
     req.headers = { cookie: session, origin: SITE, 'content-type': envio.headers.get('content-type') };
@@ -137,5 +138,7 @@ test('a capa da atualização é recebida como arquivo PNG somente de autores', 
 
   assert.equal(await enviar(cookie, png), 403);
   assert.equal(await enviar(autenticado, 'inválida'), 400);
+  assert.equal(await enviar(autenticado, png, { imagem: 'capa.png' }), 400);
+  assert.equal(await enviar(autenticado, png, { dados: new Blob(['{}']) }), 400);
   assert.equal(await enviar(autenticado, png), 201);
 });
