@@ -93,7 +93,7 @@ module.exports = {
       if (!aberto) {
         await message.reply(erro(
           'Não consegui abrir o painel',
-          'Confira se eu tenho as permissões de **Enviar mensagens**, **Adicionar reações** e **Gerenciar mensagens** neste canal.'
+          'Confira se eu tenho as permissões de **Enviar mensagens**, **Anexar arquivos**, **Adicionar reações** e **Gerenciar mensagens** neste canal.'
         ));
       }
       return;

@@ -6,15 +6,15 @@ H.instalarApi(H.criarApi());
 
 const Guild = require('../src/models/Guild');
 const Painel = require('../src/models/Painel');
-const comando = require('../src/commands/dono/configurarglobal');
+const comando = require('../src/commands/conexao/config');
 const { tratarReacaoPainel } = require('../src/services/paineis');
-const { DONO_ID } = require('../src/config');
 
 function canalFalso() {
   const enviadas = [];
   const canal = {
     id: 'c1',
     name: 'chat-global',
+    guild: { members: { get: () => ({ permissions: { has: () => true } }) } },
     enviadas,
     send: async (conteudo) => {
       const mensagem = {
@@ -42,30 +42,32 @@ function mensagemDe(autorId, canal) {
     guild: { id: 'g1', name: 'Servidor Um' },
     channel: canal,
     author: { id: autorId },
+    podeGerenciarCanais: async () => autorId === 'admin',
     reply: async (conteudo) => { respostas.push(conteudo); return { id: 'r1' }; }
   };
 }
 
-test('só o desenvolvedor abre o painel em imagem', async () => {
+test('sem Gerenciar canais não abre o painel em imagem', async () => {
   const canal = canalFalso();
   const intruso = mensagemDe('999', canal);
   await comando.execute(intruso);
+  assert.match(intruso.respostas[0], /Gerenciar Canais/);
   assert.equal(canal.enviadas.length, 0);
   assert.equal(intruso.respostas.length, 1);
 });
 
-test('painel em imagem abre com reações numeradas e muda a config ao reagir', async () => {
+test('painel em imagem abre com reações personalizadas e muda a config ao reagir', async () => {
   await Guild.updateOne({ guildId: 'g1' }, { $set: { guildId: 'g1', canalId: 'c1', plataforma: 'fluxer', modoEnvio: 'webhook' } }, { upsert: true });
 
   const canal = canalFalso();
-  await comando.execute(mensagemDe(DONO_ID, canal));
+  await comando.execute(mensagemDe('admin', canal));
 
   assert.equal(canal.enviadas.length, 1);
   const painel = canal.enviadas[0];
   assert.equal(painel.conteudo.files[0].data.subarray(0, 4).toString('hex'), '89504e47');
   assert.deepEqual(painel.reacoes, ['chat1fill:1569877160041132032', 'imagecirclefill1:1583193120206487552', 'information2fill:1562606683371339784', 'infocardfill1:1583194225292349440']);
 
-  const reagir = (mensagem, id, userId = DONO_ID) => tratarReacaoPainel({ userId, emoji: { id }, message: mensagem, messageId: mensagem.id, channel: canal });
+  const reagir = (mensagem, id, userId = 'admin') => tratarReacaoPainel({ userId, emoji: { id }, message: mensagem, messageId: mensagem.id, channel: canal });
 
   assert.equal(await reagir(painel, '1569877160041132032', '999'), false);
   assert.equal((await Guild.findOne({ guildId: 'g1' })).modoEnvio, 'webhook');

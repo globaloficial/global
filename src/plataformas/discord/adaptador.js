@@ -301,16 +301,33 @@ function enviarAviso(canalId, texto) {
   return fila.enfileirar(canalId, () => enviarPelaApi(canalId, { content: textoDoBotParaDiscord(texto), allowed_mentions: { parse: [] } }));
 }
 
+async function publicarEnquete(canalId, msgId, embed, extras) {
+  const enviar = (dados) => msgId
+    ? discordClient.rest.patch(Routes.channelMessage(String(canalId), String(msgId)), dados)
+    : discordClient.rest.post(Routes.channelMessages(String(canalId)), dados);
+  const base = { components: extras.botoes || [], allowed_mentions: { parse: [] } };
+  if (!msgId) marcarEnvio(canalId);
+  if (extras.imagem) {
+    try {
+      return await enviar({
+        body: { ...base, embeds: [], attachments: [{ id: 0, filename: 'enquete.png' }] },
+        files: [{ name: 'enquete.png', data: extras.imagem }]
+      });
+    } catch (e) {
+      if (![400, 403, 413, 415].includes(statusDe(e))) throw e;
+    }
+  }
+  return enviar({ body: { ...base, attachments: [], embeds: [embed] } });
+}
+
 async function enviarEnquete(canalId, embed, extras) {
-  const corpo = { embeds: [embed], components: extras.botoes || [], allowed_mentions: { parse: [] } };
-  const enviada = await fila.enfileirar(canalId, () => enviarPelaApi(canalId, corpo));
+  const enviada = await fila.enfileirar(canalId, () => publicarEnquete(canalId, null, embed, extras));
   return { msgId: enviada.id };
 }
 
 function editarEnquete(copia, embed, extras) {
-  const corpo = { embeds: [embed], components: extras.botoes || [], allowed_mentions: { parse: [] } };
   return fila.enfileirar(copia.canalId, async () => {
-    await discordClient.rest.patch(Routes.channelMessage(String(copia.canalId), String(copia.msgId)), { body: corpo });
+    await publicarEnquete(copia.canalId, copia.msgId, embed, extras);
     return 'editada';
   }, { prioridade: 'alta', idempotente: true, dedupe: `edit:${copia.msgId}` });
 }

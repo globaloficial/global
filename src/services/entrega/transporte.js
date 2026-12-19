@@ -58,10 +58,10 @@ async function enviarPorWebhook(destino, payload, alvoReply) {
   return enviada && { ...enviada, comReply: false };
 }
 
-function editarMensagem(canalId, msgId, body) {
+function editarMensagem(canalId, msgId, body, files = undefined) {
   return enfileirar(
     canalId,
-    () => client.rest.patch(Routes.channelMessage(String(canalId), String(msgId)), { body }),
+    () => client.rest.patch(Routes.channelMessage(String(canalId), String(msgId)), { body, files }),
     { prioridade: 'alta', idempotente: true, dedupe: `edit:${msgId}` }
   );
 }

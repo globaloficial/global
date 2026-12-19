@@ -6,16 +6,17 @@ H.instalarApi(H.criarApi());
 
 const Guild = require('../src/models/Guild');
 const Painel = require('../src/models/Painel');
-const comando = require('../src/commands/dono/configurarautomod');
+const comando = require('../src/commands/conexao/automod');
 const { tratarReacaoPainel } = require('../src/services/paineis');
 const { montarDados } = require('../src/services/painelAutomodImagem');
-const { PREFIXO, DONO_ID } = require('../src/config');
+const { PREFIXO } = require('../src/config');
 
 function canalFalso() {
   const enviadas = [];
   const canal = {
     id: 'c1',
     name: 'chat-global',
+    guild: { members: { get: () => ({ permissions: { has: () => true } }) } },
     enviadas,
     send: async (conteudo) => {
       const mensagem = {
@@ -43,6 +44,7 @@ function mensagemDe(autorId, canal) {
     guild: { id: 'g1', name: 'Servidor Um' },
     channel: canal,
     author: { id: autorId },
+    podeGerenciarCanais: async () => autorId === 'admin',
     reply: async (conteudo) => { respostas.push(conteudo); return { id: 'r1' }; }
   };
 }
@@ -61,10 +63,11 @@ test('o painel usa o ícone do servidor pelo método ou pelo identificador do Fl
   assert.equal(icone({}), null);
 });
 
-test('só o desenvolvedor abre o painel de filtros em imagem', async () => {
+test('sem Gerenciar canais não abre o painel de filtros em imagem', async () => {
   const canal = canalFalso();
   const intruso = mensagemDe('999', canal);
   await comando.execute(intruso);
+  assert.match(intruso.respostas[0], /Gerenciar Canais/);
   assert.equal(canal.enviadas.length, 0);
   assert.equal(intruso.respostas.length, 1);
 });
@@ -73,14 +76,14 @@ test('painel de filtros abre com as reações atuais e alterna palavrões e link
   await Guild.updateOne({ guildId: 'g1' }, { $set: { guildId: 'g1', canalId: 'c1', plataforma: 'fluxer' } }, { upsert: true });
 
   const canal = canalFalso();
-  await comando.execute(mensagemDe(DONO_ID, canal));
+  await comando.execute(mensagemDe('admin', canal));
 
   assert.equal(canal.enviadas.length, 1);
   const painel = canal.enviadas[0];
   assert.equal(painel.conteudo.files[0].data.subarray(0, 4).toString('hex'), '89504e47');
   assert.deepEqual(painel.reacoes, ['chatprivatefill:1571009637010907136', 'linkm:1583498974118027267']);
 
-  const reagir = (mensagem, id, userId = DONO_ID) => tratarReacaoPainel({ userId, emoji: { id }, message: mensagem, messageId: mensagem.id, channel: canal });
+  const reagir = (mensagem, id, userId = 'admin') => tratarReacaoPainel({ userId, emoji: { id }, message: mensagem, messageId: mensagem.id, channel: canal });
 
   assert.equal(await reagir(painel, '1571009637010907136', '999'), false);
   assert.equal(await reagir(painel, '1571009637010907136'), true);
