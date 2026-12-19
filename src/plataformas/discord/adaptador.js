@@ -310,13 +310,14 @@ async function publicarEnquete(canalId, msgId, embed, extras) {
   if (extras.imagem) {
     try {
       return await enviar({
-        body: { ...base, embeds: [], attachments: [{ id: 0, filename: 'enquete.png' }] },
+        body: { ...base, content: extras.resultado?.legenda, embeds: [], attachments: [{ id: 0, filename: 'enquete.png' }] },
         files: [{ name: 'enquete.png', data: extras.imagem }]
       });
     } catch (e) {
       if (![400, 403, 413, 415].includes(statusDe(e))) throw e;
     }
   }
+  if (extras.resultado) return enviar({ body: { ...base, content: extras.resultado.resumo } });
   return enviar({ body: { ...base, attachments: [], embeds: [embed] } });
 }
 

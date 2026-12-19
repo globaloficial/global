@@ -297,7 +297,7 @@ async function tratarBotaoEnquete(interacao, partes) {
   if (acao === 'u') {
     const enviou = await mostrarVotantes({ enquete, copia, usuarioId: interacao.user.id });
     await interacao.reply({
-      content: enviou ? 'Votações enviadas no chat.' : `${emojiDiscord('forbidline')} Você acabou de consultar os votos.\n-# Aguarde 1 minuto para ver a lista de novo.`,
+      content: enviou ? emojiDiscord('checkboxcirclefill') + ' Lista enviada.\n-# Confira os votos no chat.' : `${emojiDiscord('forbidline')} Você acabou de consultar os votos.\n-# Aguarde 1 minuto para ver a lista de novo.`,
       ephemeral: true
     });
     return;
@@ -311,7 +311,7 @@ async function tratarBotaoEnquete(interacao, partes) {
   const resultado = await registrarVoto({ enquete, plataforma: 'discord', usuarioId: interacao.user.id, indice, alternar: true });
   const opcao = enquete.opcoes[indice];
   const texto = resultado === 'removido' ? `Voto removido de "${opcao}".` : `Você votou em "${opcao}".`;
-  await interacao.reply({ content: texto, ephemeral: true });
+  await interacao.reply({ content: emojiDiscord('checkboxcirclefill') + ' ' + texto + '\n-# Clique na opção para alternar seu voto.', ephemeral: true });
 }
 
 async function finalizar(enquete) {
@@ -333,8 +333,8 @@ async function finalizar(enquete) {
       log.warn('ENQUETE', `Falha ao encerrar a enquete em ${copia.guildId}: ${errMsg(e)}`);
     }
     try {
-      const resultado = montarResultado({ enquete, contagem, plataforma: copia.plataforma, copia });
-      await adaptador.enviarEmbed(copia.canalId, especificoDaPlataforma(copia.plataforma, resultado));
+      const resultado = montarResultado({ enquete: final, contagem, copia });
+      await adaptador.enviarEnquete(copia.canalId, encerrada, { imagem, resultado });
     } catch (e) {
       log.warn('ENQUETE', `Falha ao enviar o resultado em ${copia.guildId}: ${errMsg(e)}`);
     }

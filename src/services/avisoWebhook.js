@@ -4,8 +4,8 @@ const { logErroServidor } = require('./logsGlobal');
 
 const INTERVALO_AVISO_MS = 6 * 60 * 60 * 1000;
 const TEXTO_AVISO =
-  '<:errorwarningfill:1563362758655746048> Não consegui criar o webhook neste canal, então as mensagens não estão sendo entregues aqui.\n' +
-  `-# Dê a permissão **Gerenciar Webhooks** ao Global neste canal e, quando terminar de configurar, utilize \`${PREFIXO}atualizar\` para o Global tentar de novo.`;
+  '<:errorwarningfill:1563362758655746048> Não consegui criar o webhook.\n' +
+  `-# Conceda **Gerenciar Webhooks** e use \`${PREFIXO}atualizar\`.`;
 
 const ultimosAvisos = new Map();
 

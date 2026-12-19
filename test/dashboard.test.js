@@ -91,15 +91,24 @@ test('confere a identidade da plataforma e restringe o layout ao dono', async t 
   await assert.rejects(servidores.alterarServidor(usuario, 'discord', id, { layout: null }), { status: 403 });
 });
 
-test('texto e usuário são obrigatórios e o layout respeita a privacidade', () => {
-  for (const ordem of [['mensagem'], ['usuario'], ['mensagem', 'usuario', 'usuario'], ['mensagem', 'usuario', 'outro']]) {
-    assert.throws(() => validarLayout({ ordem }), { status: 400 });
+test('o formato exige badge, usuário e mensagem e mantém dados privados ocultos', () => {
+  const autor = '[$badge] [$plataform] $nickname ($username)';
+  const corpo = '$message\n$servername · $profile{Meu perfil}';
+  for (const invalido of ['$username', '$badge', '$badge $username $message', '[$badge $username', '$badge $username $fake', '$badge $username $username']) {
+    assert.throws(() => validarLayout({ autor: invalido, corpo }), { status: 400 });
   }
-  const ordem = ['servidor', 'perfil', 'texto', 'mensagem', 'usuario'];
-  assert.throws(() => validarLayout({ ordem, texto: '@everyone' }));
-  const layout = validarLayout({ ordem, texto: 'Extra' });
-  const info = { username: 'lia', nomeServidor: 'Oculto', ocultarServidor: true, perfilUrl: 'url', ocultarPerfil: true };
-  assert.equal(formatar(layout, info, 'Olá').conteudo, 'Extra\nOlá\n@lia');
+  for (const invalido of ['', '@everyone', '$message $message', '$message $profile{}', '$message $profile{$badge}', '$message $profile{a', '$message https://teste.com']) {
+    assert.throws(() => validarLayout({ autor, corpo: invalido }), { status: 400 });
+  }
+  const layout = validarLayout({ autor, corpo });
+  const info = { username: 'lia', nickname: 'Lia', rotuloOrigem: 'Fluxer', rotuloBadge: 'Staff', nomeServidor: 'Café', perfilUrl: 'url' };
+  const envio = formatar(layout, info, 'Olá $username');
+  assert.equal(envio.info.authorText, '[Staff] [Fluxer] Lia (lia)');
+  assert.equal(envio.conteudo, 'Olá $username\nCafé · [Meu perfil](<url>)');
+  const privado = formatar(layout, { ...info, rotuloBadge: null, ocultarPerfil: true, ocultarServidor: true }, 'Oi');
+  assert.equal(privado.info.authorText, '[Fluxer] Lia (lia)');
+  assert.equal(privado.conteudo, 'Oi');
+  assert.equal(formatar({ ordem: ['usuario', 'mensagem', 'servidor'] }, info, 'Oi').conteudo, 'Oi\nCafé');
 });
 
 test('chat mantém no máximo cem mensagens e exclui pontes privadas', async () => {

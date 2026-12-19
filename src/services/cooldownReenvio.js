@@ -47,7 +47,7 @@ function previaDaMensagem(message) {
 function textoDoAviso(entrada) {
   const { message, plataforma } = entrada;
   const link = linkDaMensagem(plataforma, message, message.id);
-  return `# ${FLUXER.erro} Mensagem não enviada\nA mensagem [${previaDaMensagem(message)}](<${link}>) não foi enviada porque ela entrou em cooldown, aperte a reação ${FLUXER.reenviar} para reenviar a mensagem.`;
+  return `${FLUXER.erro} Mensagem não enviada. Aguarde um instante.\n-# Reaja com ${FLUXER.reenviar} para reenviar [${previaDaMensagem(message)}](<${link}>).`;
 }
 
 function esquecer(chave) {

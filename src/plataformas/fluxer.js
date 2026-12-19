@@ -172,12 +172,12 @@ async function enviarEnquete(canalId, embed, extras) {
   let enviada;
   if (extras.imagem) {
     try {
-      enviada = await enviarMensagem(canalId, { files: [{ name: 'enquete.png', data: extras.imagem }] });
+      enviada = await enviarMensagem(canalId, { content: extras.resultado?.legenda, files: [{ name: 'enquete.png', data: extras.imagem }] });
     } catch (e) {
       if (![400, 403, 413, 415].includes(statusDe(e))) throw e;
     }
   }
-  if (!enviada) enviada = await enviarMensagem(canalId, { embeds: [embed] });
+  if (!enviada) enviada = await enviarMensagem(canalId, extras.resultado ? { content: extras.resultado.resumo } : { embeds: [embed] });
   for (const emoji of extras.reacoes || []) {
     try {
       await enviada.react(emoji);

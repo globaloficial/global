@@ -140,7 +140,7 @@ test('verreação envia o painel e mantém as reações em texto se o anexo falh
   });
 
   await comando.execute(mensagem('fluxer', null));
-  assert.match(respostas[0], /Cadê a mensagem/);
+  assert.match(respostas[0], /^<:closecirclefill:\d+> Faltou selecionar a mensagem\.\n-# Responda/);
 
   await comando.execute(mensagem('fluxer', 'zzz'));
   assert.match(respostas[1], /Mensagem inválida/);
@@ -164,7 +164,7 @@ test('verreação envia o painel e mantém as reações em texto se o anexo falh
 
   H.dados.set('ReacaoGlobal', []);
   await comando.execute(mensagem('fluxer', 'c1'));
-  assert.match(respostas[4], /Sem reações/);
+  assert.match(respostas[4], /Nenhuma reação registrada\.\n-# Reaja/);
 
   const registros = H.dados.get('ReacaoGlobal');
   for (let i = 0; i < 9; i++) {

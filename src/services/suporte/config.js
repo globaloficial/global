@@ -21,7 +21,7 @@ const PROVEDORES = {
     nome: 'Fluxer',
     clientId: process.env.FLUXER_CLIENT_ID || '',
     clientSecret: process.env.FLUXER_CLIENT_SECRET || '',
-    autorizar: process.env.FLUXER_AUTORIZAR_URL || 'https://web.fluxer.app/oauth2/authorize',
+    autorizar: process.env.FLUXER_AUTORIZAR_URL || 'https://fluxer.com/oauth2/authorize',
     token: `${process.env.FLUXER_API_URL || 'https://api.fluxer.app/v1'}/oauth2/token`,
     usuario: `${process.env.FLUXER_API_URL || 'https://api.fluxer.app/v1'}/users/@me`,
     escopo: 'identify',

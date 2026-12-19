@@ -30,7 +30,7 @@ async function gerarEnquete(enquete, contagem, encerrada = false) {
     day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo'
   });
   caixa(48, 36, 166, 46, encerrada ? COR.tinta : COR.azul);
-  escrever(encerrada ? 'Encerrada' : 'Enquete', 131, 67, 23, COR.fundo, FONTE_SEMI, 'center');
+  escrever(encerrada ? 'Resultado' : 'Enquete', 131, 67, 23, COR.fundo, FONTE_SEMI, 'center');
   escrever(`Por ${criador.nome || 'Usuário'} · ${REDES[criador.plataforma] || 'Fluxer'}`, 234, 67, 23, COR.mudo, FONTE_REGULAR, 'left', 570);
   escrever(`${encerrada ? 'Terminou' : 'Termina'} em ${fim} BRT`, 1232, 67, 23, COR.mudo, FONTE_REGULAR, 'right');
 

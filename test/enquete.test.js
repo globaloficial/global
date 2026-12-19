@@ -222,11 +222,18 @@ test('encerra enquetes vencidas, atualiza a original e envia o resultado', async
   await servico.encerrarVencidas();
   assert.equal(doc.encerrada, true);
   assert.equal(chamadas.filter((c) => c.tipo === 'editar').length, 3);
-  const resultados = chamadas.filter((c) => c.tipo === 'embed');
+  const resultados = chamadas.filter(c => c.tipo === 'enviar');
   assert.equal(resultados.length, 3);
-  const texto = resultados.find((r) => r.nome === 'fluxer').embed.data.description;
-  assert.match(texto, /#1 Gato/);
-  assert.match(texto, /#2 Cachorro/);
+  for (const { nome, extras } of resultados) {
+    const copia = enquete.copias.find(c => c.plataforma === nome);
+    const imagem = await loadImage(extras.imagem);
+    assert.equal(imagem.width, 2560);
+    assert.equal(imagem.height, 1440);
+    assert.equal(extras.resultado.legenda, '-# Enquete iniciada por [xMqR](https://fluxer.com/users/u1). Clique [aqui](' + visual.linkDaCopia(copia) + ') para saber mais.');
+    assert.match(extras.resultado.resumo, /Gato · \*2\* votos/);
+    assert.equal(extras.botoes, undefined);
+    assert.equal(extras.reacoes, undefined);
+  }
   chamadas.length = 0;
   await servico.encerrarVencidas();
   assert.equal(chamadas.length, 0);
@@ -243,7 +250,7 @@ test('visual: layout na descrição, ranking, rodapé e etiquetas', () => {
     ultimoVoto: { plataforma: 'discord', usuarioId: 'd1', nome: 'Guidf', avatar: 'https://a/b.png', opcao: 0 }
   };
   const spec = visual.montarEnquete({ enquete, contagem: [13, 16, 10, 3], plataforma: 'fluxer' });
-  assert.deepEqual(spec.author, { name: 'xMqR iniciou uma enquete:', url: 'https://web.fluxer.app/users/u1' });
+  assert.deepEqual(spec.author, { name: 'xMqR iniciou uma enquete:', url: 'https://fluxer.com/users/u1' });
   assert.equal(spec.title, undefined);
   const [titulo, instrucao] = spec.description.split('\n');
   assert.equal(instrucao, undefined);
@@ -267,28 +274,16 @@ test('visual: layout na descrição, ranking, rodapé e etiquetas', () => {
 
   const stoat = visual.paraStoat(visual.montarEnquete({ enquete, contagem: [1, 0, 0, 0], plataforma: 'stoat' }));
   assert.equal(stoat.title, undefined);
-  assert.match(stoat.description, /^\*\*\[\[Fluxer\] xMqR iniciou uma enquete:\]\(https:\/\/web\.fluxer\.app\/users\/u1\)\*\*\n# /);
+  assert.match(stoat.description, /^\*\*\[\[Fluxer\] xMqR iniciou uma enquete:\]\(https:\/\/fluxer\.com\/users\/u1\)\*\*\n# /);
 });
 
-test('visual: resultado e votantes usam # na descrição', () => {
+test('visual: resultado sem votos e lista de votantes', () => {
   const copia = { plataforma: 'fluxer', guildId: 'g1', canalId: 'c1', msgId: 'm1' };
   const criador = { plataforma: 'fluxer', id: 'u1', nome: 'xMqR' };
   const base = { enquete: { titulo: 'Se você fosse um animal, qual seria?', criador }, plataforma: 'fluxer', copia };
 
-  const quatro = visual.montarResultado({ ...base, enquete: { ...base.enquete, opcoes: ['Gato', 'Cachorro', 'Passarinho', 'Outro'] }, contagem: [13, 16, 10, 3] });
-  const linhas = quatro.description.split('\n');
-  assert.equal(quatro.title, undefined);
-  assert.deepEqual(quatro.author, { name: 'xMqR iniciou essa enquete', url: 'https://web.fluxer.app/users/u1' });
-  assert.match(linhas[0], /^# Resultado da Enquete: \[Se você fosse\.\.\.\]\(https:\/\/fluxer\.com\/channels\/g1\/c1\/m1\)$/);
-  assert.match(linhas[1], /^## <:heart2fill:\d+> #1 Cachorro \(\[16 votos\]\(/);
-  assert.match(linhas[2], /^### #2 Gato \(\[13 votos\]/);
-  assert.match(linhas[4], /^> A outra opção titulada como: \*\*Outro\*\* teve \*\(3 votos\)\*$/);
-
-  const cinco = visual.montarResultado({ ...base, enquete: { ...base.enquete, opcoes: ['a', 'b', 'c', 'd', 'e'] }, contagem: [9, 8, 7, 2, 2] });
-  assert.match(cinco.description, /> As outras opções tituladas como: \*\*d\*\*, \*\*e\*\* obtiveram \*\(2 votos\)\* cada/);
-
   const vazio = visual.montarResultado({ ...base, enquete: { ...base.enquete, opcoes: ['a', 'b'] }, contagem: [0, 0] });
-  assert.match(vazio.description, /Ninguém votou nessa enquete\.$/);
+  assert.match(vazio.resumo, /a · \*0\* votos/);
 
   const votantes = visual.montarVotantes({
     enquete: { ...base.enquete, opcoes: ['a', 'b'] },

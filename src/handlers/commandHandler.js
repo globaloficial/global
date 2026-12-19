@@ -1,4 +1,5 @@
 const fs = require('fs');
+const { erro } = require('../util/respostas');
 const path = require('path');
 const { PREFIXO } = require('../config');
 const { log, descreverContexto } = require('../util/logger');
@@ -92,6 +93,9 @@ async function tratarComando(message, conteudo, categoriasPermitidas = null) {
     await cmd.execute(message, partes.slice(1));
   } catch (e) {
     log.error('CMD', `Erro ao executar ${PREFIXO}${cmd.name} (${cmd.arquivo})`, e);
+    try {
+      await message.reply(erro('Não consegui executar o comando.', 'Tente de novo ou [fale com o suporte](<https://globalbot.site/suporte>).'));
+    } catch (_) {}
   }
   return true;
 }

@@ -18,15 +18,11 @@ const EMOJI = {
 };
 
 const SUPORTE = 'https://globalbot.site/suporte';
-const LINHA_ERRO = `Você acha que isso é um [erro](<${SUPORTE}>)?`;
+const LINHA_ERRO = 'Precisa de ajuda? [Fale com o suporte](<' + SUPORTE + '>).';
 
 function montar(emoji, titulo, texto, { acima = null, abaixo = null } = {}) {
-  return [
-    `# ${emoji} ${titulo}`,
-    acima ? `-# ${acima}` : null,
-    texto,
-    abaixo ? `-# ${abaixo}` : null
-  ].filter((linha) => linha !== null && linha !== undefined).join('\n');
+  const dica = [acima, texto, abaixo].filter(Boolean).join(' ').replace(/\n(?!-# )/g, '\n-# ');
+  return emoji + ' ' + titulo + (dica ? '\n-# ' + dica : '');
 }
 
 function sucesso(titulo, texto, opcoes) {
@@ -41,53 +37,25 @@ function espera(titulo, texto, opcoes) {
   return montar(EMOJI.espera, titulo, texto, opcoes);
 }
 
-function erro(titulo, texto, opcoes = {}) {
-  const abaixo = opcoes.abaixo === undefined ? LINHA_ERRO : opcoes.abaixo;
-  return montar(EMOJI.erro, titulo, texto, { ...opcoes, abaixo });
+function erro(titulo, texto, opcoes) {
+  return montar(EMOJI.erro, titulo, texto || LINHA_ERRO, opcoes);
 }
 
-function erroSimples(titulo, texto, opcoes = {}) {
-  return erro(titulo, texto, { ...opcoes, abaixo: opcoes.abaixo === undefined ? null : opcoes.abaixo });
-}
+const erroSimples = erro;
 
-function digitadoPelaPessoa(message, prefixo) {
-  const bruto = String((message && message.content) || '').trim();
-  const semPrefixo = bruto.startsWith(prefixo) ? bruto.slice(prefixo.length) : bruto;
-  return semPrefixo.trim() || 'g.comando';
-}
-
-function usoIncorreto(message, prefixo, titulo, uso) {
-  const digitado = digitadoPelaPessoa(message, prefixo);
-  return erroSimples(
-    titulo,
-    `O uso correto deste comando seria \`${uso}\`, não é *${prefixo}${digitado}* como você escreveu...`
-  );
+function usoIncorreto(_message, _prefixo, titulo, uso) {
+  return montar(EMOJI.terminal, titulo, 'Use `' + uso + '`.');
 }
 
 const SEM_PERMISSAO = {
-  canais: erroSimples(
-    'Sem permissões, oh no.',
-    'Você precisa ter a permissão de **Gerenciar canais** para poder acessar esse comando, ou peça pra algum Administrador fazer esse favorzão pra você.'
-  ),
-  painel: erroSimples(
-    'Falta de permissões',
-    'Você deve ter permissão de **Gerenciar Canais** para acessar a este painel, ou a menos que você seja um mini xMqR.'
-  ),
-  staff: erroSimples(
-    'Sem permissões, oh no.',
-    'Só a **staff do Global** pode usar esse comando, ou peça pra alguém da equipe fazer esse favorzão pra você.'
-  ),
-  dono: erroSimples(
-    'Só o chefe',
-    '**Somente o desenvolvedor do Global** pode realizar essa ação.'
-  )
+  canais: espera('Sem permissão.', 'Peça a permissão **Gerenciar canais**.'),
+  painel: espera('Sem acesso ao painel.', 'Peça a permissão **Gerenciar Canais**.'),
+  staff: espera('Acesso restrito.', 'Só a equipe do Global pode usar este comando.'),
+  dono: espera('Acesso restrito.', 'Só o desenvolvedor do Global pode fazer isso.')
 };
 
 function semConexao(prefixo) {
-  return erroSimples(
-    'Nada aqui...',
-    `Você deve ter esquecido que primeiro você conecta a **Conexão Global** com \`${prefixo}conectar\`, obrigado, foi bom te ajudar.`
-  );
+  return montar(EMOJI.mundo, 'Servidor desconectado.', 'Use `' + prefixo + 'conectar` para entrar no Global.');
 }
 
 function mencao(id) {
