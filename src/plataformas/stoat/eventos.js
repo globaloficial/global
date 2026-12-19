@@ -44,7 +44,7 @@ function comandoDisponivel(conteudo) {
 }
 
 async function aoCriarMensagem(raw) {
-  if (raw.system || !raw.author || raw.author === dados.meuId()) return;
+  if (raw.system || raw.webhook || !raw.author || raw.author === dados.meuId()) return;
 
   const canal = await dados.obterCanal(raw.channel);
   if (!canal || !canal.server) return;

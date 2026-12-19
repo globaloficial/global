@@ -21,6 +21,12 @@ function iconeBadge(chave) {
 
 ORDEM.forEach(iconeBadge);
 
+async function iconeDoPerfil(chave, badge) {
+  if (!badge?.imagem) return iconeBadge(badge?.icone || chave);
+  const dados = await require('../../services/catalogoBadges').imagemBadge(badge.imagem.split('/').pop());
+  return dados ? loadImage(dados).catch(() => null) : null;
+}
+
 function valor(ctx, nome, x, y, largura, tamanho, cor) {
   ctx.font = `${tamanho}px ${FONTE_TITULO}`;
   while (tamanho > 28 && ctx.measureText(nome).width > largura) {
@@ -97,7 +103,7 @@ async function gerarCardPerfil(dados) {
     .sort((a, b) => Number(DESTAQUES.includes(b)) - Number(DESTAQUES.includes(a)));
   const [foto, imagens] = await Promise.all([
     carregarFoto(avatar, 3000),
-    Promise.all(badges.map(b => iconeBadge(definicoes.get(b)?.icone || b)))
+    Promise.all(badges.slice(0, 24).map(b => iconeDoPerfil(b, definicoes.get(b))))
   ]);
   const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');

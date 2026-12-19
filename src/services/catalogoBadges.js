@@ -6,7 +6,6 @@ const { ErroPainel } = require('./dashboard/erros');
 const azuis = ['developer', 'staff', 'verified'];
 const brancas = ['contributor', 'partner', 'active', 'otobank'];
 const originais = [...azuis, ...brancas];
-const protegidas = ['developer', 'staff'];
 const indice = nome => nome.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 let cache;
 let versao = 0;
@@ -14,9 +13,12 @@ let versao = 0;
 async function carregar() {
   const registros = await Badge.find({}).lean();
   const lista = new Map(originais.map(id => [id, { id, nome: ROTULO_BADGE[id], icone: id }]));
-  for (const { chave, nome, icone } of registros) lista.set(chave, { id: chave, nome, icone });
+  for (const { chave, nome, icone, versaoImagem } of registros) {
+    const imagem = versaoImagem ? '/api/dash/icones/' + versaoImagem : null;
+    lista.set(chave, { id: chave, nome, icone, ...(imagem && { imagem }) });
+  }
   return [...lista.values()].map(b => ({
-    ...b, azul: azuis.includes(b.id), protegida: protegidas.includes(b.id)
+    ...b, azul: azuis.includes(b.id), protegida: azuis.includes(b.id)
   }));
 }
 
@@ -33,6 +35,28 @@ function invalidarPerfil() {
   versao++;
 }
 
+async function normalizarIcone(bytes) {
+  try {
+    if (!Buffer.isBuffer(bytes) || bytes.length > 256 * 1024 ||
+        !bytes.subarray(0, 16).equals(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')) ||
+        bytes.readUInt32BE(16) !== 128 || bytes.readUInt32BE(20) !== 128) throw new Error();
+    const { createCanvas, loadImage } = require('@napi-rs/canvas');
+    const imagem = await loadImage(bytes);
+    const tela = createCanvas(128, 128);
+    tela.getContext('2d').drawImage(imagem, 0, 0, 128, 128);
+    return await tela.encode('png');
+  } catch {
+    throw new ErroPainel(400, 'Imagem inválida. Escolha outro ícone.');
+  }
+}
+
+async function imagemBadge(versaoImagem) {
+  if (!/^[0-9a-f-]{36}$/.test(versaoImagem)) return null;
+  const doc = await Badge.findOne({ versaoImagem }).select('+imagem').lean();
+  if (!doc?.imagem) return null;
+  return Buffer.isBuffer(doc.imagem) ? doc.imagem : Buffer.from(doc.imagem.buffer);
+}
+
 async function salvar(chave, dados) {
   const lista = await catalogo();
   if (chave && !lista.some(b => b.id === chave)) throw new ErroPainel(404, 'Badge não encontrada.');
@@ -41,14 +65,23 @@ async function salvar(chave, dados) {
     throw new ErroPainel(400, 'Use de 2 a 24 letras, números, espaços ou hífens.');
   }
   const icones = azuis.includes(chave) ? azuis : brancas;
-  if (!icones.includes(dados.icone)) throw new ErroPainel(400, 'Escolha um ícone da categoria.');
+  const personalizado = dados.icone === 'personalizado';
+  const anterior = lista.find(b => b.id === chave);
+  if (personalizado && !dados.imagem && !anterior?.imagem) throw new ErroPainel(400, 'Escolha uma imagem.');
+  if (!personalizado && !icones.includes(dados.icone)) throw new ErroPainel(400, 'Escolha um ícone da categoria.');
   const normalizado = indice(nome);
   const conflito = () => new ErroPainel(409, 'Já existe uma badge com esse nome.');
-  if (lista.some(b => b.id !== chave && indice(b.nome) === normalizado) ||
+  if ((normalizado === 'dev' && chave !== 'developer') || lista.some(b => b.id !== chave && indice(b.nome) === normalizado) ||
       originais.some(id => id !== chave && [id, indice(ROTULO_BADGE[id])].includes(normalizado))) throw conflito();
   const id = chave || randomUUID();
+  const campos = { nome, indice: normalizado, icone: dados.icone };
+  if (personalizado && dados.imagem) {
+    campos.imagem = await normalizarIcone(dados.imagem);
+    campos.versaoImagem = randomUUID();
+  }
+  const remover = personalizado ? {} : { $unset: { imagem: 1, versaoImagem: 1 } };
   try {
-    await Badge.updateOne({ chave: id }, { $set: { nome, indice: normalizado, icone: dados.icone } }, { upsert: true });
+    await Badge.updateOne({ chave: id }, { $set: campos, ...remover }, { upsert: true });
   } catch (e) {
     if (e.code === 11000) throw conflito();
     throw e;
@@ -58,4 +91,4 @@ async function salvar(chave, dados) {
   return id;
 }
 
-module.exports = { azuis, brancas, originais, catalogo, salvar, invalidarPerfil, versaoPerfil: () => versao };
+module.exports = { azuis, brancas, originais, catalogo, salvar, imagemBadge, invalidarPerfil, versaoPerfil: () => versao };

@@ -14,7 +14,7 @@ const atualizacoes = require('../atualizacoes');
 const limiteExcedido = criarLimitador({ maximo: 90 });
 const limiteEscrita = criarLimitador({ maximo: 20 });
 
-async function lerCapa(bytes, tipo) {
+async function lerImagem(bytes, tipo, badge) {
   try {
     const form = await new Response(bytes, { headers: { 'Content-Type': tipo } }).formData();
     const imagem = form.get('imagem');
@@ -24,11 +24,11 @@ async function lerCapa(bytes, tipo) {
     if (!dados || typeof dados !== 'object' || Array.isArray(dados)) throw new Error();
     return { ...dados, imagem: Buffer.from(await imagem.arrayBuffer()) };
   } catch {
-    throw new ErroPainel(400, 'Envie uma capa PNG e os dados da atualização.');
+    throw new ErroPainel(400, badge ? 'Confira o ícone da badge.' : 'Envie uma capa PNG e os dados da atualização.');
   }
 }
 
-function lerCorpo(req, limite = LIMITES.corpoBytes, capa = false) {
+function lerCorpo(req, limite = LIMITES.corpoBytes, capa = false, badge = false) {
   return new Promise((resolve, reject) => {
     let tamanho = 0;
     const partes = [];
@@ -47,7 +47,7 @@ function lerCorpo(req, limite = LIMITES.corpoBytes, capa = false) {
       if (!partes.length) return resolve({});
       try {
         const bytes = Buffer.concat(partes);
-        if (capa) return resolve(lerCapa(bytes, req.headers['content-type']));
+        if (capa) return resolve(lerImagem(bytes, req.headers['content-type'], badge));
         resolve(JSON.parse(bytes.toString('utf8')));
       } catch {
         reject(new ErroPainel(400, 'JSON inválido'));
@@ -115,6 +115,12 @@ async function rotaDaEquipe(req, res, usuario, partes, corpo) {
   const [, , recurso, tipo, id] = partes;
 
   if (!usuario.equipe) throw new ErroPainel(403, 'Área restrita à equipe');
+  if (recurso === 'anuncios' && partes.length === 3) {
+    if (!usuario.administrador) throw new ErroPainel(403, 'Apenas administradores podem enviar anúncios.');
+    const anuncios = require('./anuncios');
+    if (req.method === 'GET') return json(res, 200, anuncios.statusAtual());
+    if (req.method === 'POST') return json(res, 202, await anuncios.iniciar(usuario, corpo));
+  }
   if (recurso === 'badges') return json(res, 200, await require('./badges').gerenciar(usuario, req.method, partes.slice(3), corpo));
   if (recurso === 'chat' && !tipo && req.method === 'GET') {
     return json(res, 200, { mensagens: aoVivo.listar() });
@@ -182,12 +188,20 @@ async function tratarRotaDash(req, res, url) {
     }
     const usuario = await contas.carregar(identidade);
     if (partes[1] === 'eu' && req.method === 'GET') {
-      return json(res, 200, { logado: true, usuario: { ...identidade, equipe: usuario.equipe, atualizacoes: atualizacoes.ehAutor(usuario) } });
+      return json(res, 200, { logado: true, usuario: { ...identidade, equipe: usuario.equipe, administrador: usuario.administrador, atualizacoes: atualizacoes.ehAutor(usuario) } });
     }
     const capa = /^multipart\/form-data;/i.test(req.headers['content-type'] || '');
-    if (capa && (partes[1] !== 'atualizacoes' || !atualizacoes.ehAutor(usuario))) throw new ErroPainel(403, 'Sem permissão para enviar capas');
-    const limiteCorpo = partes[1] === 'atualizacoes' ? 4 * 1024 * 1024 : LIMITES.corpoBytes;
-    const corpo = req.method === 'GET' || req.method === 'DELETE' ? {} : await lerCorpo(req, limiteCorpo, capa);
+    if (req.method === 'GET' && partes[1] === 'icones' && partes.length === 3) {
+      const imagem = await require('../catalogoBadges').imagemBadge(partes[2]);
+      if (!imagem) throw new ErroPainel(404, 'Ícone não encontrado.');
+      res.writeHead(200, cabecalhos({ 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }));
+      return res.end(imagem);
+    }
+    const badge = partes[1] === 'equipe' && partes[2] === 'badges' && usuario.equipe &&
+      ((req.method === 'POST' && partes.length === 3) || (req.method === 'PATCH' && partes.length === 4));
+    if (capa && !badge && (partes[1] !== 'atualizacoes' || !atualizacoes.ehAutor(usuario))) throw new ErroPainel(403, 'Sem permissão para enviar capas');
+    const limiteCorpo = partes[1] === 'atualizacoes' ? 4 * 1024 * 1024 : badge && capa ? 300 * 1024 : LIMITES.corpoBytes;
+    const corpo = req.method === 'GET' || req.method === 'DELETE' ? {} : await lerCorpo(req, limiteCorpo, capa, badge);
 
     if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) throw new ErroPainel(400, 'Dados inválidos');
     if (partes[1] === 'perfil') {

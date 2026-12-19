@@ -148,12 +148,12 @@ const reagirMensagem = (canalId, msgId, emoji) =>
 const removerReacao = (canalId, msgId, emoji) =>
   requisitar('DELETE', `/channels/${encodeURIComponent(canalId)}/messages/${encodeURIComponent(msgId)}/reactions/${encodeURIComponent(emoji)}`);
 
-async function enviarArquivo(dados, nome) {
+async function enviarArquivo(dados, nome, categoria = 'attachments') {
   const autumn = urlDosArquivos();
   if (!autumn) throw new Error('Servidor de arquivos do Stoat indisponível');
   const formulario = new FormData();
   formulario.append('file', new Blob([dados]), nome);
-  const resposta = await fetch(`${autumn}/attachments`, {
+  const resposta = await fetch(`${autumn}/${categoria}`, {
     method: 'POST',
     headers: { 'X-Bot-Token': token },
     body: formulario,
