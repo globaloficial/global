@@ -1,16 +1,18 @@
 const path = require('path');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
-const { ROTULO_BADGE, PREFIXO } = require('../../config');
+const { ROTULO_BADGE } = require('../../config');
 const {
   COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_SEMI, FONTE_TITULO,
   caminho, texto, cortar, carregarFoto
 } = require('./painelConfig');
 
+const DESTAQUES = ['developer', 'staff', 'verified'];
+const ORDEM = [...DESTAQUES, 'contributor', 'partner', 'active', 'otobank'];
 const cacheBadges = new Map();
 
 function iconeBadge(chave) {
   if (!cacheBadges.has(chave)) {
-    const arquivo = path.join(__dirname, '../../assets/badges', `${chave}.png`);
+    const arquivo = path.join(__dirname, '../../assets/badges', chave === 'otobank' ? 'otobank.png' : `${chave}.webp`);
     cacheBadges.set(chave, loadImage(arquivo).catch(() => null));
   }
   return cacheBadges.get(chave);
@@ -39,7 +41,7 @@ function desenharAvatar(ctx, foto, nome) {
   ctx.restore();
 }
 
-function desenharBadges(ctx, badges, imagens, ativa) {
+function desenharBadges(ctx, badges, imagens) {
   const fonte = `22px ${FONTE_SEMI}`;
   ctx.font = fonte;
   const larguras = badges.map((chave, i) => Math.ceil(ctx.measureText(ROTULO_BADGE[chave]).width) + (imagens[i] ? 87 : 44));
@@ -48,14 +50,14 @@ function desenharBadges(ctx, badges, imagens, ativa) {
   let y = duasLinhas ? 531 : 559;
   badges.forEach((chave, i) => {
     const nome = ROTULO_BADGE[chave];
-    const selecionada = chave === ativa;
+    const destaque = DESTAQUES.includes(chave);
     const largura = larguras[i];
-    if (x + largura > LARGURA - 48) {
+    if (duasLinhas && !destaque && DESTAQUES.includes(badges[i - 1])) {
       x = 48;
       y += 78;
     }
     caminho(ctx, x, y, largura, 62, 31);
-    if (selecionada) {
+    if (destaque) {
       ctx.fillStyle = COR.azul;
       ctx.fill();
     } else {
@@ -72,19 +74,15 @@ function desenharBadges(ctx, badges, imagens, ativa) {
       ctx.drawImage(imagens[i], x + 15, y + 12, 38, 38);
       ctx.restore();
     }
-    texto(ctx, nome, x + (imagens[i] ? 65 : 22), y + 39, { fonte, cor: selecionada ? COR.fundo : COR.tinta });
+    texto(ctx, nome, x + (imagens[i] ? 65 : 22), y + 39, { fonte, cor: destaque ? COR.fundo : COR.tinta });
     x += largura + 14;
   });
 }
 
 async function gerarCardPerfil(dados) {
-  const { username, displayName, avatar, selectedBadge, mensagens = 0, contaCriada, servidor, servidorMensagens } = dados;
+  const { username, displayName, avatar, mensagens = 0, contaCriada, servidor, servidorMensagens } = dados;
   const nome = displayName?.trim() || username || '?';
-  const badges = [...new Set(dados.badges || [])].filter((b) => Object.hasOwn(ROTULO_BADGE, b));
-  if (badges.includes(selectedBadge)) {
-    badges.splice(badges.indexOf(selectedBadge), 1);
-    badges.unshift(selectedBadge);
-  }
+  const badges = ORDEM.filter((chave) => dados.badges?.includes(chave));
   const [foto, imagens] = await Promise.all([
     carregarFoto(avatar, 3000),
     Promise.all(badges.map(iconeBadge))
@@ -124,8 +122,7 @@ async function gerarCardPerfil(dados) {
 
   texto(ctx, 'Badges', 48, 499, { fonte: `38px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-1px' });
   if (badges.length) {
-    texto(ctx, `Use ${PREFIXO}destacar para escolher sua badge`, 1232, 497, { ...legenda, alinhar: 'right' });
-    desenharBadges(ctx, badges, imagens, selectedBadge);
+    desenharBadges(ctx, badges, imagens);
   } else {
     caminho(ctx, 48, 531, 1184, 140, 26);
     ctx.strokeStyle = COR.linha;

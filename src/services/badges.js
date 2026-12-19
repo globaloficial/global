@@ -52,10 +52,6 @@ async function removerBadge(userId, badge) {
   await User.updateOne({ userId: String(userId), selectedBadge: badge }, { selectedBadge: null });
 }
 
-async function selecionarBadge(userId, badge) {
-  await User.updateOne({ userId: String(userId) }, { selectedBadge: badge }, { upsert: true });
-}
-
 async function verificarConversador(userId) {
   const id = String(userId);
   if (conversadoresConhecidos.has(id)) return;
@@ -88,7 +84,6 @@ module.exports = {
   corDaBadge,
   concederBadge,
   removerBadge,
-  selecionarBadge,
   verificarConversador,
   esquecerConversador
 };
