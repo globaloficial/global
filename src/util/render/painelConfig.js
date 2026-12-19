@@ -355,5 +355,5 @@ async function gerarPainelConfig(dados) {
 
 module.exports = {
   gerarPainelConfig, COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_MEDIA, FONTE_SEMI, FONTE_TITULO,
-  seletorServidor, carregarFoto, caminho, texto, cortar
+  seletorServidor, carregarFoto, caminho, texto, cortar, quebrar
 };

@@ -59,12 +59,12 @@ module.exports = {
     const prefixo = message.plataforma === 'discord' ? '/' : PREFIXO;
     const aviso = atual?.pausado
       ? `O chat está pausado. Use ${prefixo}retomar para receber mensagens.`
-      : 'Em alguns minutos, as mensagens do Global vão aparecer aqui.';
+      : 'Em alguns minutos, as mensagens vão aparecer aqui.';
     const filtros = `Confira os filtros de links e palavrões com ${prefixo}automod.`;
     const modo = message.plataforma === 'stoat'
       ? `Use ${prefixo}config para ajustar como as mensagens aparecem.`
       : (atual?.modoEnvio || MODO_ENVIO) === 'webhook'
-        ? 'Para usar o modo webhook, permita que o Global gerencie webhooks.'
+        ? 'Para usar o modo webhook, conceda a permissão Gerenciar Webhooks.'
         : `Ative o modo webhook com ${prefixo}config modo webhook.`;
     const content = `-# [Acessar a dashboard](<${DASHBOARD}>)`;
     try {
@@ -72,7 +72,7 @@ module.exports = {
       await message.reply({ content, files: [{ name: 'conectado.png', data }] });
     } catch (e) {
       log.warn('CONECTAR', `Falha ao enviar a imagem de conexão: ${errMsg(e)}`);
-      await message.reply(sucesso('Canal conectado com sucesso', [aviso, filtros, modo, content].join('\n')));
+      await message.reply(sucesso('Canal conectado com sucesso', `${aviso} ${filtros} ${modo}\n${content}`));
     }
   }
 };

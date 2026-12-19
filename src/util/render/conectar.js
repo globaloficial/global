@@ -1,6 +1,6 @@
 const path = require('path');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
-const { COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_MEDIA, texto } = require('./painelConfig');
+const { COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_MEDIA, texto, quebrar } = require('./painelConfig');
 
 const MARGEM = 84;
 
@@ -20,13 +20,19 @@ async function gerarConexao(aviso, filtros, modo, dashboard) {
 
   const legenda = { fonte: `25px ${FONTE_REGULAR}`, cor: '#696969' };
   const dica = { fonte: `30px ${FONTE_REGULAR}`, cor: COR.mudo };
-  texto(ctx, 'Conexão global', MARGEM, 271, legenda);
-  texto(ctx, 'Canal conectado com sucesso!', MARGEM, 371,
-    { fonte: `78px ${FONTE_MEDIA}`, espaco: '-2px', cor: COR.tinta });
-  texto(ctx, aviso, MARGEM, 445, dica);
-  texto(ctx, filtros, MARGEM, 492, dica);
-  texto(ctx, modo, MARGEM, 539, dica);
-  texto(ctx, 'Global', MARGEM, 636, legenda);
+  ctx.font = `78px ${FONTE_MEDIA}`;
+  ctx.letterSpacing = '-2px';
+  let x = MARGEM;
+  for (const parte of ['Canal conectado com ', 'sucesso', '!']) {
+    ctx.fillStyle = parte === 'sucesso' ? COR.azul : COR.tinta;
+    ctx.fillText(parte, x, 333);
+    x += ctx.measureText(parte).width;
+  }
+  ctx.letterSpacing = '0px';
+
+  ctx.font = dica.fonte;
+  const linhas = quebrar(ctx, `${aviso} ${filtros} ${modo}`, LARGURA - MARGEM * 2, 4);
+  linhas.forEach((linha, i) => texto(ctx, linha, MARGEM, 410 + i * 45, dica));
   texto(ctx, dashboard.replace('https://', ''), LARGURA - MARGEM, 636, { ...legenda, alinhar: 'right' });
   return canvas.toBuffer('image/png');
 }
