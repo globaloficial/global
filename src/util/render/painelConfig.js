@@ -6,7 +6,6 @@ const LARGURA = 1280;
 const ALTURA = 720;
 const ESCALA = 1.25;
 const MARGEM = 48;
-const LARGURA_UTIL = LARGURA - MARGEM * 2;
 
 const COR = {
   azul: '#0330ef',

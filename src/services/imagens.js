@@ -23,7 +23,7 @@ function criarCache(limite, nome = 'imagens') {
       contar('agrupadas');
       return pendentes.get(chave);
     }
-    const tarefa = Promise.resolve().then(gerar).then((valor) => {
+    const tarefa = Promise.resolve().then(() => gerar()).then((valor) => {
       if (!valor || !validade) return valor;
       const peso = (valor.byteLength ?? valor.width * valor.height * 4) + chave.length * 2;
       if (!Number.isFinite(peso) || peso > limite) return valor;
@@ -47,7 +47,7 @@ function processar() {
   const { tipo, gerar, resolver, rejeitar } = fila.shift();
   ativas++;
   const inicio = performance.now();
-  Promise.resolve().then(gerar).then(resolver, rejeitar).finally(() => {
+  Promise.resolve().then(() => gerar()).then(resolver, rejeitar).finally(() => {
     medir('render.' + tipo, inicio);
     ativas--;
     setImmediate(processar);
