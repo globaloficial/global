@@ -110,9 +110,9 @@ async function gerarCardPerfil(dados) {
   ctx.fill();
   caminho(ctx, 492, 238, 740, 176, 30);
   ctx.fill();
-  texto(ctx, 'Mensagens enviadas', 80, 292, legenda);
+  texto(ctx, 'Total de mensagens', 80, 292, legenda);
   valor(ctx, mensagens.toLocaleString('pt-BR'), 80, 371, 358, 64, COR.azul);
-  texto(ctx, 'Servidor mais ativo', 524, 292, legenda);
+  texto(ctx, 'Servidor mais ativo · últimos 7 dias', 524, 292, legenda);
   if (servidorMensagens != null) {
     const total = servidorMensagens.toLocaleString('pt-BR');
     texto(ctx, `${total} ${servidorMensagens === 1 ? 'mensagem' : 'mensagens'}`, 1200, 292,

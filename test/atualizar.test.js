@@ -37,3 +37,30 @@ test('prévia do reply mostra só o começo da mensagem, sem a linha do servidor
   assert.equal(limparPrevia('<https://discord.gg/abc>'), '(link)');
   assert.equal(encurtarPrevia('curta'), 'curta');
 });
+
+test('atualizar responde com emoji e uma linha de dica para cada resultado', async (t) => {
+  const { dados } = require('./harness/falsos');
+  const webhooks = require('../src/services/webhooks');
+  const comando = require('../src/commands/conexao/atualizar');
+  const resultados = [
+    [{ ok: true }, 'checkboxcirclefill'],
+    [{ ok: false, limite: true }, 'errorwarningfill'],
+    [{ ok: false, motivo: 'Sem acesso\nao canal' }, 'closecirclefill']
+  ];
+  t.mock.method(webhooks, 'verificarWebhook', async ({ canalId }) => resultados[Number(canalId)][0]);
+  const respostas = [];
+  for (const [i, [, emoji]] of resultados.entries()) {
+    const canalId = String(i);
+    dados.get('Guild').push({ guildId: 'teste', canalId, modoEnvio: 'webhook' });
+    const message = {
+      guildId: 'teste', channel: { id: canalId }, author: { id: 'adm' },
+      podeGerenciarCanais: async () => true,
+      reply: async (texto) => respostas.push(texto)
+    };
+    await comando.execute(message);
+    assert.ok(respostas.at(-1).startsWith(`<:${emoji}:`));
+    await comando.execute(message);
+    assert.ok(respostas.at(-1).startsWith('<:forbidline:'));
+  }
+  for (const resposta of respostas) assert.match(resposta, /^[^\n]+\n-# [^\n]+$/);
+});

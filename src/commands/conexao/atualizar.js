@@ -1,11 +1,11 @@
 const Guild = require('../../models/Guild');
 const { MODO_ENVIO, PREFIXO } = require('../../config');
 const { log, descreverContexto } = require('../../util/logger');
-const { temPermissaoConfig } = require('../../services/permissoes');
-const { conexaoDoCanal } = require('../../services/conexoes');
+const { obterConexao } = require('./_conexao');
 const { participanteDoCanal } = require('../../services/pontes');
 const { registrarSucessoDestino } = require('../../services/destinos');
-const { sucesso, info, erro, erroSimples, SEM_PERMISSAO } = require('../../util/respostas');
+const { EMOJI } = require('../../util/respostas');
+const { emojis } = require('../../util/emojis');
 
 const ESPERA_MS = 5000;
 const ultimasTentativas = new Map();
@@ -52,50 +52,26 @@ module.exports = {
   description: 'Tenta de novo criar o webhook do canal depois de ajustar as permissões.',
 
   async execute(message) {
-    if (!message.channel) return;
-
-    if (!(await temPermissaoConfig(message))) {
-      log.warn('ATUALIZAR', `Permissão negada para ${descreverContexto(message)}`);
-      await message.reply(SEM_PERMISSAO.canais);
-      return;
-    }
-
-    const conexao = await conexaoDoCanal(message);
-    if (!conexao) {
-      await message.reply(erroSimples(
-        'Eu vou atualizar o vento?',
-        `Não há **nenhuma** conexão ativa neste canal (<#${message.channel.id}>), utilize o comando \`${PREFIXO}conectar\` para se juntar à **Conexão Global** ou utilize \`${PREFIXO}ponte\` para criar uma conexão própria.`
-      ));
-      return;
-    }
+    const conexao = await obterConexao(message);
+    if (!conexao) return;
 
     const chave = `${message.plataforma || 'fluxer'}:${conexao.canalId}`;
     const restante = ESPERA_MS - (Date.now() - (ultimasTentativas.get(chave) || 0));
     if (restante > 0) {
-      await message.reply(erroSimples(
-        'Calma aí',
-        `Você acabou de tentar, espere mais **${Math.ceil(restante / 1000)}s** e utilize \`${PREFIXO}atualizar\` de novo.`
-      ));
+      await message.reply(`${EMOJI.espera} Aguarde **${Math.ceil(restante / 1000)}s** para tentar de novo.\n-# O intervalo entre tentativas é de ${ESPERA_MS / 1000} segundos por canal.`);
       return;
     }
     ultimasTentativas.set(chave, Date.now());
 
     if (message.plataforma === 'stoat') {
-      await message.reply(info(
-        'Nada para atualizar',
-        `No Stoat o Global não usa webhook, então a **${conexao.nome}** deste canal não precisa de \`${PREFIXO}atualizar\`.`
-      ));
+      await message.reply(`${EMOJI.info} No Stoat o Global não usa webhook.\n-# As mensagens chegam direto no canal.`);
       return;
     }
 
     const { destino, modo } = await destinoDaConexao(conexao);
 
     if (modo !== 'webhook') {
-      await message.reply(info(
-        'Nada para atualizar',
-        `A **${conexao.nome}** está enviando as mensagens por **embed**, que não precisa de webhook, então não há o que tentar de novo.`,
-        { abaixo: `Para trocar o modo de envio, utilize \`${PREFIXO}config\`.` }
-      ));
+      await message.reply(`${EMOJI.info} A **${conexao.nome}** está no modo embed.\n-# Para ativar o webhook, use \`${PREFIXO}config modo webhook\`.`);
       return;
     }
 
@@ -104,27 +80,17 @@ module.exports = {
     if (resultado.ok) {
       if (conexao.tipo === 'global') registrarSucessoDestino(conexao.guildId);
       log.ok('ATUALIZAR', descreverContexto(message));
-      await message.reply(sucesso(
-        'Webhook funcionando',
-        `Consegui criar o webhook neste canal, a **${conexao.nome}** voltou a entregar as mensagens normalmente.`,
-        { acima: 'Deu certo!' }
-      ));
+      await message.reply(`${EMOJI.sucesso} O webhook está configurado neste canal.\n-# Use \`${PREFIXO}config\` para conferir a **${conexao.nome}**.`);
       return;
     }
 
     if (resultado.limite) {
-      await message.reply(erroSimples(
-        'Muitas tentativas',
-        'O limite de requisições foi atingido agora há pouco, espere alguns segundos e tente de novo.'
-      ));
+      await message.reply(`${emojis.error} Atingi o limite de requisições.\n-# Espere alguns segundos e use \`${PREFIXO}atualizar\` de novo.`);
       return;
     }
 
     log.warn('ATUALIZAR', `Webhook ainda indisponível | ${descreverContexto(message)}`);
-    const motivo = resultado.motivo ? `\n-# Motivo informado: ${resultado.motivo}` : '';
-    await message.reply(erro(
-      'Ainda sem permissão',
-      `Ainda não consegui criar o webhook neste canal, dê a permissão **Gerenciar Webhooks** ao Global em <#${message.channel.id}> (pelo cargo, pelo canal ou direto no Global, qualquer um serve) e utilize \`${PREFIXO}atualizar\` de novo.${motivo}`
-    ));
+    const dica = resultado.motivo?.replace(/\s+/g, ' ').trim() || 'Confira se tenho a permissão **Gerenciar Webhooks** neste canal.';
+    await message.reply(`${EMOJI.erro} Não consegui criar o webhook.\n-# ${dica}`);
   }
 };

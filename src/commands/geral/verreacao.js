@@ -1,4 +1,4 @@
-const { EmbedBuilder } = require('@fluxerjs/core');
+const { gerarReacoes } = require('../../util/render/reacoes');
 const { PREFIXO } = require('../../config');
 const MensagemGlobal = require('../../models/MensagemGlobal');
 const ReacaoGlobal = require('../../models/ReacaoGlobal');
@@ -8,8 +8,7 @@ const { urlDoPerfil } = require('../../services/chat/mensagem');
 const { erroSimples, erro } = require('../../util/respostas');
 const { linkDaMensagem } = require('../../util/linkMensagem');
 
-const COR = 0x0330EF;
-const LIMITE_LINHAS = 20;
+const POR_PAGINA = 8;
 const BARRA = '<:reply_l:1573758153441419265><:reply_r:1573758251432935424>';
 const ROTULO_PLATAFORMA = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
 
@@ -17,14 +16,36 @@ function etiqueta(plataforma, daPlataforma) {
   return plataforma === daPlataforma ? '' : `[${ROTULO_PLATAFORMA[plataforma] || plataforma}] `;
 }
 
-async function nomeDoUsuario(plataforma, usuarioId) {
-  try {
-    const adaptador = obterPlataforma(plataforma);
-    const usuario = await adaptador.buscarUsuario(usuarioId);
-    return usuario.globalName || usuario.displayName || usuario.username || 'Usuário desconhecido';
-  } catch (_) {
-    return 'Usuário desconhecido';
+function agrupar(reacoes) {
+  const grupos = new Map();
+  for (const { plataforma, usuarioId, emoji } of reacoes) {
+    const chave = `${plataforma}:${usuarioId}`;
+    if (!grupos.has(chave)) grupos.set(chave, { plataforma, usuarioId, emojis: [] });
+    grupos.get(chave).emojis.push(emoji);
   }
+  const linhas = [];
+  for (const pessoa of grupos.values()) {
+    for (let i = 0; i < pessoa.emojis.length; i += 4) {
+      linhas.push({ ...pessoa, emojis: pessoa.emojis.slice(i, i + 4) });
+    }
+  }
+  return linhas;
+}
+
+async function perfil(pessoa) {
+  const { plataforma, usuarioId } = pessoa;
+  let usuario;
+  try {
+    usuario = await obterPlataforma(plataforma).buscarUsuario(usuarioId);
+  } catch {
+    usuario = null;
+  }
+  return {
+    ...pessoa,
+    nome: usuario?.globalName || usuario?.displayName || usuario?.username || 'Usuário desconhecido',
+    avatar: usuario?.displayAvatarURL?.({ size: 128, extension: 'png', forceStatic: true }),
+    rede: ROTULO_PLATAFORMA[plataforma] || plataforma
+  };
 }
 
 function nomeComLink(nome, plataforma, usuarioId) {
@@ -38,7 +59,7 @@ module.exports = {
   aliases: ['verreação', 'reacao', 'reação', 'inforeacao', 'inforeação'],
   description: 'Mostra quem reagiu à mensagem do Global que você respondeu.',
 
-  async execute(message) {
+  async execute(message, args = []) {
     const plataforma = message.plataforma || 'fluxer';
     const refId = message.messageReference && message.messageReference.messageId;
 
@@ -59,7 +80,7 @@ module.exports = {
       return;
     }
 
-    const reacoes = await ReacaoGlobal.find({ grupoId: linha.grupoId }).sort({ criadoEm: 1 }).lean();
+    const reacoes = await ReacaoGlobal.find({ grupoId: linha.grupoId }).sort({ criadoEm: 1, _id: 1 }).lean();
     if (reacoes.length === 0) {
       await message.reply(erroSimples(
         'Sem reações',
@@ -79,19 +100,24 @@ module.exports = {
     const autorOrigem = nomeComLink(nomeOrigem, origem.plataforma, origem.autorId);
     const cabecalho = `-# ${BARRA}${etiqueta(origem.plataforma, plataforma)}${autorOrigem}: ${trecho}`;
 
-    const exibidas = reacoes.slice(0, LIMITE_LINHAS);
-    const linhas = await Promise.all(exibidas.map(async (r) => {
-      const nome = await nomeDoUsuario(r.plataforma, r.usuarioId);
-      return `${etiqueta(r.plataforma, plataforma)}${nomeComLink(nome, r.plataforma, r.usuarioId)}: Reagiu com ${r.emoji}`;
-    }));
-    if (reacoes.length > exibidas.length) linhas.push(`-# e mais ${reacoes.length - exibidas.length} reação(ões)`);
-
-    const separador = plataforma === 'discord' ? '\n---\n' : '\n\n';
-    const embed = new EmbedBuilder()
-      .setColor(COR)
-      .setTitle('Reações da Mensagem')
-      .setDescription(`${cabecalho}${separador}${linhas.join('\n')}`);
-
-    await message.reply({ embeds: [embed], allowedMentions: { parse: [] } });
+    const linhas = agrupar(reacoes);
+    const paginas = Math.ceil(linhas.length / POR_PAGINA);
+    const pagina = Math.max(1, Math.min(paginas, parseInt(args[0], 10) || 1));
+    const inicio = (pagina - 1) * POR_PAGINA;
+    const pessoas = await Promise.all(linhas.slice(inicio, inicio + POR_PAGINA).map(perfil));
+    const comando = `${plataforma === 'discord' ? '/' : PREFIXO}verreacao`;
+    const opcoes = { allowedMentions: { parse: [] } };
+    try {
+      const data = await gerarReacoes({
+        pessoas, previa: { nome: nomeOrigem, texto }, total: reacoes.length, pagina, paginas, comando
+      });
+      await message.reply({ ...opcoes, files: [{ name: 'reacoes.png', data }] });
+    } catch {
+      const lista = pessoas.map((p) =>
+        `${etiqueta(p.plataforma, plataforma)}${nomeComLink(p.nome, p.plataforma, p.usuarioId)}: ${p.emojis.join(' ')}`
+      );
+      if (pagina < paginas) lista.push(`-# Próxima página: ${comando} ${pagina + 1}`);
+      await message.reply({ ...opcoes, content: [cabecalho, ...lista].join('\n') });
+    }
   }
 };

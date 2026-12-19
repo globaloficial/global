@@ -107,7 +107,19 @@ test('reação de bot ou emoji personalizado é ignorada', async () => {
   assert.equal(reagidas.length, 0);
 });
 
-test('verreação lista quem reagiu e usa a etiqueta da outra plataforma', async () => {
+test('verreação envia o painel e mantém as reações em texto se o anexo falhar', async (t) => {
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const foto = createCanvas(32, 32);
+  const ctx = foto.getContext('2d');
+  ctx.fillStyle = 'red';
+  ctx.fillRect(0, 0, 32, 32);
+  const url = foto.toDataURL('image/png');
+  const { obterPlataforma } = require('../src/plataformas');
+  t.mock.method(obterPlataforma('discord'), 'buscarUsuario', async (id) => ({
+    username: `user-${id}`, displayAvatarURL: () => url
+  }));
+  const buscar = global.fetch;
+  t.mock.method(global, 'fetch', () => buscar(url));
   const comando = require('../src/commands/geral/verreacao');
   H.dados.set('MensagemGlobal', []);
   H.dados.set('ReacaoGlobal', []);
@@ -134,15 +146,35 @@ test('verreação lista quem reagiu e usa a etiqueta da outra plataforma', async
   assert.match(respostas[1], /Mensagem inválida/);
 
   await comando.execute(mensagem('fluxer', 'c1'));
-  const descricao = respostas[2].embeds[0].data.description;
-  assert.match(descricao, /\[Discord\] \[dune\]\(https:\/\/discord\.com\/users\/u\): \[kkkkkkkkkkkkk\]\(https:\/\/fluxer\.com\/channels\/b\/cb\/c1\)/);
-  assert.match(descricao, /\[Discord\] \[user-x1\]\(https:\/\/discord\.com\/users\/x1\): Reagiu com 💙/);
-  assert.match(descricao, /\n\[user-x2\]\(https:\/\/web\.fluxer\.app\/users\/x2\): Reagiu com 🤠/);
+  const arquivo = respostas[2].files[0];
+  assert.equal(arquivo.name, 'reacoes.png');
+  const imagem = await loadImage(arquivo.data);
+  assert.deepEqual([imagem.width, imagem.height], [2560, 1440]);
+  ctx.drawImage(imagem, 640, 700, 1, 1, 0, 0, 1, 1);
+  assert.deepEqual([...ctx.getImageData(0, 0, 1, 1).data], [255, 0, 0, 255]);
 
-  await comando.execute(mensagem('discord', 'c1'));
-  assert.match(respostas[3].embeds[0].data.description, /\n---\n/);
+  const semAnexo = mensagem('fluxer', 'c1');
+  semAnexo.reply = async (r) => {
+    if (r.files) throw new Error('Sem anexos');
+    respostas.push(r);
+  };
+  await comando.execute(semAnexo);
+  assert.match(respostas[3].content, /\[Discord\] \[user-x1\].*💙/);
+  assert.match(respostas[3].content, /\[user-x2\].*🤠/);
 
   H.dados.set('ReacaoGlobal', []);
   await comando.execute(mensagem('fluxer', 'c1'));
   assert.match(respostas[4], /Sem reações/);
+
+  const registros = H.dados.get('ReacaoGlobal');
+  for (let i = 0; i < 9; i++) {
+    registros.push({ grupoId: 'o1', usuarioId: String(i), plataforma: 'fluxer', emoji: '💙' });
+  }
+  registros.push({ grupoId: 'o1', usuarioId: '0', plataforma: 'fluxer', emoji: '🔥' });
+  await comando.execute(semAnexo);
+  assert.match(respostas[5].content, /user-0.*💙 🔥/);
+  assert.match(respostas[5].content, /g\.verreacao 2/);
+  assert.doesNotMatch(respostas[5].content, /user-8/);
+  await comando.execute(semAnexo, ['2']);
+  assert.match(respostas[6].content, /user-8.*💙/);
 });
