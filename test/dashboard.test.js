@@ -164,6 +164,8 @@ test('catálogo e entrega de badges exigem equipe e preservam a identidade de ca
   const stoat = '01M7ZPBRQA2YZXZMYHFF1D65P6';
   const usuario = { userId: '124455667788990012', staff: false };
   const sessaoEquipe = sessao.criarSessao({ ...pessoa, id: usuario.userId }).split(';')[0];
+  const sessaoAdmin = sessao.criarSessao({ ...pessoa, id: '1561676586179100672' }).split(';')[0];
+  const admin = (path, metodo, dados) => solicitar(path, metodo, dados, SITE, sessaoAdmin);
   const requisitar = (path, metodo, dados) => solicitar(path, metodo, dados, SITE, sessaoEquipe);
   const User = require('../src/models/User');
   const historico = require('../src/models/AlteracaoPainel');
@@ -190,13 +192,17 @@ test('catálogo e entrega de badges exigem equipe e preservam a identidade de ca
   assert.equal((await requisitar(rota + '/stoat/' + id)).status, 400);
   assert.equal((await requisitar(rota + '/stoat/' + stoat)).data.username, 'stoat');
   assert.equal((await requisitar(rota + '/discord/123456789012345678')).status, 404);
-  assert.equal((await requisitar(rota, 'POST', { ...dados, nome: 'Staff' })).status, 409);
-  assert.equal((await requisitar(rota, 'POST', { ...dados, icone: '../staff' })).status, 400);
-  const criada = await requisitar(rota, 'POST', dados);
+  assert.equal((await requisitar(rota, 'POST', dados)).status, 403);
+  assert.equal((await requisitar(rota + '/verified', 'PATCH', dados)).status, 403);
+  assert.equal((await requisitar('equipe/anuncios')).status, 403);
+  assert.equal((await requisitar('equipe/anuncios', 'POST', {})).status, 403);
+  assert.equal((await admin(rota, 'POST', { ...dados, nome: 'Staff' })).status, 409);
+  assert.equal((await admin(rota, 'POST', { ...dados, icone: '../staff' })).status, 400);
+  const criada = await admin(rota, 'POST', dados);
   assert.equal(criada.status, 200);
   const nova = criada.data.catalogo.find(b => b.nome === dados.nome);
   assert.equal(nova.azul, false);
-  assert.equal((await requisitar(rota, 'POST', dados)).status, 409);
+  assert.equal((await admin(rota, 'POST', dados)).status, 409);
   const original = await requisitar(rota + '/partner', 'PATCH', { nome: 'Parceria', icone: 'active' });
   assert.equal(original.data.catalogo.find(b => b.id === 'partner').icone, 'active');
   const alvo = rota + '/discord/' + id;
@@ -210,6 +216,121 @@ test('catálogo e entrega de badges exigem equipe e preservam a identidade de ca
   assert.equal(require('../src/services/badges').badgeAtiva(visual), nova.id);
   assert.deepEqual((await mudar(false)).data.badges, []);
   assert.equal(operacoes.length, 5);
+  for (const badge of ['developer', 'staff', 'verified']) {
+    assert.equal((await requisitar(alvo, 'PATCH', { badge, ativa: true })).status, 403);
+    assert.deepEqual((await admin(alvo, 'PATCH', { badge, ativa: true })).data.badges, [badge]);
+    assert.equal((await requisitar(alvo, 'PATCH', { badge, ativa: false })).status, 403);
+    assert.deepEqual((await admin(alvo, 'PATCH', { badge, ativa: false })).data.badges, []);
+  }
   usuario.staff = false;
   assert.equal((await requisitar(rota)).status, 403);
+});
+
+test('apenas os dois logins do Fluxer recebem o modo administrador', async () => {
+  for (const id of ['1561676586179100672', '1561698550566363137']) {
+    for (const plataforma of ['discord', 'fluxer']) {
+      const session = sessao.criarSessao({ ...pessoa, id, plataforma }).split(';')[0];
+      const eu = await solicitar('eu', 'GET', null, SITE, session);
+      assert.equal(eu.data.usuario.administrador, plataforma === 'fluxer');
+      const r = await solicitar('equipe/anuncios', 'GET', null, SITE, session);
+      assert.equal(r.status, plataforma === 'fluxer' ? 200 : 403);
+    }
+  }
+});
+
+test('o ícone da badge pode ser enviado, preservado e substituído', async t => {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const imagem = await createCanvas(128, 128).encode('png');
+  const session = sessao.criarSessao({ ...pessoa, id: '1561698550566363137' }).split(';')[0];
+  const historico = require('../src/models/AlteracaoPainel');
+  historico.create = async () => {};
+  t.after(() => { delete historico.create; });
+  const dados = { nome: 'Arte', icone: 'personalizado' };
+  async function enviar(id, conteudo) {
+    const form = new FormData();
+    form.set('dados', JSON.stringify(dados));
+    form.set('imagem', new Blob([conteudo], { type: 'image/png' }), 'icone.png');
+    const envio = new Response(form);
+    const req = Readable.from([Buffer.from(await envio.arrayBuffer())]);
+    req.headers = { cookie: session, origin: SITE, 'content-type': envio.headers.get('content-type') };
+    req.method = id ? 'PATCH' : 'POST';
+    const res = { writeHead(status) { this.status = status; }, end(data) { this.data = JSON.parse(data); } };
+    await tratarRotaDash(req, res, new URL('/dash/equipe/badges/' + id, SITE));
+    return res;
+  }
+  assert.equal((await enviar('', 'inválida')).status, 400);
+  const resultado = await enviar('', imagem);
+  assert.equal(resultado.status, 200);
+  const badge = resultado.data.catalogo.find(b => b.nome === dados.nome);
+  assert.match(badge.imagem, /^\/api\/dash\/icones\//);
+  const rota = 'equipe/badges/' + badge.id;
+  const edicao = await solicitar(rota, 'PATCH', dados, SITE, session);
+  assert.equal(edicao.data.catalogo.find(b => b.id === badge.id).imagem, badge.imagem);
+  const troca = await enviar(badge.id, imagem);
+  const url = troca.data.catalogo.find(b => b.id === badge.id).imagem;
+  assert.notEqual(url, badge.imagem);
+  const buffer = await require('../src/services/catalogoBadges').imagemBadge(url.split('/').pop());
+  assert.equal(buffer.readUInt32BE(16), 128);
+});
+
+test('anúncios usam só webhooks, respeitam o destino e não repetem canais', async t => {
+  const redes = require('../src/plataformas');
+  const entregas = [];
+  const destinos = require('../src/services/destinos');
+  const pontes = require('../src/services/pontes');
+  const global = { guildId: 'g1', canalId: 'a', plataforma: 'fluxer' };
+  const discord = { guildId: 'g2', canalId: 'b', plataforma: 'discord' };
+  const stoat = { guildId: 'g3', canalId: 'c', plataforma: 'stoat' };
+  t.mock.method(destinos, 'listarDestinosAtivos', async () => [global]);
+  t.mock.method(pontes, 'carregarPontes', async () => new Map([['p', {
+    codigo: 'p', participantes: [global, discord, stoat, { ...discord, canalId: 'd', pausado: true }, { ...discord, canalId: 'e', guildId: 'bloqueado' }]
+  }]]));
+  H.dados.get('Bloqueio').push({ id: 'bloqueado', tipo: 'servidor' });
+  t.mock.method(redes, 'obterPlataforma', () => ({ enfileirar: (_, fn) => fn() }));
+  const transporte = require('../src/services/entrega/transporte');
+  t.mock.method(transporte, 'enviarPorWebhook', async (_, corpo) => entregas.push(corpo));
+  const webhooks = require('../src/plataformas/discord/webhooks');
+  t.mock.method(webhooks, 'obterWebhook', async () => ({ send: async corpo => entregas.push(corpo) }));
+  const api = require('../src/plataformas/stoat/api');
+  const anuncios = require('../src/services/dashboard/anuncios');
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, SITE + '/assets/anuncio.png');
+    return new Response('imagem', { headers: { 'Content-Type': 'image/png' } });
+  });
+  t.mock.method(api, 'enviarArquivo', async (_, nome, categoria) => {
+    assert.equal(nome, 'anuncio.png');
+    assert.equal(categoria, 'avatars');
+    return 'imagem';
+  });
+  t.mock.method(api, 'requisitar', async (metodo, caminho, opcoes) => {
+    if (caminho === '/channels/c/webhooks') {
+      assert.deepEqual(opcoes.corpo, { name: 'Anúncio do Global', avatar: 'imagem' });
+      return { id: 'hook', token: 'teste' };
+    }
+    assert.equal(caminho, '/webhooks/hook/teste');
+    entregas.push(opcoes.corpo);
+  });
+  const historico = require('../src/models/AlteracaoPainel');
+  historico.create = async () => {};
+  t.after(() => { delete historico.create; });
+  assert.equal((await anuncios.destinos('global')).length, 1);
+  assert.equal((await anuncios.destinos('pontes')).length, 3);
+  const dados = { destino: 'ambos', formato: 'embed', descricao: 'Olá', titulo: 'Aviso', rodape: 'Teste' };
+  assert.throws(() => anuncios.validar({ ...dados, descricao: ' ' }), { status: 400 });
+  assert.throws(() => anuncios.validar({ ...dados, destino: 'outro' }), { status: 400 });
+  assert.deepEqual(anuncios.conteudo({ ...dados, formato: 'texto' }, 'fluxer'), { content: 'Olá' });
+  const usuario = { administrador: true };
+  const { envio } = await anuncios.iniciar(usuario, dados);
+  await assert.rejects(anuncios.iniciar(usuario, dados), { status: 429 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(envio.finalizado, true);
+  assert.equal(envio.total, 3);
+  assert.equal(envio.enviados, 3);
+  assert.equal(entregas.filter(e => e.username === 'Anúncio do Global').length, 2);
+  assert.ok(entregas.some(e => e.embeds[0].colour === '#0330ef'));
+  assert.ok(entregas.some(e => e.avatarURL === SITE + '/assets/anuncio.png'));
+  assert.ok(entregas.some(e => e.avatarUrl === SITE + '/assets/anuncio.png'));
+  await anuncios.publicar(stoat, { formato: 'texto', descricao: 'Teste' });
+  assert.equal(api.enviarArquivo.mock.callCount(), 1);
+  assert.deepEqual(entregas.at(-1), { content: 'Teste' });
 });

@@ -1,12 +1,12 @@
 const User = require('../../models/User');
-const { PREFIXO } = require('../../config');
+const { PREFIXO, ehDev } = require('../../config');
 const { sucesso, info, erro, usoIncorreto } = require('../../util/respostas');
 const { badgesDoUsuario, resolverBadge, concederBadge, removerBadge, esquecerConversador } = require('../../services/badges');
 const { badges: emojisBadges } = require('../../util/emojis');
 const { extrairId } = require('../../util/ids');
 const { log } = require('../../util/logger');
 const { negarSeNaoStaff } = require('./_comum');
-const { catalogo } = require('../../services/catalogoBadges');
+const { catalogo, azuis } = require('../../services/catalogoBadges');
 
 function acaoDe(token) {
   const t = (token || '').toLowerCase();
@@ -50,6 +50,10 @@ module.exports = {
     const badge = listaBadges.find(b => b.nome.toLowerCase() === nome)?.id || resolverBadge(nome);
     if (!badge) {
       await message.reply(erro('Essa badge não existe', `Não conheço essa badge, as que existem são: ${[...nomes.values()].join(', ')}.`));
+      return;
+    }
+    if (azuis.includes(badge) && (plataforma !== 'fluxer' || !ehDev(message.author.id))) {
+      await message.reply(erro('Apenas administradores podem gerenciar badges azuis.'));
       return;
     }
     if (badge === 'staff') {

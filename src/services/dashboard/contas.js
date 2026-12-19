@@ -22,8 +22,9 @@ async function carregar(usuario) {
   ]);
   const ids = { [usuario.plataforma]: usuario.id };
   if (vinculo) Object.assign(ids, { fluxer: vinculo.fluxer.id, discord: vinculo.discord.id });
-  const equipe = usuario.equipe || (usuario.plataforma === 'fluxer' && (ehDev(usuario.id) || conta?.staff === true));
-  return { ...usuario, equipe, ids, vinculo, conta };
+  const administrador = usuario.plataforma === 'fluxer' && ehDev(usuario.id);
+  const equipe = administrador || usuario.equipe || (usuario.plataforma === 'fluxer' && conta?.staff === true);
+  return { ...usuario, equipe, administrador, ids, vinculo, conta };
 }
 
 async function perfil(plataforma, id, conta, vinculo) {

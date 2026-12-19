@@ -2,7 +2,7 @@ const User = require('../../models/User');
 const { ehDev } = require('../../config');
 const { ehSnowflake, ehUlid } = require('../../util/ids');
 const { obterPlataforma } = require('../../plataformas');
-const { catalogo, salvar } = require('../catalogoBadges');
+const { catalogo, salvar, azuis } = require('../catalogoBadges');
 const { badgesDoUsuario, concederBadge, removerBadge, esquecerConversador } = require('../badges');
 const { perfil } = require('./contas');
 const { registrar } = require('./equipe');
@@ -29,10 +29,12 @@ async function resumo(plataforma, id, alvo) {
   const conta = await User.findOne({ userId: id }).lean();
   const visual = await perfil(plataforma, id, conta);
   const diretas = badgesDoUsuario(conta, plataforma);
-  if (plataforma === 'fluxer' && ehDev(id) && !diretas.includes('developer')) diretas.push('developer');
+  const automaticas = conta?.staff ? ['staff'] : [];
+  if (plataforma === 'fluxer' && ehDev(id)) automaticas.push('developer');
+  for (const chave of automaticas) if (!diretas.includes(chave)) diretas.push(chave);
   return {
     id, plataforma, nome: alvo.nome || alvo.globalName || alvo.displayName || alvo.username || id,
-    username: alvo.username, badges: visual.badges, diretas
+    username: alvo.username, badges: visual.badges, diretas, automaticas
   };
 }
 
@@ -41,6 +43,9 @@ async function gerenciar(usuario, metodo, partes, corpo) {
   const [tipo, id] = partes;
   if (!partes.length && metodo === 'GET') return { catalogo: await catalogo() };
   if ((!partes.length && metodo === 'POST') || (partes.length === 1 && metodo === 'PATCH')) {
+    if (!usuario.administrador && (!tipo || azuis.includes(tipo))) {
+      throw new ErroPainel(403, 'Apenas administradores podem criar badges ou editar as azuis.');
+    }
     const chave = await salvar(tipo, corpo);
     await registrar(usuario, tipo ? 'badge:editar' : 'badge:criar', { chave, nome: corpo.nome, icone: corpo.icone });
     return { catalogo: await catalogo() };
@@ -49,8 +54,9 @@ async function gerenciar(usuario, metodo, partes, corpo) {
   if (partes.length === 2 && metodo === 'PATCH') {
     const badge = (await catalogo()).find(b => b.id === corpo.badge);
     if (!badge || typeof corpo.ativa !== 'boolean') throw new ErroPainel(400, 'Confira a badge e a ação.');
-    if (badge.protegida) throw new ErroPainel(403, 'Esta badge acompanha o cargo da conta.');
+    if (badge.azul && !usuario.administrador) throw new ErroPainel(403, 'Apenas administradores podem gerenciar badges azuis.');
     const alvo = await consultar(tipo, id);
+    if (alvo.automaticas.includes(badge.id)) throw new ErroPainel(409, 'Esta badge acompanha o cargo da conta.');
     if (!corpo.ativa && alvo.badges.includes(badge.id) && !alvo.diretas.includes(badge.id)) {
       throw new ErroPainel(409, 'Remova a badge na conta vinculada que a recebeu.');
     }
