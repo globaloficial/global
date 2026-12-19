@@ -1,0 +1,112 @@
+process.env.SUPORTE_SEGREDO = require('node:crypto').randomUUID();
+process.env.FLUXER_CLIENT_ID = 'teste';
+process.env.FLUXER_CLIENT_SECRET = 'teste';
+process.env.DISCORD_CLIENT_ID = 'teste';
+process.env.DISCORD_CLIENT_SECRET = 'teste';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { Readable } = require('node:stream');
+const H = require('./harness/falsos');
+H.instalarApi(H.criarApi());
+H.instalarApiDiscord(H.criarApiDiscord());
+const { tratarRotaDash } = require('../src/services/dashboard/rotas');
+const sessao = require('../src/services/suporte/sessao');
+const login = require('../src/services/suporte/login');
+const contas = require('../src/services/dashboard/contas');
+const { validarLayout, formatar } = require('../src/services/dashboard/layout');
+const aoVivo = require('../src/services/dashboard/aoVivo');
+const servidores = require('../src/services/dashboard/servidores');
+const plataformas = require('../src/services/dashboard/plataformas');
+const { SITE } = require('../src/services/suporte/config');
+const pessoa = { id: '123456789012345678', plataforma: 'fluxer', nome: 'Teste' };
+const cookie = sessao.criarSessao(pessoa).split(';')[0];
+
+async function solicitar(path, method = 'GET', body, origin = SITE, session = cookie) {
+  const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
+  req.headers = { cookie: session, origin };
+  req.method = method;
+  const res = {
+    writeHead(status, headers) { this.status = status; this.headers = headers; },
+    end(data) { this.data = JSON.parse(data); }
+  };
+  await tratarRotaDash(req, res, new URL('/dash/' + path, SITE));
+  return res;
+}
+
+test('a área privada valida sessão, origem e cargo a cada acesso', async () => {
+  assert.equal((await solicitar('equipe/chat', 'GET', null, SITE, '')).status, 401);
+  assert.equal((await solicitar('equipe/chat')).status, 403);
+  assert.equal((await solicitar('perfil', 'PATCH', {}, 'https://site.example')).status, 403);
+  const doc = { userId: pessoa.id, staff: true };
+  H.dados.get('User').push(doc);
+  const r = await solicitar('equipe/chat');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['Cache-Control'], 'no-store');
+  doc.staff = false;
+  assert.equal((await solicitar('equipe/chat')).status, 403);
+});
+
+test('vínculo exige duas confirmações OAuth, a mesma sessão e confirmação final de uso único', async t => {
+  const inicio = await solicitar('perfil/iniciar', 'POST', {});
+  const sid = sessao.idSessao({ headers: { cookie } });
+  const request = (estado, loginCookie = cookie) => ({ headers: { cookie: loginCookie + '; ' + estado.split(';')[0] } });
+  const url = link => new URL('/?code=teste&state=' + new URL(link).searchParams.get('state'), SITE);
+  const outra = { id: '223456789012345678', nome: 'Outra', plataforma: 'discord' };
+  t.mock.method(global, 'fetch', async link => ({
+    ok: true, json: async () => link.endsWith('/token') ? { access_token: 'teste' } : link.includes('discord') ? outra : pessoa
+  }));
+  assert.equal(inicio.status, 200);
+  assert.match(inicio.headers['Set-Cookie'], /HttpOnly; Secure; SameSite=Lax/);
+  assert.doesNotMatch(inicio.headers['Set-Cookie'], /Domain=/);
+  const req = request(inicio.headers['Set-Cookie']);
+  const segundo = await login.concluirLogin(req, 'fluxer', url(inicio.data.url));
+  assert.match(segundo.destino, /^https:\/\/discord.com/);
+  await assert.rejects(login.concluirLogin(request(segundo.cookies[0], sessao.criarSessao(pessoa)), 'discord', url(segundo.destino)));
+  await login.concluirLogin(request(segundo.cookies[0]), 'discord', url(segundo.destino));
+  assert.equal(login.pendente(sid).id, outra.id);
+  const salvar = t.mock.method(contas, 'vincular', async () => {});
+  assert.equal((await solicitar('perfil/vincular', 'POST', { id: outra.id })).status, 200);
+  assert.equal((await solicitar('perfil/vincular', 'POST', { id: outra.id })).status, 409);
+  assert.equal(salvar.mock.callCount(), 1);
+});
+
+test('badges vinculadas são visuais e a ordenação separa os grupos', async () => {
+  const u = { plataforma: 'discord', id: 'u', conta: { badges: ['active'] }, vinculo: { fluxer: { id: 'b' }, ordem: [] } };
+  H.dados.get('User').push({ userId: 'b', badges: ['partner'], staff: true });
+  const visual = await contas.perfil('discord', 'u', u.conta, u.vinculo);
+  assert.deepEqual(visual.badges, ['staff', 'partner', 'active']);
+  assert.equal(visual.staff, undefined);
+  for (const ordem of [['active', 'staff', 'partner'], ['developer', 'staff', 'active'], ['staff', 'active', 'active']]) {
+    await assert.rejects(contas.preferencias(u, { ordem, destaque: null }), { status: 400 });
+  }
+});
+
+test('confere a identidade da plataforma e restringe o layout ao dono', async t => {
+  const id = '135791357913579135';
+  t.mock.method(plataformas, 'guildDe', async () => ({ id, ownerId: 'dono' }));
+  t.mock.method(plataformas, 'permissoesDoUsuario', async (_, guild, user) => ({ pode: user === 'discord-id' }));
+  await assert.rejects(servidores.abrirServidor(pessoa, 'discord', id), { status: 403 });
+  const usuario = { ...pessoa, ids: { discord: 'discord-id' } };
+  await servidores.abrirServidor(usuario, 'discord', id);
+  await assert.rejects(servidores.alterarServidor(usuario, 'discord', id, { layout: null }), { status: 403 });
+});
+
+test('texto e usuário são obrigatórios e o layout respeita a privacidade', () => {
+  for (const ordem of [['mensagem'], ['usuario'], ['mensagem', 'usuario', 'usuario'], ['mensagem', 'usuario', 'outro']]) {
+    assert.throws(() => validarLayout({ ordem }), { status: 400 });
+  }
+  const ordem = ['servidor', 'perfil', 'texto', 'mensagem', 'usuario'];
+  assert.throws(() => validarLayout({ ordem, texto: '@everyone' }));
+  const layout = validarLayout({ ordem, texto: 'Extra' });
+  const info = { username: 'lia', nomeServidor: 'Oculto', ocultarServidor: true, perfilUrl: 'url', ocultarPerfil: true };
+  assert.equal(formatar(layout, info, 'Olá').conteudo, 'Extra\nOlá\n@lia');
+});
+
+test('chat mantém no máximo cem mensagens e exclui pontes privadas', async () => {
+  const msg = { author: { id: '1' }, content: 'Mensagem' };
+  for (let i = 0; i < 105; i++) aoVivo.registrar({ ...msg, id: i }, { plataforma: 'fluxer' });
+  aoVivo.registrar({ ...msg, id: 'interna' }, { ponteId: 'ponte' });
+  assert.equal(aoVivo.listar().length, 100);
+  assert.equal(aoVivo.listar()[0].id, '104');
+  await assert.rejects(aoVivo.moderar(pessoa, '104', 'banir', {}), { status: 403 });
+});

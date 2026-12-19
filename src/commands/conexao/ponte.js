@@ -120,7 +120,7 @@ module.exports = {
 
   async recusarCanalAdulto(message) {
     if (!origemAdulta(message)) return false;
-    await message.reply(erro('Canal +18', `Canais **+18** não podem entrar em pontes, isso vai contra a nossa [Política de Privacidade](https://docs.globalbot.site/politicas).`));
+    await message.reply(erro('Canal +18', `Canais **+18** não podem entrar em pontes, isso vai contra a nossa [Política de Privacidade](https://globalbot.site/privacidade).`));
     return true;
   },
 

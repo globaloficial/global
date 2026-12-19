@@ -17,7 +17,7 @@ const EMOJI = {
   pingue: '<:pingpongfill:1571277394264719361>'
 };
 
-const SUPORTE = 'https://support.globalbot.site';
+const SUPORTE = 'https://globalbot.site/suporte';
 const LINHA_ERRO = `Você acha que isso é um [erro](<${SUPORTE}>)?`;
 
 function montar(emoji, titulo, texto, { acima = null, abaixo = null } = {}) {

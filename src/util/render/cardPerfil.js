@@ -82,7 +82,9 @@ function desenharBadges(ctx, badges, imagens) {
 async function gerarCardPerfil(dados) {
   const { username, displayName, avatar, mensagens = 0, contaCriada, servidor, servidorMensagens } = dados;
   const nome = displayName?.trim() || username || '?';
-  const badges = ORDEM.filter((chave) => dados.badges?.includes(chave));
+  const prioridade = [dados.destaque, ...(dados.ordem || ORDEM), ...ORDEM];
+  const badges = [...new Set(prioridade)].filter(b => ORDEM.includes(b) && dados.badges?.includes(b))
+    .sort((a, b) => Number(DESTAQUES.includes(b)) - Number(DESTAQUES.includes(a)));
   const [foto, imagens] = await Promise.all([
     carregarFoto(avatar, 3000),
     Promise.all(badges.map(iconeBadge))

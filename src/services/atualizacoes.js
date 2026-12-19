@@ -1,6 +1,6 @@
 const Atualizacao = require('../models/Atualizacao');
 const Contador = require('../models/Contador');
-const { AUTORES_ATUALIZACOES } = require('../config');
+const { AUTORES_ATUALIZACOES, ehDev } = require('../config');
 const { API } = require('./suporte/config');
 const { ErroPainel } = require('./dashboard/erros');
 
@@ -31,7 +31,7 @@ const ASSINATURAS = [
 ];
 
 function ehAutor(usuario) {
-  return Boolean(usuario) && AUTORES_ATUALIZACOES.includes(`${usuario.plataforma}:${usuario.id}`);
+  return Boolean(usuario) && ((usuario.plataforma === 'fluxer' && ehDev(usuario.id)) || AUTORES_ATUALIZACOES.includes(`${usuario.plataforma}:${usuario.id}`));
 }
 
 function exigirAutor(usuario) {

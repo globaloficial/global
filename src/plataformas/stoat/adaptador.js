@@ -17,7 +17,7 @@ function nomeDaMascara(info, rotulo) {
   const tag = info.discriminator !== undefined && info.discriminator !== null && String(info.discriminator) !== '0'
     ? `#${info.discriminator}`
     : '';
-  const sufixo = ` (@${info.username}${tag})`;
+  const sufixo = info.personalizado ? '' : ` (@${info.username}${tag})`;
   const espaco = NOME_MASCARA_MAX - prefixo.length - sufixo.length;
   if (espaco < 2) return `${prefixo}${info.nickname}`.slice(0, NOME_MASCARA_MAX) || 'Global';
   const apelido = String(info.nickname);

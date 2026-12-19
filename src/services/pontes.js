@@ -226,6 +226,7 @@ function destinosDaPonte(ponte, guildIdOrigem) {
       webhookCanalId: p.webhookCanalId || null,
       modoEnvio: p.modoEnvio || null,
       ocultarInfoRecebida: !!p.ocultarInfoRecebida,
+      layout: ponte.layout,
       ponteId: ponte.codigo
     }));
 }
@@ -241,6 +242,7 @@ module.exports = {
   criarPonte,
   entrarNaPonte,
   renomearPonte,
+  definirLayout: (ponte, layout) => salvar({ ...ponte, layout }),
   removerParticipante,
   encerrarPonte,
   removerGuildDasPontes,

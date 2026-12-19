@@ -6,6 +6,7 @@ const alteracaoSchema = new Schema({
   guildId: { type: String, required: true },
   plataforma: { type: String, default: null },
   userId: { type: String, required: true },
+  privado: { type: Boolean, default: false },
   userNome: { type: String, required: true },
   userPlataforma: { type: String, default: null },
   campo: { type: String, required: true },

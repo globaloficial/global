@@ -1,14 +1,10 @@
 const lista = (valor) => String(valor || '').split(',').map((item) => item.trim()).filter(Boolean);
 
-const SITE = (process.env.SUPORTE_SITE || 'https://support.globalbot.site').replace(/\/$/, '');
-
-const DASH_SITE = (process.env.DASH_SITE || 'https://dash.globalbot.site').replace(/\/$/, '');
-
-const API = (process.env.SUPORTE_API || 'https://api.globalbot.site').replace(/\/$/, '');
+const SITE = new URL(process.env.GLOBAL_SITE || 'https://globalbot.site').origin;
+const DASH_SITE = SITE;
+const API = SITE + '/api';
 
 const SEGREDO = process.env.SUPORTE_SEGREDO || '';
-
-const DOMINIO_COOKIE = process.env.SUPORTE_DOMINIO_COOKIE || '.globalbot.site';
 
 const SESSAO_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -47,4 +43,4 @@ const PROVEDORES = {
 
 const suporteAtivo = () => Boolean(SEGREDO) && Object.values(PROVEDORES).some((p) => p.clientId && p.clientSecret);
 
-module.exports = { SITE, DASH_SITE, API, SEGREDO, DOMINIO_COOKIE, SESSAO_MS, LIMITES, PROVEDORES, suporteAtivo };
+module.exports = { SITE, DASH_SITE, API, SEGREDO, SESSAO_MS, LIMITES, PROVEDORES, suporteAtivo };

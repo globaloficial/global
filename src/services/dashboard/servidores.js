@@ -25,6 +25,7 @@ function visaoDaConfig(config, bloqueado) {
   const c = config || {};
 
   return {
+    layout: c.layout || null,
     conectado: Boolean(c.canalId),
     canalId: c.canalId || null,
     pausado: Boolean(c.pausado),
@@ -52,7 +53,7 @@ async function emLotes(itens, tarefa) {
 }
 
 async function listarServidores(usuario, { todos = false } = {}) {
-  const chave = `${usuario.plataforma}:${usuario.id}:${todos ? 'todos' : 'meus'}`;
+  const chave = `${JSON.stringify(usuario.ids)}:${usuario.plataforma}:${usuario.id}:${todos ? 'todos' : 'meus'}`;
   const guardado = cacheLista.get(chave);
   if (guardado && guardado.expira > Date.now()) return guardado.lista;
 
@@ -62,7 +63,9 @@ async function listarServidores(usuario, { todos = false } = {}) {
 
   const permitidos = (await emLotes(candidatos, async ({ plataforma, guild }) => {
     if (todos) return { plataforma, guild };
-    const permissoes = await plataformas.permissoesDoUsuario(plataforma, guild, usuario.id);
+    const id = usuario.ids?.[plataforma] || (usuario.plataforma === plataforma ? usuario.id : null);
+    if (!id) return null;
+    const permissoes = await plataformas.permissoesDoUsuario(plataforma, guild, id);
     return permissoes.pode ? { plataforma, guild } : null;
   })).filter(Boolean);
 
@@ -99,7 +102,8 @@ async function abrirServidor(usuario, plataforma, guildId) {
   const guild = await plataformas.guildDe(plataforma, guildId);
   if (!guild) throw new ErroPainel(404, 'O Global não está neste servidor');
 
-  const permissoes = await plataformas.permissoesDoUsuario(plataforma, guild, usuario.id);
+  const id = usuario.ids?.[plataforma] || (usuario.plataforma === plataforma ? usuario.id : null);
+  const permissoes = id ? await plataformas.permissoesDoUsuario(plataforma, guild, id) : { pode: false, dono: false, administrador: false, gerenciaCanais: false };
   if (!usuario.equipe && !permissoes.pode) {
     throw new ErroPainel(403, 'Você precisa de Administrador ou Gerenciar Canais neste servidor');
   }
@@ -198,6 +202,10 @@ async function alterarServidor(usuario, plataforma, guildId, corpo) {
   }
 
   const novo = await montarAlteracoes(usuario, plataforma, guild, antes, corpo || {});
+  if ('layout' in corpo) {
+    if (String(guild.ownerId) !== usuario.ids?.[plataforma]) throw new ErroPainel(403, 'Apenas o dono pode editar o layout');
+    novo.layout = require('./layout').validarLayout(corpo.layout);
+  }
 
   if (Object.keys(novo).length === 0) throw new ErroPainel(400, 'Nenhuma alteração enviada');
 
@@ -210,6 +218,7 @@ async function alterarServidor(usuario, plataforma, guildId, corpo) {
     .map((campo) => ({
       guildId: gId,
       plataforma,
+      privado: usuario.equipe,
       userId: usuario.id,
       userNome: usuario.nome,
       userPlataforma: usuario.plataforma,
@@ -228,7 +237,7 @@ async function alterarServidor(usuario, plataforma, guildId, corpo) {
 async function logsDoServidor(usuario, plataforma, guildId) {
   const { guild } = await abrirServidor(usuario, plataforma, guildId);
 
-  const alteracoes = await AlteracaoPainel.find({ guildId: String(guild.id) })
+  const alteracoes = await AlteracaoPainel.find({ guildId: String(guild.id), privado: { $ne: true } })
     .sort({ criadoEm: -1 })
     .limit(100)
     .lean();

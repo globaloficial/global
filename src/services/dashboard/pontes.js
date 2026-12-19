@@ -25,6 +25,7 @@ async function registrar(usuario, plataforma, guildId, campo, de, para) {
   await AlteracaoPainel.create({
     guildId: String(guildId),
     plataforma,
+    privado: usuario.equipe,
     userId: usuario.id,
     userNome: usuario.nome,
     userPlataforma: usuario.plataforma,
@@ -76,6 +77,11 @@ async function canaisLivres(canais) {
   return canais.filter((c) => !c.nsfw && !emPonte.has(c.id) && !emGlobal.has(c.id));
 }
 
+function podeEditarLayout(usuario, plataforma, ponte, guild) {
+  const id = usuario.ids?.[plataforma];
+  return Boolean(id && (id === ponte.donoId || id === String(guild.ownerId)));
+}
+
 async function listar(usuario, plataforma, guildId) {
   const { guild } = await servidores.abrirServidor(usuario, plataforma, guildId);
   const gId = String(guild.id);
@@ -84,7 +90,11 @@ async function listar(usuario, plataforma, guildId) {
 
   return {
     pontes: lista
-      .map((ponte) => visaoDaPonte(ponte, gId, canais))
+      .map((ponte) => ({
+        ...visaoDaPonte(ponte, gId, canais),
+        layout: ponte.layout || null,
+        editarLayout: ponte.donoGuildId === gId && podeEditarLayout(usuario, plataforma, ponte, guild)
+      }))
       .sort((a, b) => b.criadoEm - a.criadoEm),
     canaisLivres: await canaisLivres(canais),
     adulto: plataformas.servidorAdulto(guild),
@@ -111,7 +121,7 @@ async function criar(usuario, plataforma, guildId, corpo) {
 
   const resultado = await pontes.criarPonte({
     nome: nomeLimpo(corpo.nome) || `Ponte Privada de ${guild.name || 'Servidor'}`,
-    donoId: usuario.id,
+    donoId: usuario.ids?.[plataforma] || usuario.id,
     guildId: gId,
     plataforma,
     canalId: String(corpo.canalId),
@@ -159,6 +169,15 @@ async function alterar(usuario, plataforma, guildId, codigo, corpo) {
   const gId = String(guild.id);
   const ponte = await obterPonte(gId, codigo);
   let alterou = false;
+
+  if ('layout' in corpo) {
+    exigirDono(ponte, gId);
+    if (!podeEditarLayout(usuario, plataforma, ponte, guild)) throw new ErroPainel(403, 'Apenas o dono pode editar o layout');
+    const layout = require('./layout').validarLayout(corpo.layout);
+    await pontes.definirLayout(ponte, layout);
+    await registrar(usuario, plataforma, gId, 'ponte:layout', ponte.layout || null, layout);
+    return listar(usuario, plataforma, guildId);
+  }
 
   if ('nome' in corpo) {
     exigirDono(ponte, gId);

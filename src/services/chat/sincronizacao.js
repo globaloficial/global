@@ -44,6 +44,7 @@ async function apagarCopiasDoGrupo(grupoId) {
   } else if (resolvidas.length > 0) {
     await MensagemGlobal.deleteMany({ msgId: { $in: resolvidas } });
   }
+  require('../dashboard/aoVivo').remover(gId);
   return apagadas;
 }
 
@@ -79,18 +80,27 @@ async function sincronizarEdicao(antiga, nova) {
 
   logMensagemEditada(completa, antiga && antiga.content != null ? antiga.content : null);
 
+  require('../dashboard/aoVivo').atualizar(id, completa.content);
+  return editarCopias(id, completa, origem, ponteId, info, analise, copias);
+}
+
+async function editarCopias(id, completa, origem, ponteId, info, analise, copias) {
+  const ehPonte = Boolean(ponteId);
   const credenciais = await carregarCredenciais(copias.filter((c) => c.webhookId));
   const ponteAtual = ehPonte ? await pontePorCodigo(ponteId) : null;
-  const guildsSemInfo = ehPonte
-    ? new Set(((ponteAtual && ponteAtual.participantes) || []).filter((p) => p.ocultarInfoRecebida).map((p) => p.guildId))
-    : new Set((await Guild.find({ guildId: { $in: copias.map((c) => c.guildId) }, ocultarInfoRecebida: true }).select('guildId').lean()).map((g) => g.guildId));
+  const destinos = ehPonte ? ponteAtual?.participantes || [] :
+    await Guild.find({ guildId: { $in: copias.map(c => c.guildId) } }).select('guildId layout ocultarInfoRecebida').lean();
+  const porId = new Map(destinos.map(d => [d.guildId, d]));
 
   const edicoes = new Map();
-  const edicaoPara = (plataforma, semInfo = false) => {
-    const chaveEdicao = `${plataforma}:${semInfo ? 1 : 0}`;
+  const edicaoPara = (plataforma, destino) => {
+    const semInfo = destino?.ocultarInfoRecebida;
+    const layout = ehPonte ? ponteAtual?.layout : destino?.layout;
+    const chaveEdicao = `${plataforma}:${semInfo ? 1 : 0}:${JSON.stringify(layout)}`;
     if (!edicoes.has(chaveEdicao)) {
-      edicoes.set(chaveEdicao, obterPlataforma(plataforma).montarEdicao(completa, semInfo ? semInfoDoServidor(info) : info, {
-        conteudo: conteudoParaDestino(completa, origem, plataforma),
+      const dados = require('../dashboard/layout').formatar(layout, semInfo ? semInfoDoServidor(info) : info, conteudoParaDestino(completa, origem, plataforma), plataforma);
+      edicoes.set(chaveEdicao, obterPlataforma(plataforma).montarEdicao(completa, dados.info, {
+        conteudo: dados.conteudo,
         rotulo: origem === plataforma ? null : info.rotuloOrigem
       }));
     }
@@ -104,7 +114,7 @@ async function sincronizarEdicao(antiga, nova) {
     }
     const adaptador = obterPlataforma(c.plataforma);
     if (!adaptador) return 'sem-plataforma';
-    return adaptador.editarCopia(c, edicaoPara(adaptador.nome, guildsSemInfo.has(c.guildId)), credenciais);
+    return adaptador.editarCopia(c, edicaoPara(adaptador.nome, porId.get(c.guildId)), credenciais);
   }));
 
   const contar = (valor) => resultados.filter((x) => x.status === 'fulfilled' && x.value === valor).length;
@@ -114,6 +124,7 @@ async function sincronizarEdicao(antiga, nova) {
     `Edição da msg ${id}: ${contar('editada')} editada(s), ${contar('removida')} removida(s) por filtro, de ${copias.length} cópia(s).` +
     (semWebhook > 0 ? ` ${semWebhook} não editada(s) por falta do webhook.` : '')
   );
+  return { editadas: contar('editada'), total: copias.length };
 }
 
-module.exports = { sincronizarEdicao, apagarCopiasDoGrupo, ehMensagemOriginal };
+module.exports = { editarCopias, sincronizarEdicao, apagarCopiasDoGrupo, ehMensagemOriginal };

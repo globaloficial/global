@@ -76,7 +76,7 @@ function redirecionar(res, destino, cookies = []) {
 
 async function tratarAuth(req, res, url, partes) {
   const provedor = partes[1];
-  if (!PROVEDORES[provedor]) return json(res, 404, { erro: 'Não encontrado' });
+  if (!Object.hasOwn(PROVEDORES, provedor)) return json(res, 404, { erro: 'Não encontrado' });
 
   if (partes[2] === 'callback') {
     try {
@@ -84,13 +84,13 @@ async function tratarAuth(req, res, url, partes) {
       return redirecionar(res, resultado.destino, resultado.cookies);
     } catch (e) {
       log.error('SUPORTE', `Falha no login ${provedor}`, e);
-      return redirecionar(res, e.destino || `${SITE}/?login=erro`, [sessao.limparCookie(sessao.COOKIE_ESTADO)]);
+      return redirecionar(res, e.destino || `${SITE}/suporte?login=erro`, [sessao.limparCookie(sessao.COOKIE_ESTADO)]);
     }
   }
 
   const retorno = url.searchParams.get('retorno');
   const inicio = login.iniciarLogin(provedor, retorno);
-  if (!inicio) return redirecionar(res, `${retorno === 'dash' ? DASH_SITE : SITE}/?login=indisponivel`);
+  if (!inicio) return redirecionar(res, `${retorno === 'dash' ? DASH_SITE + '/dashboard' : SITE + '/suporte'}?login=indisponivel`);
   return redirecionar(res, inicio.url, [inicio.cookie]);
 }
 
