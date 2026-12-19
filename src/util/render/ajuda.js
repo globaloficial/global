@@ -11,10 +11,11 @@ function gerarAjuda(grupos) {
   ctx.fillRect(0, 0, LARGURA, ALTURA);
 
   const titulo = { fonte: `64px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-2px' };
-  texto(ctx, 'Comandos ', 48, 99, titulo);
+  texto(ctx, 'Comandos de ', 48, 84, titulo);
   ctx.letterSpacing = titulo.espaco;
-  const inicio = 48 + ctx.measureText('Comandos ').width;
-  texto(ctx, 'básicos', inicio, 99, { ...titulo, cor: COR.azul });
+  const inicio = 48 + ctx.measureText('Comandos de ').width;
+  texto(ctx, 'Introdução', inicio, 84, { ...titulo, cor: COR.azul });
+  texto(ctx, 'Confira todos os comandos em globalbot.site/comandos', 48, 128, { fonte: `25px ${FONTE_REGULAR}`, cor: COR.mudo });
 
   grupos.forEach(({ titulo, itens }, coluna) => {
     const x = 48 + coluna * 628;
