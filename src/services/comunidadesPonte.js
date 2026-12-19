@@ -1,3 +1,4 @@
+const { reagir } = require('./controlePainel');
 const Painel = require('../models/Painel');
 const { pontePorCodigo } = require('./pontes');
 const { obterPlataforma } = require('../plataformas');
@@ -19,13 +20,11 @@ async function registrarLista(message, enviada, guildId, ponteId) {
     $set: { tipo: 'listaponte', guildId, ponteId, userId: String(message.author.id) }
   }, { upsert: true });
 
-  if (message.plataforma === 'stoat') {
-    return api.reagirMensagem(message.channel.id, messageId, IDS.communityfill);
-  }
-  if (message.plataforma === 'discord') {
-    return enviada.react(EMOJIS.communityfill.join(':'));
-  }
-  return enviada.react(EMOJI_COMUNIDADE.slice(2, -1));
+  const plataforma = message.plataforma || 'fluxer';
+  const emoji = plataforma === 'stoat' ? IDS.communityfill
+    : plataforma === 'discord' ? EMOJIS.communityfill.join(':') : EMOJI_COMUNIDADE.slice(2, -1);
+  await reagir(plataforma, message.channel.id, messageId, [emoji], (valor) =>
+    plataforma === 'stoat' ? api.reagirMensagem(message.channel.id, messageId, valor) : enviada.react(valor));
 }
 
 function limpar(valor) {

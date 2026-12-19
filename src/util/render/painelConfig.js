@@ -1,9 +1,10 @@
+const { fotos, imagem } = require('../../services/imagens');
 const path = require('path');
 const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 
 const LARGURA = 1280;
 const ALTURA = 720;
-const ESCALA = 2;
+const ESCALA = 1.25;
 const MARGEM = 48;
 const LARGURA_UTIL = LARGURA - MARGEM * 2;
 
@@ -87,6 +88,9 @@ function texto(ctx, valor, x, y, { fonte, cor, alinhar = 'left', espaco = '0px' 
   espacar(ctx, '0px');
 }
 
+const iconeGlobal = carregarIcone();
+const iconesPainel = carregarIcones();
+
 async function carregarIcone() {
   try {
     return await loadImage(ICONE_PATH);
@@ -152,12 +156,18 @@ function logo(ctx, icone) {
   if (icone) ctx.drawImage(pintar(icone, 120, COR.azul), 26, 22, 30, 30);
 }
 
-async function carregarFoto(url, timeout = 0) {
+async function carregarFoto(url, timeout = 3000) {
   if (!url) return null;
+  return fotos(String(url), 60000, () => baixarFoto(url, timeout));
+}
+
+async function baixarFoto(url, timeout) {
   try {
     const resposta = await fetch(url, timeout ? { signal: AbortSignal.timeout(timeout) } : undefined);
-    if (!resposta.ok) return null;
-    return await loadImage(Buffer.from(await resposta.arrayBuffer()));
+    if (!resposta.ok || Number(resposta.headers?.get('content-length')) > 4194304) return null;
+    const bytes = await resposta.arrayBuffer();
+    if (bytes.byteLength > 4194304) return null;
+    return await loadImage(Buffer.from(bytes));
   } catch {
     return null;
   }
@@ -325,7 +335,12 @@ function cartaoOpcoes(ctx, dados, icones, topo, fim) {
   });
 }
 
-async function gerarPainelConfig(dados) {
+function gerarPainelConfig(dados, guildId = null) {
+  const tipo = dados.compacto ? 'automod' : 'config';
+  return imagem(tipo, [guildId, dados], 300000, () => desenharPainel(dados));
+}
+
+async function desenharPainel(dados) {
   const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');
   ctx.scale(ESCALA, ESCALA);
@@ -333,7 +348,7 @@ async function gerarPainelConfig(dados) {
   ctx.fillStyle = COR.fundo;
   ctx.fillRect(0, 0, LARGURA, ALTURA);
 
-  const [icone, foto, icones] = await Promise.all([carregarIcone(), carregarFoto(dados.servidor.iconeUrl), carregarIcones()]);
+  const [icone, foto, icones] = await Promise.all([iconeGlobal, carregarFoto(dados.servidor.iconeUrl), iconesPainel]);
   logo(ctx, icone);
   const topoServidor = 72;
   let y = seletorServidor(ctx, dados.servidor, foto, topoServidor) + 26;
@@ -350,10 +365,10 @@ async function gerarPainelConfig(dados) {
 
   cartaoOpcoes(ctx, dados, icones, dados.compacto ? topoServidor : 40, dados.compacto ? fimBlocos : ALTURA - 40);
 
-  return canvas.toBuffer('image/png');
+  return canvas.encode('png');
 }
 
 module.exports = {
-  gerarPainelConfig, COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_MEDIA, FONTE_SEMI, FONTE_TITULO,
+  gerarPainelConfig, iconeGlobal, COR, LARGURA, ALTURA, ESCALA, FONTE_REGULAR, FONTE_MEDIA, FONTE_SEMI, FONTE_TITULO,
   seletorServidor, carregarFoto, caminho, texto, cortar, quebrar
 };

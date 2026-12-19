@@ -18,6 +18,8 @@ function iconeBadge(chave) {
   return cacheBadges.get(chave);
 }
 
+ORDEM.forEach(iconeBadge);
+
 function valor(ctx, nome, x, y, largura, tamanho, cor) {
   ctx.font = `${tamanho}px ${FONTE_TITULO}`;
   while (tamanho > 28 && ctx.measureText(nome).width > largura) {
@@ -132,7 +134,7 @@ async function gerarCardPerfil(dados) {
     texto(ctx, 'Nenhuma badge ainda', 80, 590, { fonte: `26px ${FONTE_SEMI}`, cor: COR.tinta });
     texto(ctx, 'Converse no chat global para ganhar a badge Conversador.', 80, 631, legenda);
   }
-  return canvas.toBuffer('image/png');
+  return canvas.encode('png');
 }
 
 module.exports = { gerarCardPerfil };

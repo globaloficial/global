@@ -1,3 +1,4 @@
+const { medir } = require('../desempenho');
 const { emojis } = require('../../util/emojis');
 const MensagemGlobal = require('../../models/MensagemGlobal');
 const { registrarMensagem } = require('../totais');
@@ -246,6 +247,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   const estado = { cancelado: false };
   retransmissoesEmAndamento.set(grupoId, estado);
 
+  const inicioEntrega = performance.now();
   const entregas = destinos.map((destino) => {
     const adaptador = obterPlataforma(destino.plataforma);
 
@@ -273,7 +275,10 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   });
 
   const resultados = await aguardarEntregas(entregas, (i) => destinos[i].plataforma || 'fluxer');
-  Promise.allSettled(entregas).finally(() => retransmissoesEmAndamento.delete(grupoId));
+  Promise.allSettled(entregas).finally(() => {
+    medir(ponte ? 'entregaPonte' : 'entregaGlobal', inicioEntrega);
+    retransmissoesEmAndamento.delete(grupoId);
+  });
 
   const criadoEm = Date.now();
   const linhas = [];

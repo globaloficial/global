@@ -86,7 +86,7 @@ async function gerarBotinfo(resumo, contribuidores, prefixo) {
   });
   linha(48, 650, 1184);
   texto(ctx, `${prefixo}ajuda para ver todos os comandos`, 48, 693, legenda);
-  return canvas.toBuffer('image/png');
+  return canvas.encode('png');
 }
 
 module.exports = { gerarBotinfo };

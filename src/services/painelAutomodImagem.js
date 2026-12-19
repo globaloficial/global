@@ -1,11 +1,7 @@
-const Painel = require('../models/Painel');
-const { lerConfig, gravarConfig } = require('./configAlvo');
 const { nomeDoServidor } = require('../plataformas');
-const { gerarPainelConfig } = require('../util/render/painelConfig');
-const { emojiParaAPI, mesmoEmoji, nomeDoCanal, urlDoIcone, guildDoPainel } = require('./painelImagem');
+const { criarPainel, nomeDoCanal, urlDoIcone, guildDoPainel } = require('./painelImagem');
 const { EMOJI } = require('../util/respostas');
 const { PREFIXO } = require('../config');
-const { log, errMsg } = require('../util/logger');
 
 const ROTULO_PLATAFORMA = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
 
@@ -62,60 +58,7 @@ function montarDados(config, { guildId, plataforma = 'fluxer', servidor = null, 
   };
 }
 
-async function gerarImagem(guildId, ponteId, contexto = {}) {
-  const config = { ...(await lerConfig(guildId, ponteId)), guildId, ponteId };
-  return gerarPainelConfig(montarDados(config, { guildId, ...contexto }));
-}
-
-async function publicar(canal, guildId, ponteId, contexto) {
-  const imagem = await gerarImagem(guildId, ponteId, contexto);
-  return canal.send({ files: [{ name: 'filtros.png', data: imagem }], allowedMentions: { parse: [] } });
-}
-
-async function reagirTodas(mensagem) {
-  for (const emoji of emojisDoPainel()) await mensagem.react(emojiParaAPI(emoji));
-}
-
-async function abrirPainelAutomodImagem(message, guildId, ponteId = null) {
-  let enviada = null;
-  try {
-    enviada = await publicar(message.channel, guildId, ponteId, {
-      plataforma: message.plataforma || 'fluxer',
-      servidor: message.guild,
-      canal: message.channel
-    });
-    await Painel.updateOne(
-      { messageId: String(enviada.id) },
-      { $set: { guildId: String(guildId), ponteId, userId: String(message.author.id), tipo: 'automodimagem' } },
-      { upsert: true }
-    );
-    await reagirTodas(enviada);
-    return true;
-  } catch (e) {
-    if (enviada && typeof enviada.delete === 'function') await enviada.delete().catch(() => {});
-    log.error('PAINEL', `Falha ao publicar o painel de filtros em imagem: ${errMsg(e)}`, e);
-    return false;
-  }
-}
-
-async function tratarReacaoAutomodImagem({ message, canal, painel, emoji }) {
-  const opcao = OPCOES.find((o) => mesmoEmoji(emoji, o.emoji));
-  if (!opcao) return false;
-
-  const config = await lerConfig(painel.guildId, painel.ponteId);
-  await gravarConfig(painel.guildId, painel.ponteId, opcao.alteracao(config));
-
-  const destino = canal || message.channel;
-  try {
-    const nova = await publicar(destino, painel.guildId, painel.ponteId, { plataforma: 'fluxer', servidor: message.guild || destino.guild, canal: destino });
-    await Painel.updateOne({ messageId: String(message.id) }, { $set: { messageId: String(nova.id) } });
-    if (typeof message.delete === 'function') await message.delete().catch(() => {});
-    await reagirTodas(nova);
-  } catch (e) {
-    log.error('PAINEL', `Filtro salvo, mas o painel em imagem ${message.id} não pôde ser atualizado`, e);
-  }
-  log.ok('PAINEL', `automodimagem ${opcao.chave} alterado por ${painel.userId} no servidor ${painel.guildId}`);
-  return true;
-}
+const { abrir: abrirPainelAutomodImagem, alterar: tratarReacaoAutomodImagem } =
+  criarPainel('automodimagem', 'filtros.png', OPCOES, montarDados);
 
 module.exports = { abrirPainelAutomodImagem, tratarReacaoAutomodImagem, montarDados, emojisDoPainel };

@@ -1,3 +1,4 @@
+const { reagir: reagirEnquete } = require('../../services/controlePainel');
 const { nomeAutor } = require('../../services/dashboard/layout');
 const { MODO_ENVIO } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
@@ -217,13 +218,7 @@ async function publicarEnquete(canalId, msgId, embed, imagem, resultado = null) 
 async function enviarEnquete(canalId, embed, extras) {
   const enviada = await fila.enfileirar(canalId, () => publicarEnquete(canalId, null, embed, extras.imagem, extras.resultado));
   if (!enviada || !enviada._id) throw new Error('Stoat não retornou a mensagem criada');
-  for (const emoji of extras.reacoes || []) {
-    try {
-      await api.reagirMensagem(canalId, enviada._id, emojiDaReacao(emoji));
-    } catch (e) {
-      log.warn('ENQUETE', `Não consegui reagir com ${emoji} no canal ${canalId}: ${errMsg(e)}`);
-    }
-  }
+  await reagirEnquete('stoat', canalId, enviada._id, extras.reacoes || [], (emoji) => api.reagirMensagem(canalId, enviada._id, emojiDaReacao(emoji)));
   return { msgId: enviada._id };
 }
 

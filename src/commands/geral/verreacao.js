@@ -1,3 +1,4 @@
+const { imagem } = require('../../services/imagens');
 const { gerarReacoes } = require('../../util/render/reacoes');
 const { PREFIXO } = require('../../config');
 const MensagemGlobal = require('../../models/MensagemGlobal');
@@ -103,15 +104,20 @@ module.exports = {
     const paginas = Math.ceil(linhas.length / POR_PAGINA);
     const pagina = Math.max(1, Math.min(paginas, parseInt(args[0], 10) || 1));
     const inicio = (pagina - 1) * POR_PAGINA;
-    const pessoas = await Promise.all(linhas.slice(inicio, inicio + POR_PAGINA).map(perfil));
+    const selecionados = linhas.slice(inicio, inicio + POR_PAGINA);
+    const chave = [plataforma, refId, nomeOrigem, texto, selecionados, reacoes.length, pagina, paginas];
     const comando = `${PREFIXO}verreacao`;
     const opcoes = { allowedMentions: { parse: [] } };
     try {
-      const data = await gerarReacoes({
-        pessoas, previa: { nome: nomeOrigem, texto }, total: reacoes.length, pagina, paginas, comando
+      const data = await imagem('reacoes', chave, 10000, async () => {
+        const pessoas = await Promise.all(selecionados.map(perfil));
+        return gerarReacoes({
+          pessoas, previa: { nome: nomeOrigem, texto }, total: reacoes.length, pagina, paginas, comando
+        });
       });
       await message.reply({ ...opcoes, files: [{ name: 'reacoes.png', data }] });
     } catch {
+      const pessoas = await Promise.all(selecionados.map(perfil));
       const lista = pessoas.map((p) =>
         `${etiqueta(p.plataforma, plataforma)}${nomeComLink(p.nome, p.plataforma, p.usuarioId)}: ${p.emojis.join(' ')}`
       );

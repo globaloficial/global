@@ -88,7 +88,7 @@ async function gerarEnquete(enquete, contagem, encerrada = false) {
   }
   escrever(`${total} ${total === 1 ? 'voto' : 'votos'}`, 1232, 651, 30, COR.tinta, FONTE_TITULO, 'right');
   escrever(multipla ? 'Múltipla escolha' : 'Escolha única', 1232, 683, 22, COR.mudo, FONTE_REGULAR, 'right');
-  return canvas.toBuffer('image/png');
+  return canvas.encode('png');
 }
 
 module.exports = { gerarEnquete };

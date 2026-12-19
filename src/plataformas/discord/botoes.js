@@ -1,3 +1,4 @@
+const { atualizar } = require('../../services/controlePainel');
 const { FLAG_COMPONENTES_V2 } = require('./componentes');
 const { PREFIXO } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
@@ -24,6 +25,10 @@ async function tratarPainel(interacao, partes) {
     return;
   }
   await interacao.deferUpdate();
+  return atualizar(interacao.guildId, ponteId, () => alterar(interacao, tipo, chave, donoId, ponteId));
+}
+
+async function alterar(interacao, tipo, chave, donoId, ponteId) {
   const resultado = await alterarPainelPorChave(tipo, chave, interacao.guildId, ponteId);
   if (!resultado) return;
   const legado = interacao.message.flags.has(FLAG_COMPONENTES_V2);

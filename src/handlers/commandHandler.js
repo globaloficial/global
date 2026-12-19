@@ -1,3 +1,4 @@
+const { criarLimite } = require('../services/limitesComandos');
 const fs = require('fs');
 const { erro } = require('../util/respostas');
 const path = require('path');
@@ -9,6 +10,7 @@ const PASTA_COMANDOS = path.join(__dirname, '..', 'commands');
 
 const comandos = new Map();
 const rotas = new Map();
+let limitar = criarLimite();
 
 function listarArquivos(pasta) {
   const arquivos = [];
@@ -32,6 +34,7 @@ function validar(cmd) {
 function carregarComandos() {
   comandos.clear();
   rotas.clear();
+  limitar = criarLimite();
 
   for (const arquivo of listarArquivos(PASTA_COMANDOS)) {
     const rel = path.relative(PASTA_COMANDOS, arquivo);
@@ -86,6 +89,12 @@ async function tratarComando(message, conteudo, categoriasPermitidas = null) {
   const cmd = rotas.get(nome);
   if (!cmd) return false;
   if (categoriasPermitidas && !categoriasPermitidas.includes(cmd.categoria)) return false;
+
+  const aviso = limitar(message, cmd.name);
+  if (aviso !== null) {
+    if (aviso) await message.reply(aviso).catch(() => {});
+    return true;
+  }
 
   logComando(message, nome);
   registrarLogComando(message, cmd.name, partes.slice(1));

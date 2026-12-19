@@ -149,8 +149,8 @@ test('verreação envia o painel e mantém as reações em texto se o anexo falh
   const arquivo = respostas[2].files[0];
   assert.equal(arquivo.name, 'reacoes.png');
   const imagem = await loadImage(arquivo.data);
-  assert.deepEqual([imagem.width, imagem.height], [2560, 1440]);
-  ctx.drawImage(imagem, 640, 700, 1, 1, 0, 0, 1, 1);
+  assert.deepEqual([imagem.width, imagem.height], [1600, 900]);
+  ctx.drawImage(imagem, 400, 438, 1, 1, 0, 0, 1, 1);
   assert.deepEqual([...ctx.getImageData(0, 0, 1, 1).data], [255, 0, 0, 255]);
 
   const semAnexo = mensagem('fluxer', 'c1');

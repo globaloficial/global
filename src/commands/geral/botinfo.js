@@ -1,3 +1,4 @@
+const { imagem } = require('../../services/imagens');
 const { DONO_ID, MUBI_ID, PREFIXO } = require('../../config');
 const { client } = require('../../lib/client');
 const { discordClient } = require('../../lib/discordClient');
@@ -39,11 +40,13 @@ module.exports = {
   description: 'Envia as informações principais do Global.',
 
   async execute(message) {
-    const [resumo, contribuidores] = await Promise.all([
-      obterResumo(),
-      Promise.all(CONTRIBUIDORES.map((pessoa) => buscarPerfil(pessoa, message.plataforma)))
-    ]);
-    const data = await gerarBotinfo(resumo, contribuidores, PREFIXO);
+    const data = await imagem('botinfo', message.plataforma || 'fluxer', 60000, async () => {
+      const [resumo, contribuidores] = await Promise.all([
+        obterResumo(),
+        Promise.all(CONTRIBUIDORES.map((pessoa) => buscarPerfil(pessoa, message.plataforma)))
+      ]);
+      return gerarBotinfo(resumo, contribuidores, PREFIXO);
+    });
     await message.reply({ files: [{ name: 'botinfo.png', data }] });
   }
 };
