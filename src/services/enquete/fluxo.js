@@ -3,7 +3,7 @@ const Guild = require('../../models/Guild');
 const { pontePorCanal } = require('../pontes');
 const { ehStaffOuDono, estaBloqueado } = require('../permissoes');
 const { analisarConteudo } = require('../filtros/moderacao');
-const { erroSimples, sucesso } = require('../../util/respostas');
+const { EMOJI, sucesso } = require('../../util/respostas');
 const { log, errMsg } = require('../../util/logger');
 const { criarEnquete, enqueteAtivaDoUsuario } = require('./index');
 
@@ -77,8 +77,12 @@ function perguntar(fluxo, etapa) {
   return fluxo.message.channel.send(perguntas[etapa]);
 }
 
-function avisar(fluxo, texto) {
-  return fluxo.message.channel.send(`<@${fluxo.message.author.id}> ${texto}`);
+function aviso(emoji, texto, dica) {
+  return `${emoji} ${texto}\n-# ${dica}`;
+}
+
+function avisar(fluxo, emoji, texto, dica) {
+  return fluxo.message.channel.send(aviso(emoji, texto, dica));
 }
 
 function encerrarFluxo(fluxo) {
@@ -91,7 +95,7 @@ function armarTimer(fluxo) {
   clearTimeout(fluxo.timer);
   fluxo.timer = setTimeout(() => {
     encerrarFluxo(fluxo);
-    avisar(fluxo, 'Tempo esgotado, a criação da enquete foi cancelada.').catch(() => {});
+    avisar(fluxo, EMOJI.espera, 'A criação da enquete expirou.', 'Você ficou 3 minutos sem responder.').catch(() => {});
   }, INATIVIDADE_MS);
   if (fluxo.timer.unref) fluxo.timer.unref();
 }
@@ -118,13 +122,13 @@ async function finalizar(fluxo, duracaoMs) {
       staff: fluxo.staff
     });
     if (enviados === 0) {
-      await message.channel.send(erroSimples('Enquete não enviada', 'Não consegui enviar a enquete para nenhum servidor.'));
+      await message.channel.send(aviso(EMOJI.erro, 'A enquete não chegou a nenhum servidor.', 'Confira a conexão e tente de novo.'));
       return;
     }
     await message.channel.send(sucesso('Enquete enviada', `Sua enquete foi enviada para **${enviados}** servidor(es).`));
   } catch (e) {
     log.error('ENQUETE', `Erro ao criar a enquete: ${errMsg(e)}`, e);
-    await message.channel.send(erroSimples('Enquete não enviada', 'Ocorreu um erro ao criar a enquete, tente novamente.')).catch(() => {});
+    await message.channel.send(aviso(EMOJI.erro, 'Não consegui criar a enquete.', 'Tente de novo em instantes.')).catch(() => {});
   }
 }
 
@@ -133,17 +137,17 @@ async function processar(fluxo, texto) {
 
   if (/^cancelar$/i.test(texto)) {
     encerrarFluxo(fluxo);
-    await avisar(fluxo, 'Criação da enquete cancelada.');
+    await avisar(fluxo, EMOJI.info, 'Enquete cancelada.', 'Você pode criar outra quando quiser.');
     return;
   }
 
   if (fluxo.etapa === 1) {
     if (!texto || texto.length > TITULO_MAX) {
-      await avisar(fluxo, `O título precisa ter de 1 a ${TITULO_MAX} caracteres, tente novamente.`);
+      await avisar(fluxo, EMOJI.editar, 'Título inválido.', `Use de 1 a ${TITULO_MAX} caracteres.`);
       return;
     }
     if (conteudoProibido(fluxo, texto)) {
-      await avisar(fluxo, 'O título contém uma palavra proibida ou link, tente novamente.');
+      await avisar(fluxo, EMOJI.espera, 'O filtro bloqueou o título.', 'Retire os links ou as palavras proibidas.');
       return;
     }
     fluxo.titulo = texto;
@@ -155,7 +159,7 @@ async function processar(fluxo, texto) {
   if (fluxo.etapa === 2) {
     const multipla = lerSimNao(texto);
     if (multipla === null) {
-      await avisar(fluxo, 'Responda apenas com `sim` ou `não`.');
+      await avisar(fluxo, EMOJI.info, 'Não entendi sua resposta.', 'Responda com `sim` ou `não`.');
       return;
     }
     fluxo.multipla = multipla;
@@ -167,11 +171,11 @@ async function processar(fluxo, texto) {
   if (fluxo.etapa === 3) {
     const lidas = lerOpcoes(texto);
     if (lidas.erro) {
-      await avisar(fluxo, `${lidas.erro} Tente novamente.`);
+      await avisar(fluxo, EMOJI.editar, lidas.erro, 'Separe as opções por vírgula ou uma por linha.');
       return;
     }
     if (conteudoProibido(fluxo, lidas.opcoes.join('\n'))) {
-      await avisar(fluxo, 'Alguma opção contém uma palavra proibida ou link, tente novamente.');
+      await avisar(fluxo, EMOJI.espera, 'O filtro bloqueou uma opção.', 'Retire os links ou as palavras proibidas.');
       return;
     }
     fluxo.opcoes = lidas.opcoes;
@@ -182,7 +186,7 @@ async function processar(fluxo, texto) {
 
   const duracao = lerDuracao(texto);
   if (!duracao) {
-    await avisar(fluxo, 'Tempo inválido, use por exemplo `10 minutos`, `1 hora` ou `1 dia` (de 1 minuto a 7 dias).');
+    await avisar(fluxo, EMOJI.info, 'Escolha uma duração de 1 minuto a 7 dias.', 'Exemplos: `10 minutos`, `1 hora` ou `1 dia`.');
     return;
   }
   await finalizar(fluxo, duracao);
@@ -207,19 +211,19 @@ async function iniciarFluxo(message) {
   const autorId = String(message.author.id);
 
   if ((await estaBloqueado('usuario', autorId)) || (message.guildId && await estaBloqueado('servidor', String(message.guildId)))) {
-    await message.reply(erroSimples('Sem permissão', 'Você não pode criar enquetes.'));
+    await message.reply(aviso(EMOJI.espera, 'Você não pode criar enquetes.', 'Verifique se há um bloqueio na sua conta ou no servidor.'));
     return;
   }
 
   const ponte = await pontePorCanal(message.channel.id);
   const conectado = ponte || (message.guildId && await Guild.exists({ guildId: String(message.guildId), canalId: { $ne: null } }));
   if (!conectado) {
-    await message.reply(erroSimples('Servidor não conectado', `Conecte este servidor ao Global com \`${PREFIXO}conectar\` para criar uma enquete.`));
+    await message.reply(aviso(EMOJI.mundo, 'Este servidor está desconectado.', `Use \`${PREFIXO}conectar\` para conectar ao Global.`));
     return;
   }
 
   if (emAndamento.has(`${plataforma}:${autorId}`) || await enqueteAtivaDoUsuario(plataforma, autorId)) {
-    await message.reply(erroSimples('Enquete em andamento', 'Você já está criando ou tem uma enquete em andamento, aguarde ela terminar.'));
+    await message.reply(aviso(EMOJI.espera, 'Você já tem uma enquete em andamento.', 'Aguarde o fim dela antes de criar outra.'));
     return;
   }
 

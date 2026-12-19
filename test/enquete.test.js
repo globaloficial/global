@@ -332,3 +332,30 @@ test('rodapé reflete o último voto existente', async () => {
   assert.deepEqual([...ctx.getImageData(0, 0, 1, 1).data], [255, 0, 0, 255]);
   assert.match(editada.embed.data.footer.text, /Nome p1 escolheu a opção "Gato"/);
 });
+
+test('avisos da enquete usam emoji do Global e dica em uma segunda linha', async t => {
+  const { EMOJI } = require('../src/util/respostas');
+  const Guild = require('../src/models/Guild');
+  const mensagens = [];
+  const enviar = async texto => mensagens.push(texto);
+  const msg = { author: { id: 'autor-teste' }, channel: { id: 'teste', send: enviar }, reply: enviar };
+  await fluxo.iniciarFluxo(msg);
+  assert.ok(mensagens.pop().startsWith(EMOJI.mundo + ' '));
+  t.mock.method(Guild, 'exists', async () => true);
+  msg.guildId = 'servidor-teste';
+  await fluxo.iniciarFluxo(msg);
+  await fluxo.iniciarFluxo(msg);
+  assert.ok(mensagens.pop().startsWith(EMOJI.espera + ' '));
+  for (const content of ['a'.repeat(101), 'Qual fruta?', 'talvez', 'sim', 'uva, uva', 'uva, pera', '8 dias', 'cancelar']) {
+    await fluxo.tratarRespostaEnquete({ ...msg, content });
+    const resposta = mensagens.pop();
+    if (!resposta.startsWith('<@')) assert.match(resposta, /^<:\w+:\d+> [^\n]+\n-# [^\n]+$/);
+  }
+});
+
+test('botão de enquete encerrada usa emoji do Discord em resposta privada', async () => {
+  const respostas = [];
+  await servico.tratarBotaoEnquete({ message: { id: 'encerrada' }, reply: async r => respostas.push(r) }, ['enq', 'fim', '0']);
+  assert.equal(respostas[0].ephemeral, true);
+  assert.match(respostas[0].content, /^<:forbidfill:\d+> Esta enquete já terminou\.\n-# /);
+});
