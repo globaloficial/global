@@ -22,7 +22,7 @@ function ctx(guildId, canalId, podeGerenciar = true) {
     channel: { id: canalId, guildId, send: async () => ({}) },
     author: { id: 'u-dono', bot: false },
     podeGerenciarCanais: async () => podeGerenciar,
-    reply: async (t) => { respostas.push(typeof t === 'string' ? t : t.content); return { id: 'r' }; }
+    reply: async (t) => { respostas.push(t.files ? t : (t.content ?? t)); return { id: 'r' }; }
   };
 }
 
@@ -37,7 +37,11 @@ test('conectar, pausar, retomar e desconectar a conexão global do canal', async
   const c = ctx('g1', 'c1');
 
   await conectar.execute(c);
-  assert.match(c.respostas[0], /^# .* Conectado com sucesso/);
+  const { content, files } = c.respostas[0];
+  assert.ok(content.includes('https://globalbot.site/dashboard'));
+  assert.equal(files[0].name, 'conectado.png');
+  assert.equal(files[0].data.readUInt32BE(16), 2560);
+  assert.equal(files[0].data.readUInt32BE(20), 1440);
 
   await pausar.execute(c);
   assert.match(c.respostas[1], /Pausado com sucesso/);
@@ -88,4 +92,20 @@ test('canal com conexão e sem permissão são recusados', async () => {
   const semPermissao = ctx('g1', 'c1', false);
   await pausar.execute(semPermissao);
   assert.match(semPermissao.respostas[0], /Sem permissões, oh no\./);
+});
+
+test('conectar confirma em texto se o canal recusar a imagem', async () => {
+  await limpar();
+  const c = ctx('g1', 'c1');
+  const responder = c.reply;
+  c.reply = async (resposta) => {
+    if (resposta.files) throw new Error('Sem permissão para anexos');
+    return responder(resposta);
+  };
+  await conectar.execute(c);
+  assert.match(c.respostas[0], /Canal conectado com sucesso/);
+  assert.match(c.respostas[0], /g\.automod/);
+  assert.match(c.respostas[0], /webhook/);
+  assert.ok(c.respostas[0].includes('https://globalbot.site/dashboard'));
+  assert.equal(H.dados.get('Guild').find((g) => g.guildId === 'g1').canalId, 'c1');
 });

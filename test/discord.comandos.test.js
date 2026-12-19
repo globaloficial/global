@@ -42,7 +42,7 @@ function textoDe(resposta) {
   return partes.join('\n');
 }
 
-test('/conectar no Discord grava a plataforma e converte emojis do Fluxer', async () => {
+test('/conectar no Discord grava a plataforma e envia a imagem com o link da dashboard', async () => {
   H.popularDestinos(0);
   carregarComandos();
   const interacao = interacaoFalsa();
@@ -53,8 +53,10 @@ test('/conectar no Discord grava a plataforma e converte emojis do Fluxer', asyn
   const row = H.dados.get('Guild').find((g) => g.guildId === 'g3');
   assert.equal(row.plataforma, 'discord');
   assert.equal(row.canalId, 'c3');
-  assert.match(textoDe(interacao.respostas[0]), /^# <:checkboxcirclefill:\d+> Conectado com sucesso/);
-  assert.match(textoDe(interacao.respostas[0]), /Conexão Global/);
+  const { content, files } = interacao.respostas[0];
+  assert.ok(content.includes('https://globalbot.site/dashboard'));
+  assert.equal(files[0].name, 'conectado.png');
+  assert.ok(Buffer.isBuffer(files[0].attachment));
 });
 
 test('sem Gerenciar Canais o comando é negado', async () => {
