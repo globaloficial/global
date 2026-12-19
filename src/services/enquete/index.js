@@ -289,7 +289,7 @@ async function tratarBotaoEnquete(interacao, partes) {
   const msgId = interacao.message && interacao.message.id;
   const achada = await buscarPorMensagem('discord', msgId);
   if (!achada || String(achada.enquete._id) !== enqueteId) {
-    await interacao.reply({ content: `${emojiDiscord('forbidline')} Esta enquete já terminou.\n-# Confira o resultado no chat.`, ephemeral: true });
+    await interacao.reply({ content: `${emojiDiscord('closecirclefill')} Esta enquete já terminou.\n-# Confira o resultado no chat.`, ephemeral: true });
     return;
   }
   const { enquete, copia } = achada;
@@ -297,7 +297,7 @@ async function tratarBotaoEnquete(interacao, partes) {
   if (acao === 'u') {
     const enviou = await mostrarVotantes({ enquete, copia, usuarioId: interacao.user.id });
     await interacao.reply({
-      content: enviou ? emojiDiscord('checkboxcirclefill') + ' Lista enviada.\n-# Confira os votos no chat.' : `${emojiDiscord('forbidline')} Você acabou de consultar os votos.\n-# Aguarde 1 minuto para ver a lista de novo.`,
+      content: enviou ? emojiDiscord('checkboxcirclefill') + ' Lista enviada.\n-# Confira os votos no chat.' : `${emojiDiscord('closecirclefill')} Você acabou de consultar os votos.\n-# Aguarde 1 minuto para ver a lista de novo.`,
       ephemeral: true
     });
     return;
@@ -372,10 +372,6 @@ function iniciarEnquetes() {
   return timer;
 }
 
-async function enqueteAtivaDoUsuario(plataforma, usuarioId) {
-  return Enquete.exists({ 'criador.plataforma': plataforma, 'criador.id': String(usuarioId), encerrada: false });
-}
-
 module.exports = {
   criarEnquete,
   tratarReacaoEnquete,
@@ -384,6 +380,5 @@ module.exports = {
   atualizarCopias,
   encerrarVencidas,
   iniciarEnquetes,
-  enqueteAtivaDoUsuario,
   contarVotos
 };

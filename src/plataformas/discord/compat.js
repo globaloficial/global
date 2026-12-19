@@ -7,6 +7,9 @@ const { FLAG_COMPONENTES_V2, montarComponentes, linhas } = require('./componente
 const SEM_MENCOES = { parse: [], repliedUser: false };
 
 function normalizarResposta(conteudo) {
+  if (typeof conteudo === 'string' && conteudo.startsWith('-# **Dica:** ')) {
+    return { content: conteudo, allowedMentions: SEM_MENCOES };
+  }
   const opcoes = typeof conteudo === 'string' ? { content: conteudo } : { ...conteudo };
   if (typeof conteudo === 'string' && /^<:\w+:\d+> [^\n]+\n-# /.test(conteudo)) {
     return { content: textoDoBotParaDiscord(conteudo), allowedMentions: SEM_MENCOES };

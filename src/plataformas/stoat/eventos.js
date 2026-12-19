@@ -1,3 +1,4 @@
+const { APRESENTACAO } = require('../../util/respostas');
 const { espelharReacao, removerReacao } = require('../../services/reacoes');
 const { PREFIXO } = require('../../config');
 const Guild = require('../../models/Guild');
@@ -56,7 +57,7 @@ async function aoCriarMensagem(raw) {
 
   if (conteudo === `<@${dados.meuId()}>`) {
     log.info('MENCAO', descreverContexto(message));
-    await message.channel.send(`Olá, eu sou o **Global**, eu conecto comunidades através de um chat global e o meu prefixo é \`${PREFIXO}\`.`);
+    await message.channel.send(APRESENTACAO);
     return;
   }
 

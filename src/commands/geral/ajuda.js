@@ -1,7 +1,6 @@
 const { PREFIXO } = require('../../config');
 const { gerarAjuda } = require('../../util/render/ajuda');
-
-const LINK = '[Ver todos os comandos](<https://globalbot.site/comandos>)';
+const { enviarDica } = require('../../util/respostas');
 
 function comandos(plataforma) {
   const discord = plataforma === 'discord';
@@ -35,17 +34,16 @@ module.exports = {
 
   async execute(message) {
     const grupos = comandos(message.plataforma);
-    const guia = message.plataforma === 'discord' ? '/ponte ajuda' : `${PREFIXO}ponte ajuda`;
-    const rodape = `-# ${LINK} · Guia de pontes em \`${guia}\``;
     try {
       const data = gerarAjuda(grupos);
-      await message.reply({ content: rodape, files: [{ name: 'ajuda.png', data }] });
+      await message.reply({ files: [{ name: 'ajuda.png', data }] });
     } catch {
       const texto = grupos.map(({ titulo, itens }) => [
         `**${titulo}**`,
         ...itens.map(([nome, descricao]) => `\`${nome}\` — ${descricao}`)
       ].join('\n')).join('\n\n');
-      await message.reply(`${texto}\n\n${rodape}`);
+      await message.reply(texto);
     }
+    await enviarDica(message, 'Acesse o [site](<https://globalbot.site>) do Global para acessar todos os comandos.');
   }
 };

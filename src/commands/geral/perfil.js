@@ -8,7 +8,7 @@ const { totalMensagens, servidorMaisAtivo } = require('../../services/perfilDado
 const { gerarCardPerfil } = require('../../util/render/cardPerfil');
 const { extrairId } = require('../../util/ids');
 const { log } = require('../../util/logger');
-const { erro, espera } = require('../../util/respostas');
+const { erro, espera, enviarDica } = require('../../util/respostas');
 
 const cooldownPerfil = new Map();
 
@@ -75,6 +75,8 @@ module.exports = {
     } catch (e) {
       log.error('PERFIL', `Falha ao gerar o perfil de ${alvo.id}`, e);
       await message.reply(erro('Não consegui gerar o perfil.', 'Tente novamente em instantes.'));
+      return;
     }
+    await enviarDica(message, 'Acesse a [dashboard](<https://globalbot.site/dashboard>) do Global para editar as suas badges e sincronizar as suas informações com sua conta do Discord!');
   }
 };

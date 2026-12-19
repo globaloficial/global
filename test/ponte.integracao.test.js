@@ -317,9 +317,11 @@ test('ponte mostra o guia sem pontes e mantém a ajuda acessível após conectar
 
   await comando.execute(msg, ['ajuda']);
   assert.ok(guia.data.equals(msg.respostas[3].files[0].data));
+  msg.channel.send = msg.reply;
   await require('../src/commands/geral/ajuda').execute(msg);
   assert.equal(msg.respostas[4].files[0].name, 'ajuda.png');
-  assert.ok(msg.respostas[4].content.includes('g.ponte ajuda'));
+  assert.equal(msg.respostas[4].content, undefined);
+  assert.match(msg.respostas[5], /^-# .*globalbot\.site/);
 });
 
 test('Fluxer responde à imagem com a tabela e limita a uma resposta a cada cinco segundos', async () => {

@@ -19,8 +19,7 @@ const UNICODE_POR_NOME = {
   imagefill: '🖼️',
   earthline1: '🌍',
   heart2fill: '❤️',
-  brushaifill: '✨',
-  forbidline: '🚫'
+  brushaifill: '✨'
 };
 
 const COMANDOS_SLASH = new Set(['ping', 'ajuda', 'botinfo', 'conectar', 'desconectar', 'pausar', 'retomar', 'config', 'automod', 'ponte', 'perfil', 'atualizar']);
