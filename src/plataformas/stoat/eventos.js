@@ -29,7 +29,6 @@ const COMANDOS_STOAT = new Set([
   'botinfo', 'global',
   'ping',
   'perfil', 'profile',
-  'destacar', 'selecionar',
   'report', 'denunciar',
   'ajuda', 'help', 'comandos',
   'enquete', 'poll',

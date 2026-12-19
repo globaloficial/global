@@ -23,7 +23,7 @@ const UNICODE_POR_NOME = {
   forbidline: '🚫'
 };
 
-const COMANDOS_SLASH = new Set(['ping', 'ajuda', 'botinfo', 'conectar', 'desconectar', 'pausar', 'retomar', 'config', 'automod', 'ponte', 'perfil', 'destacar', 'atualizar']);
+const COMANDOS_SLASH = new Set(['ping', 'ajuda', 'botinfo', 'conectar', 'desconectar', 'pausar', 'retomar', 'config', 'automod', 'ponte', 'perfil', 'atualizar']);
 
 const EMOJI_PERSONALIZADO = /<a?:([\w~]+):\d+>/g;
 const EMOJI_PERSONALIZADO_UNICO = /^<a?:([\w~]+):\d+>$/;

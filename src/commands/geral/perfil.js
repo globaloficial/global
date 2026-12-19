@@ -3,7 +3,7 @@ const { obterPlataforma, nomeDoServidor } = require('../../plataformas');
 const { discordClient } = require('../../lib/discordClient');
 const { COOLDOWN_PERFIL } = require('../../config');
 const User = require('../../models/User');
-const { badgesDoUsuario, badgeAtiva } = require('../../services/badges');
+const { badgesDoUsuario } = require('../../services/badges');
 const { totalMensagens, servidorMaisAtivo } = require('../../services/perfilDados');
 const { gerarCardPerfil } = require('../../util/render/cardPerfil');
 const { extrairId } = require('../../util/ids');
@@ -62,7 +62,6 @@ module.exports = {
         displayName: alvo.globalName || alvo.username,
         avatar: alvo.displayAvatarURL({ size: 256, extension: 'png' }),
         badges: badgesDoUsuario(usuario),
-        selectedBadge: badgeAtiva(usuario),
         mensagens,
         contaCriada: alvo.createdTimestamp,
         servidor,

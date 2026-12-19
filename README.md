@@ -96,7 +96,7 @@ No Discord os comandos também existem como slash. É preciso ter a permissão <
 | `g.config` | Mostra o estado da conexão, do webhook e dos filtros |
 | `g.automod` | Ajusta os filtros automáticos |
 | `g.ponte` | Cria e gerencia pontes privadas |
-| `g.perfil` · `g.destacar` | Perfil do usuário e destaque de mensagens |
+| `g.perfil` | Perfil do usuário e suas badges |
 | `g.report` | Envia uma mensagem para a moderação |
 | `g.botinfo` · `g.ping` · `g.ajuda` | Informações, latência e lista de comandos |
 
