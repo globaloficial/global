@@ -24,12 +24,6 @@ const LIMITES = {
   imagemBytes: 2.5 * 1024 * 1024
 };
 
-const ASSINATURAS = [
-  { tipo: 'image/png', confere: (b) => b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
-  { tipo: 'image/jpeg', confere: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  { tipo: 'image/webp', confere: (b) => b.length > 12 && b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' }
-];
-
 function ehAutor(usuario) {
   return Boolean(usuario) && ((usuario.plataforma === 'fluxer' && ehDev(usuario.id)) || AUTORES_ATUALIZACOES.includes(`${usuario.plataforma}:${usuario.id}`));
 }
@@ -75,17 +69,12 @@ function lerTag(valor) {
   return valor;
 }
 
-function lerImagem(valor) {
-  const encontrado = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(valor || ''));
-  if (!encontrado) throw new ErroPainel(400, 'Envie uma imagem PNG, JPG ou WebP');
-
-  const dados = Buffer.from(encontrado[1], 'base64');
+function lerImagem(dados) {
+  if (!Buffer.isBuffer(dados) || dados.length < 24 ||
+      !dados.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ||
+      dados.toString('ascii', 12, 16) !== 'IHDR') throw new ErroPainel(400, 'Envie uma imagem PNG');
   if (dados.length > LIMITES.imagemBytes) throw new ErroPainel(413, 'A imagem passa de 2,5 MB');
-
-  const assinatura = ASSINATURAS.find((item) => item.confere(dados));
-  if (!assinatura) throw new ErroPainel(400, 'Envie uma imagem PNG, JPG ou WebP');
-
-  return { tipo: assinatura.tipo, dados };
+  return { tipo: 'image/png', dados };
 }
 
 async function proximoNumero() {

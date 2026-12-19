@@ -14,7 +14,19 @@ const atualizacoes = require('../atualizacoes');
 const limiteExcedido = criarLimitador({ maximo: 90 });
 const limiteEscrita = criarLimitador({ maximo: 20 });
 
-function lerCorpo(req, limite = LIMITES.corpoBytes) {
+async function lerCapa(bytes, tipo) {
+  try {
+    const form = await new Response(bytes, { headers: { 'Content-Type': tipo } }).formData();
+    const imagem = form.get('imagem');
+    const dados = JSON.parse(form.get('dados'));
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados) || imagem?.type !== 'image/png') throw new Error();
+    return { ...dados, imagem: Buffer.from(await imagem.arrayBuffer()) };
+  } catch {
+    throw new ErroPainel(400, 'Envie uma capa PNG e os dados da atualização.');
+  }
+}
+
+function lerCorpo(req, limite = LIMITES.corpoBytes, capa = false) {
   return new Promise((resolve, reject) => {
     let tamanho = 0;
     const partes = [];
@@ -32,7 +44,9 @@ function lerCorpo(req, limite = LIMITES.corpoBytes) {
     req.on('end', () => {
       if (!partes.length) return resolve({});
       try {
-        resolve(JSON.parse(Buffer.concat(partes).toString('utf8')));
+        const bytes = Buffer.concat(partes);
+        if (capa) return resolve(lerCapa(bytes, req.headers['content-type']));
+        resolve(JSON.parse(bytes.toString('utf8')));
       } catch {
         reject(new ErroPainel(400, 'JSON inválido'));
       }
@@ -167,8 +181,10 @@ async function tratarRotaDash(req, res, url) {
     if (partes[1] === 'eu' && req.method === 'GET') {
       return json(res, 200, { logado: true, usuario: { ...identidade, equipe: usuario.equipe, atualizacoes: atualizacoes.ehAutor(usuario) } });
     }
+    const capa = /^multipart\/form-data;/i.test(req.headers['content-type'] || '');
+    if (capa && (partes[1] !== 'atualizacoes' || !atualizacoes.ehAutor(usuario))) throw new ErroPainel(403, 'Sem permissão para enviar capas');
     const limiteCorpo = partes[1] === 'atualizacoes' ? 4 * 1024 * 1024 : LIMITES.corpoBytes;
-    const corpo = req.method === 'GET' || req.method === 'DELETE' ? {} : await lerCorpo(req, limiteCorpo);
+    const corpo = req.method === 'GET' || req.method === 'DELETE' ? {} : await lerCorpo(req, limiteCorpo, capa);
 
     if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) throw new ErroPainel(400, 'Dados inválidos');
     if (partes[1] === 'perfil') {

@@ -110,3 +110,32 @@ test('chat mantém no máximo cem mensagens e exclui pontes privadas', async () 
   assert.equal(aoVivo.listar()[0].id, '104');
   await assert.rejects(aoVivo.moderar(pessoa, '104', 'banir', {}), { status: 403 });
 });
+
+test('a capa da atualização é recebida como arquivo PNG somente de autores', async t => {
+  const Atualizacao = require('../src/models/Atualizacao');
+  const Contador = require('../src/models/Contador');
+  const autor = { ...pessoa, id: require('../src/config').DONO_ID };
+  const autenticado = sessao.criarSessao(autor).split(';')[0];
+  const png = require('node:fs').readFileSync(require.resolve('../src/assets/icons/link.png'));
+  const criar = Atualizacao.create;
+  t.after(() => { Atualizacao.create = criar; });
+  Atualizacao.create = async item => item;
+  t.mock.method(Contador, 'findOneAndUpdate', async () => ({ valor: 1 }));
+
+  async function enviar(session, dados) {
+    const form = new FormData();
+    form.append('dados', JSON.stringify({ titulo: 'Teste', descricao: 'Post', tag: 'site', publicado: false }));
+    form.append('imagem', new Blob([dados], { type: 'image/png' }), 'capa.png');
+    const envio = new Response(form);
+    const req = Readable.from([Buffer.from(await envio.arrayBuffer())]);
+    req.headers = { cookie: session, origin: SITE, 'content-type': envio.headers.get('content-type') };
+    req.method = 'POST';
+    const res = { writeHead(status) { this.status = status; }, end() {} };
+    await tratarRotaDash(req, res, new URL('/dash/atualizacoes', SITE));
+    return res.status;
+  }
+
+  assert.equal(await enviar(cookie, png), 403);
+  assert.equal(await enviar(autenticado, 'inválida'), 400);
+  assert.equal(await enviar(autenticado, png), 201);
+});
