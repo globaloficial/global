@@ -98,7 +98,7 @@ async function gerarReacoes({ pessoas, previa, total, pagina, paginas, comando }
     texto(ctx, `Responda à mensagem original com ${comando} ${proxima} para ver a página ${proxima}.`, 48, 690, legenda);
     texto(ctx, `${pagina} / ${paginas}`, 1232, 690, { ...destaque, alinhar: 'right' });
   }
-  return canvas.toBuffer('image/png');
+  return canvas.encode('png');
 }
 
 module.exports = { gerarReacoes };

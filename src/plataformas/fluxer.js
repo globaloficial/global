@@ -1,3 +1,4 @@
+const { reagir: reagirEnquete } = require('../services/controlePainel');
 const { client } = require('../lib/client');
 const { MODO_ENVIO } = require('../config');
 const { log, errMsg } = require('../util/logger');
@@ -178,13 +179,7 @@ async function enviarEnquete(canalId, embed, extras) {
     }
   }
   if (!enviada) enviada = await enviarMensagem(canalId, extras.resultado ? { content: extras.resultado.resumo } : { embeds: [embed] });
-  for (const emoji of extras.reacoes || []) {
-    try {
-      await enviada.react(emoji);
-    } catch (e) {
-      log.warn('ENQUETE', `Não consegui reagir com ${emoji} no canal ${canalId}: ${errMsg(e)}`);
-    }
-  }
+  await reagirEnquete('fluxer', canalId, enviada.id, extras.reacoes || [], (emoji) => enviada.react(emoji));
   return { msgId: enviada.id };
 }
 

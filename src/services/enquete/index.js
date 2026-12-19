@@ -1,3 +1,4 @@
+const { imagem } = require('../imagens');
 const { emojiDiscord } = require('../../plataformas/discord/emojis');
 const { gerarEnquete } = require('../../util/render/enquete');
 const Enquete = require('../../models/Enquete');
@@ -118,7 +119,8 @@ async function enviarParaDestino(destino, enquete, specs) {
 
 async function imagemDaEnquete(enquete, contagem, encerrada = false) {
   try {
-    return await gerarEnquete(enquete, contagem, encerrada);
+    const dados = [enquete._id, enquete.ultimoVoto, contagem, encerrada];
+    return await imagem('enquete', dados, 0, () => gerarEnquete(enquete, contagem, encerrada));
   } catch (e) {
     log.warn('ENQUETE', `Falha ao gerar imagem: ${errMsg(e)}`);
     return null;
@@ -210,13 +212,24 @@ function removerVoto({ enquete, plataforma, usuarioId, indice }) {
 
 function agendarAtualizacao(enqueteId) {
   const chave = String(enqueteId);
-  if (atualizacoes.has(chave)) return;
-  const timer = setTimeout(() => {
-    atualizacoes.delete(chave);
-    atualizarCopias(enqueteId).catch((e) => log.error('ENQUETE', 'Erro ao atualizar enquete', e));
+  const pendente = atualizacoes.get(chave);
+  if (pendente) {
+    if (pendente.executando) pendente.repetir = true;
+    return;
+  }
+  const lote = { executando: false, repetir: false, timer: null };
+  lote.timer = setTimeout(async () => {
+    lote.executando = true;
+    try {
+      await atualizarCopias(enqueteId);
+    } catch (e) {
+      log.error('ENQUETE', 'Erro ao atualizar enquete', e);
+    } finally {
+      if (atualizacoes.delete(chave) && lote.repetir) agendarAtualizacao(enqueteId);
+    }
   }, ATRASO_ATUALIZACAO_MS);
-  if (timer.unref) timer.unref();
-  atualizacoes.set(chave, timer);
+  lote.timer.unref();
+  atualizacoes.set(chave, lote);
 }
 
 function atualizarCopias(enqueteId) {
@@ -351,9 +364,9 @@ async function encerrarVencidas() {
     if (!prontas && !atrasada) continue;
     const reivindicada = await Enquete.findOneAndUpdate({ _id: enquete._id, encerrada: false }, { $set: { encerrada: true } }, { new: true }).lean();
     if (!reivindicada) continue;
-    const timer = atualizacoes.get(String(enquete._id));
-    if (timer) {
-      clearTimeout(timer);
+    const lote = atualizacoes.get(String(enquete._id));
+    if (lote) {
+      clearTimeout(lote.timer);
       atualizacoes.delete(String(enquete._id));
     }
     try {

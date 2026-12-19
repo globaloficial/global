@@ -1,3 +1,4 @@
+const { imagem } = require('../../services/imagens');
 const { createCanvas } = require('@napi-rs/canvas');
 const { PREFIXO } = require('../../config');
 const {
@@ -113,7 +114,12 @@ function lista(ctx, pontes) {
   });
 }
 
-async function gerarPainelPonte(servidor, pontes) {
+function gerarPainelPonte(servidor, pontes) {
+  const chave = pontes.length ? [servidor, pontes] : servidor.plataforma;
+  return imagem('ponte', chave, pontes.length ? 300000 : Infinity, () => desenharPonte(servidor, pontes));
+}
+
+async function desenharPonte(servidor, pontes) {
   const prefixo = servidor.plataforma === 'Discord' ? '/' : PREFIXO;
   const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');
@@ -129,7 +135,7 @@ async function gerarPainelPonte(servidor, pontes) {
   } else {
     ajuda(ctx, prefixo, servidor.plataforma === 'Stoat');
   }
-  return canvas.toBuffer('image/png');
+  return canvas.encode('png');
 }
 
 function iconeParticipante(ctx, foto, nome, x, y) {
@@ -146,7 +152,12 @@ function iconeParticipante(ctx, foto, nome, x, y) {
   ctx.restore();
 }
 
-async function gerarListaPonte(nome, codigo, participantes, pagina, total) {
+function gerarListaPonte(nome, codigo, participantes, pagina, total) {
+  const chave = [nome, codigo, participantes, pagina, total];
+  return imagem('listaPonte', chave, 300000, () => desenharLista(nome, codigo, participantes, pagina, total));
+}
+
+async function desenharLista(nome, codigo, participantes, pagina, total) {
   const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');
   ctx.scale(ESCALA, ESCALA);
@@ -183,7 +194,7 @@ async function gerarListaPonte(nome, codigo, participantes, pagina, total) {
     estado(ctx, p.status, dupla ? y - 13 : y, x + largura - 20);
   });
   escrever(ctx, 'Reaja com o ícone de comunidades para ver os servidores e canais desta ponte.', 48, 681, 21, FONTE_REGULAR, COR.mudo);
-  return canvas.toBuffer('image/png');
+  return canvas.encode('png');
 }
 
 module.exports = { gerarPainelPonte, gerarListaPonte };

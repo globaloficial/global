@@ -49,8 +49,8 @@ test('conectar, pausar, retomar e desconectar a conexão global do canal', async
   const { content, files } = c.respostas[0];
   assert.ok(content.includes('https://globalbot.site/dashboard'));
   assert.equal(files[0].name, 'conectado.png');
-  assert.equal(files[0].data.readUInt32BE(16), 2560);
-  assert.equal(files[0].data.readUInt32BE(20), 1440);
+  assert.equal(files[0].data.readUInt32BE(16), 1600);
+  assert.equal(files[0].data.readUInt32BE(20), 900);
 
   await pausar.execute(c);
   conferirResposta(c.respostas[1], 'checkboxcirclefill', /Pausei/, /g\.retomar/);
@@ -120,4 +120,32 @@ test('conectar confirma em texto se o canal recusar a imagem', async () => {
   assert.match(c.respostas[0], /webhook/);
   assert.ok(c.respostas[0].includes('https://globalbot.site/dashboard'));
   assert.equal(H.dados.get('Guild').find((g) => g.guildId === 'g1').canalId, 'c1');
+});
+
+test('transferência exige comando exato, mesmo administrador e mesmo canal em até 30s', async (t) => {
+  await limpar();
+  const origem = ctx('gx', 'cx');
+  await conectar.execute(origem, ['->', 'exemplo']);
+  assert.equal(origem.respostas.length, 0);
+  await conectar.execute(origem);
+  const ativo = () => H.dados.get('Guild').find((g) => g.guildId === 'gx').canalId;
+  const destino = ctx('gx', 'cy');
+  const outro = ctx('gx', 'cy');
+  outro.author.id = 'outro';
+  const agora = Date.now();
+  const relogio = t.mock.method(Date, 'now', () => agora);
+  await conectar.execute(destino);
+  assert.match(destino.respostas[0], /<#cx>.*\n-# .*30 segundos/);
+  await conectar.execute(outro);
+  assert.equal(ativo(), 'cx');
+  await conectar.execute(ctx('gx', 'cz'));
+  await conectar.execute(destino);
+  assert.equal(ativo(), 'cx');
+  relogio.mock.mockImplementation(() => agora + 30001);
+  await conectar.execute(destino);
+  assert.equal(ativo(), 'cx');
+  await conectar.execute(ctx('gx', 'cy', false));
+  assert.equal(ativo(), 'cx');
+  await conectar.execute(destino);
+  assert.equal(ativo(), 'cy');
 });

@@ -62,8 +62,8 @@ test('criar, entrar, listar e sair de uma ponte', async () => {
   await comando.execute(b, ['listar']);
   assert.equal(envios.length, 1);
   const png = envios[0].files[0].data;
-  assert.equal(png.readUInt32BE(16), 2560);
-  assert.equal(png.readUInt32BE(20), 1440);
+  assert.equal(png.readUInt32BE(16), 1600);
+  assert.equal(png.readUInt32BE(20), 900);
   assert.equal(envios[0].content, undefined);
   assert.deepEqual(reacoes, ['communityfill:1583660143046955239']);
   const message = {
@@ -263,8 +263,8 @@ test('painel de pontes respeita permissões e envia a imagem nas três plataform
     const resposta = msg.respostas[0];
     const png = resposta.files[0].data;
     assert.equal(png.subarray(0, 4).toString('hex'), '89504e47');
-    assert.equal(png.readUInt32BE(16), 2560);
-    assert.equal(png.readUInt32BE(20), 1440);
+    assert.equal(png.readUInt32BE(16), 1600);
+    assert.equal(png.readUInt32BE(20), 900);
     if (plataforma === 'discord') {
       const payload = normalizarResposta(resposta);
       assert.equal(payload.files[0].attachment, png);

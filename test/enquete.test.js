@@ -131,8 +131,8 @@ test('enquete é enviada para todos os destinos com reações ou botões', async
   const fluxer = chamadas.find((c) => c.nome === 'fluxer');
   const discord = chamadas.find((c) => c.nome === 'discord');
   const stoat = chamadas.find((c) => c.nome === 'stoat');
-  assert.equal(fluxer.extras.imagem.readUInt32BE(16), 2560);
-  assert.equal(fluxer.extras.imagem.readUInt32BE(20), 1440);
+  assert.equal(fluxer.extras.imagem.readUInt32BE(16), 1600);
+  assert.equal(fluxer.extras.imagem.readUInt32BE(20), 900);
   assert.equal(discord.extras.imagem, fluxer.extras.imagem);
   assert.equal(stoat.extras.imagem, fluxer.extras.imagem);
   assert.equal(fluxer.extras.reacoes.length, 5);
@@ -227,8 +227,8 @@ test('encerra enquetes vencidas, atualiza a original e envia o resultado', async
   for (const { nome, extras } of resultados) {
     const copia = enquete.copias.find(c => c.plataforma === nome);
     const imagem = await loadImage(extras.imagem);
-    assert.equal(imagem.width, 2560);
-    assert.equal(imagem.height, 1440);
+    assert.equal(imagem.width, 1600);
+    assert.equal(imagem.height, 900);
     assert.equal(extras.resultado.legenda, '-# Enquete iniciada por [xMqR](https://fluxer.com/users/u1). Clique [aqui](' + visual.linkDaCopia(copia) + ') para saber mais.');
     assert.match(extras.resultado.resumo, /Gato · \*2\* votos/);
     assert.equal(extras.botoes, undefined);

@@ -28,7 +28,7 @@ function gerarAjuda(grupos) {
       texto(ctx, descricao, x, y + 86, { fonte: `23px ${FONTE_REGULAR}`, cor: COR.mudo });
     });
   });
-  return canvas.toBuffer('image/png');
+  return canvas.encode('png');
 }
 
 module.exports = { gerarAjuda };

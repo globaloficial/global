@@ -18,8 +18,8 @@ async function executar(plataforma) {
   assert.equal(resposta.files.length, 1);
   assert.equal(resposta.files[0].name, 'botinfo.png');
   const imagem = await loadImage(resposta.files[0].data);
-  assert.equal(imagem.width, 2560);
-  assert.equal(imagem.height, 1440);
+  assert.equal(imagem.width, 1600);
+  assert.equal(imagem.height, 900);
   const ctx = createCanvas(1280, 720).getContext('2d');
   ctx.drawImage(imagem, 0, 0, 1280, 720);
   return (x, y, w, h) => ctx.getImageData(x, y, w, h).data;
@@ -33,7 +33,7 @@ function foto(cor) {
   return canvas.toDataURL('image/png');
 }
 
-test('botinfo atualiza nome, avatar e mensagens a cada chamada', async (t) => {
+test('botinfo reaproveita o painel por 60s e atualiza nome, avatar e mensagens ao expirar', async (t) => {
   let total = 1;
   const chamadas = [];
   t.mock.method(MensagemGlobal, 'countDocuments', async () => total);
@@ -43,8 +43,13 @@ test('botinfo atualiza nome, avatar e mensagens a cada chamada', async (t) => {
       return { globalName: 'Nome ' + total, displayAvatarURL: () => foto(total === 1 ? 'red' : 'blue') };
     }
   };
+  const agora = Date.now();
+  const relogio = t.mock.method(Date, 'now', () => agora);
   const antes = await executar('fluxer');
   total++;
+  await executar('fluxer');
+  assert.equal(chamadas.length, 4);
+  relogio.mock.mockImplementation(() => agora + 60001);
   const depois = await executar('fluxer');
   assert.equal(chamadas.length, 8);
   assert.deepEqual(chamadas[4], [DONO_ID, { force: true }]);

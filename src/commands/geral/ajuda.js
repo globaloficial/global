@@ -1,3 +1,4 @@
+const { imagem } = require('../../services/imagens');
 const { PREFIXO } = require('../../config');
 const { gerarAjuda } = require('../../util/render/ajuda');
 const { enviarDica } = require('../../util/respostas');
@@ -27,7 +28,12 @@ function comandos(plataforma) {
   ];
 }
 
+function painel(grupos) {
+  return imagem('ajuda', grupos, Infinity, () => gerarAjuda(grupos));
+}
+
 module.exports = {
+  preparar: (plataforma) => painel(comandos(plataforma)),
   name: 'ajuda',
   aliases: ['help', 'comandos'],
   description: 'Mostra os comandos básicos do Global.',
@@ -35,7 +41,7 @@ module.exports = {
   async execute(message) {
     const grupos = comandos(message.plataforma);
     try {
-      const data = gerarAjuda(grupos);
+      const data = await painel(grupos);
       await message.reply({ files: [{ name: 'ajuda.png', data }] });
     } catch {
       const texto = grupos.map(({ titulo, itens }) => [

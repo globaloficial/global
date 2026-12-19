@@ -86,3 +86,46 @@ test('painel em imagem abre com reações personalizadas e muda a config ao reag
   assert.equal(await reagir(canal.enviadas[3], '1562606683371339784'), true);
   assert.equal((await Guild.findOne({ guildId: 'g1' })).ocultarServidor, true);
 });
+
+test('uma reação recusada mantém o painel e tenta as demais sem publicar embeds', async () => {
+  const canal = canalFalso();
+  const enviar = canal.send;
+  canal.send = async (conteudo) => {
+    const mensagem = await enviar(conteudo);
+    const reagir = mensagem.react;
+    mensagem.react = async (emoji) => {
+      if (emoji.startsWith('imagecircle')) throw Object.assign(new Error('Sem acesso'), { status: 403 });
+      return reagir(emoji);
+    };
+    return mensagem;
+  };
+  await comando.execute(mensagemDe('admin', canal));
+  assert.equal(canal.enviadas.length, 1);
+  assert.equal(canal.enviadas[0].apagada, false);
+  assert.equal(canal.enviadas[0].reacoes.length, 3);
+  assert.ok(canal.enviadas[0].conteudo.files);
+});
+
+test('cliques simultâneos editam o mesmo painel sem reenviar as reações', async () => {
+  const api = H.criarApi();
+  H.instalarApi(api);
+  const canal = canalFalso();
+  await comando.execute(mensagemDe('admin', canal));
+  const message = canal.enviadas[0];
+  const removidas = [];
+  const imagens = [];
+  message.removeReaction = async (emoji) => removidas.push(emoji);
+  api.cliente.rest.patch = async (rota, { files }) => {
+    assert.equal(rota, '/channels/c1/messages/p1');
+    imagens.push(files[0].data);
+  };
+  await Promise.all(['1569877160041132032', '1562606683371339784'].map(id =>
+    tratarReacaoPainel({ userId: 'admin', emoji: { id }, message, messageId: message.id, channel: canal })
+  ));
+  assert.equal(canal.enviadas.length, 1);
+  assert.equal(message.apagada, false);
+  assert.equal(message.reacoes.length, 4);
+  assert.equal(removidas.length, 2);
+  assert.equal(imagens.length, 2);
+  assert.notDeepEqual(imagens[0], imagens[1]);
+});

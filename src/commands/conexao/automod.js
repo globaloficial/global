@@ -36,7 +36,7 @@ module.exports = {
       if (!(await abrirPainel(message, 'automod', gId))) {
         await message.reply(erro(
           'Não consegui abrir o painel',
-          'Permita enviar mensagens, anexar arquivos, adicionar reações e gerenciar mensagens.'
+          'Tente de novo em instantes ou acesse a [dashboard](<https://globalbot.site/dashboard>).'
         ));
       }
       return;

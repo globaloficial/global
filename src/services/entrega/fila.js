@@ -1,3 +1,4 @@
+const { contar } = require('../desempenho');
 const { log } = require('../../util/logger');
 const { ehRateLimit, definirContadorRelays } = require('../../util/ratelimit');
 
@@ -23,7 +24,7 @@ function statusDe(e) {
 }
 
 function lerRateLimit(e) {
-  if (!ehRateLimit(e)) return null;
+  if (!ehRateLimit(e) && statusDe(e) !== 429) return null;
   const segundos = [e?.retryAfter, e?.retry_after, e?.data?.retry_after, e?.rawError?.retry_after]
     .map(Number)
     .find((n) => Number.isFinite(n) && n >= 0);
@@ -50,11 +51,12 @@ function criarJob(fn, prioridade, dedupe, idempotente) {
 }
 
 function filaDoJob(destino, job) {
+  if (job.prioridade === 'baixa') return destino.baixa;
   return job.prioridade === 'alta' ? destino.alta : destino.normal;
 }
 
 function temPendente(destino) {
-  return destino.alta.length > 0 || destino.normal.length > 0;
+  return destino.alta.length > 0 || destino.normal.length > 0 || destino.baixa.length > 0;
 }
 
 function escolherJob(destino) {
@@ -64,7 +66,7 @@ function escolherJob(destino) {
     return destino.alta.shift();
   }
   destino.altasSeguidas = 0;
-  return destino.normal.shift() || destino.alta.shift();
+  return destino.normal.shift() || destino.alta.shift() || destino.baixa.shift();
 }
 
 function criarFila(opcoes = {}) {
@@ -114,6 +116,7 @@ function criarFila(opcoes = {}) {
         chave,
         alta: [],
         normal: [],
+        baixa: [],
         pendentesPorDedupe: new Map(),
         emVoo: false,
         pausadoAte: 0,
@@ -184,7 +187,13 @@ function criarFila(opcoes = {}) {
       if (globalPausadoAte > agora) {
         proximo = globalPausadoAte - agora;
       } else {
-        for (const destino of [...destinos.values()]) {
+        const prontos = [];
+        const secundarios = [];
+        for (const destino of destinos.values()) {
+          if (destino.alta.length || destino.normal.length) prontos.push(destino);
+          else secundarios.push(destino);
+        }
+        for (const destino of prontos.concat(secundarios)) {
           if (destino.emVoo) continue;
           if (!temPendente(destino)) {
             if (destino.pausadoAte <= agora) destinos.delete(destino.chave);
@@ -233,7 +242,7 @@ function criarFila(opcoes = {}) {
 
     let descartados = 0;
     for (const destino of destinos.values()) {
-      for (const faixa of [destino.alta, destino.normal]) {
+      for (const faixa of [destino.alta, destino.normal, destino.baixa]) {
         for (const job of faixa.splice(0)) {
           pendentes--;
           descartados++;
@@ -261,6 +270,7 @@ function criarFila(opcoes = {}) {
 
   function tratarRateLimit(destino, job, erro, limite) {
     metricas.rate429++;
+    contar('rate429');
     reduzirTaxa(Date.now());
     logar429(destino.chave, limite, job, erro);
 
@@ -335,7 +345,6 @@ function criarFila(opcoes = {}) {
   }
 
   function enfileirar(chave, fn, opcoesJob = {}) {
-    const destino = destinoDe(String(chave));
     const { prioridade = 'normal', dedupe = null, idempotente = false } = opcoesJob;
 
     if (bloqueadoAte > Date.now()) {
@@ -343,6 +352,11 @@ function criarFila(opcoes = {}) {
       return Promise.reject(bloqueio);
     }
 
+    if (prioridade === 'baixa' && pendentes >= 250) {
+      contar('filaCheia');
+      return Promise.reject(new Error('Fila de entrega ocupada'));
+    }
+    const destino = destinoDe(String(chave));
     if (dedupe) {
       const existente = destino.pendentesPorDedupe.get(dedupe);
       if (existente) {

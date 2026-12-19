@@ -53,7 +53,16 @@ async function main(token) {
   await recarregarPalavras();
 
   iniciarLimpezaMensagens();
-  carregarComandos();
+  const comandos = carregarComandos();
+  const { gerarPainelPonte } = require('./src/util/render/painelPonte');
+  for (const plataforma of ['Fluxer', 'Discord', 'Stoat']) {
+    const tarefas = [
+      comandos.get('ajuda')?.preparar(plataforma.toLowerCase()),
+      comandos.get('conectar')?.preparar(plataforma.toLowerCase()),
+      gerarPainelPonte({ plataforma }, [])
+    ];
+    await Promise.all(tarefas).catch((e) => log.warn('IMAGENS', 'Falha ao preparar imagens: ' + e.message));
+  }
   registrarEventos();
   registrarSugestoes();
   iniciarEnquetes();

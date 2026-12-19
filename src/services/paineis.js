@@ -1,3 +1,4 @@
+const { atualizar } = require('./controlePainel');
 const { EmbedBuilder } = require('@fluxerjs/core');
 const { client } = require('../lib/client');
 const { lerConfig, gravarConfig } = require('./configAlvo');
@@ -208,18 +209,14 @@ async function arquivoDoPainel(tipo, config, plataforma, servidor, ponteId) {
     guildId: servidor?.id || config.guildId, plataforma, servidor,
     canal: canal && { id: canal.id || canal._id, name: canal.name }
   });
-  return { name: automod ? 'filtros.png' : 'configuracoes.png', data: await gerarPainelConfig(dados) };
+  return { name: automod ? 'filtros.png' : 'configuracoes.png', data: await gerarPainelConfig(dados, servidor?.id || config.guildId) };
 }
 
 async function respostaDiscord(tipo, config, servidor, userId, ponteId, legado = false) {
   const botoes = botoesDoPainel(tipo, userId, ponteId);
   if (!legado) {
-    try {
-      const arquivo = await arquivoDoPainel(tipo, config, 'discord', servidor, ponteId);
-      return { files: [arquivo], botoes };
-    } catch (e) {
-      log.warn('PAINEL', `Falha ao gerar imagem: ${errMsg(e)}`);
-    }
+    const arquivo = await arquivoDoPainel(tipo, config, 'discord', servidor, ponteId);
+    return { files: [arquivo], botoes };
   }
   return { embeds: TIPOS[tipo].embeds(config, 'discord'), botoes };
 }
@@ -227,42 +224,17 @@ async function respostaDiscord(tipo, config, servidor, userId, ponteId, legado =
 async function abrirPainel(message, tipo, guildId, ponteId = null) {
   if (!message.plataforma || message.plataforma === 'fluxer') {
     const abrir = tipo === 'automod' ? abrirPainelAutomodImagem : abrirPainelImagem;
-    if (await abrir(message, guildId, ponteId)) return true;
+    return abrir(message, guildId, ponteId);
   }
-  const definicao = TIPOS[tipo];
-  const atual = await lerConfig(guildId, ponteId);
-  if (message.plataforma === 'discord') {
-    try {
-      const resposta = await respostaDiscord(tipo, atual, message.guild, message.author.id, ponteId);
-      try {
-        await message.reply(resposta);
-      } catch (e) {
-        if (!resposta.files) throw e;
-        await message.reply(await respostaDiscord(tipo, atual, message.guild, message.author.id, ponteId, true));
-      }
-      return true;
-    } catch (e) {
-      log.error('PAINEL', `Falha ao publicar o painel ${tipo}: ${errMsg(e)}`, e);
-      return false;
-    }
-  }
-  if (message.plataforma === 'stoat') {
-    try {
-      const { abrirPainelStoat } = require('../plataformas/stoat/paineis');
-      return await abrirPainelStoat(message, tipo, atual, BOTOES[tipo].map((b) => b.chave), guildId, ponteId);
-    } catch (e) {
-      log.error('PAINEL', `Falha ao publicar o painel ${tipo}: ${errMsg(e)}`, e);
-      return false;
-    }
-  }
-  let painel = null;
   try {
-    painel = await message.channel.send({ embeds: definicao.embeds(atual || {}), allowedMentions: { parse: [] } });
-    await Painel.create({ messageId: String(painel.id), guildId: String(guildId), ponteId, userId: String(message.author.id), tipo });
-    for (const emoji of definicao.reacoes) await painel.react(emojiParaAPI(emoji));
-    return true;
+    const atual = await lerConfig(guildId, ponteId);
+    if (message.plataforma === 'discord') {
+      await message.reply(await respostaDiscord(tipo, atual, message.guild, message.author.id, ponteId));
+      return true;
+    }
+    const { abrirPainelStoat } = require('../plataformas/stoat/paineis');
+    return await abrirPainelStoat(message, tipo, atual, BOTOES[tipo].map((b) => b.chave), guildId, ponteId);
   } catch (e) {
-    if (painel && typeof painel.delete === 'function') await painel.delete().catch(() => {});
     log.error('PAINEL', `Falha ao publicar o painel ${tipo}: ${errMsg(e)}`, e);
     return false;
   }
@@ -323,11 +295,12 @@ async function tratarReacaoPainel(payload) {
     if (painel.tipo === 'listaponte') {
       return await responderLista(painel, 'fluxer', (dados) => message.reply(dados));
     }
-    if (painel.tipo === 'automodimagem') {
-      return await tratarReacaoAutomodImagem({ message, canal: payload.channel || null, painel, emoji });
-    }
-    if (painel.tipo === 'configimagem') {
-      return await tratarReacaoImagem({ message, canal: payload.channel || null, painel, emoji });
+    if (painel.tipo === 'automodimagem' || painel.tipo === 'configimagem') {
+      const tratar = painel.tipo === 'automodimagem' ? tratarReacaoAutomodImagem : tratarReacaoImagem;
+      return await atualizar(guildId, painel.ponteId, async () => {
+        if (!(await Painel.exists({ messageId }))) return false;
+        return tratar({ message, canal: payload.channel || null, painel, emoji });
+      });
     }
 
     const definicao = TIPOS[painel.tipo];

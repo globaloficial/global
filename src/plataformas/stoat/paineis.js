@@ -1,12 +1,12 @@
+const { atualizar, reagir } = require('../../services/controlePainel');
 const { reacaoStoat } = require('../../services/comunidadesPonte');
 const Painel = require('../../models/Painel');
-const { alterarPainelPorChave, arquivoDoPainel, embedConfig, embedAutomod } = require('../../services/paineis');
+const { alterarPainelPorChave, arquivoDoPainel } = require('../../services/paineis');
 const { log, errMsg } = require('../../util/logger');
 const api = require('./api');
 const dados = require('./dados');
 const { IDS } = require('./emojis');
 const { guildCompat, podeGerenciar } = require('./compat');
-const { embedsDoTexto } = require('./texto');
 
 const EMOJI_DA_CHAVE = {
   modo: 'chat1fill',
@@ -26,22 +26,10 @@ const CHAVE_DO_EMOJI = {
 
 async function publicarPainel(canalId, id, tipo, config, servidor, ponteId) {
   const enviar = (embeds) => id ? api.editarMensagem(canalId, id, { embeds }) : api.enviarMensagem(canalId, { embeds });
-  let media;
-  try {
-    const arquivo = await arquivoDoPainel(tipo, config, 'stoat', servidor, ponteId);
-    media = await api.enviarArquivo(arquivo.data, arquivo.name);
-  } catch (e) {
-    log.warn('PAINEL', `Falha ao enviar imagem: ${errMsg(e)}`);
-  }
-  if (media) {
-    try {
-      return await enviar([{ media }]);
-    } catch (e) {
-      if (![400, 403, 413, 415].includes(e.status)) throw e;
-    }
-  }
-  const montar = tipo === 'automod' ? embedAutomod : embedConfig;
-  return enviar(embedsDoTexto({ embeds: montar(config, 'stoat') }));
+  const arquivo = await arquivoDoPainel(tipo, config, 'stoat', servidor, ponteId);
+  const media = await api.enviarArquivo(arquivo.data, arquivo.name);
+  if (!media) throw new Error('Imagem indisponível');
+  return enviar([{ media }]);
 }
 
 async function abrirPainelStoat(message, tipo, config, chaves, guildId, ponteId = null) {
@@ -51,13 +39,12 @@ async function abrirPainelStoat(message, tipo, config, chaves, guildId, ponteId 
     await Painel.updateOne({ messageId }, {
       $set: { guildId: String(guildId), ponteId, userId: String(message.author.id), tipo }
     }, { upsert: true });
-    for (const chave of chaves) {
-      await api.reagirMensagem(message.channelId, messageId, IDS[EMOJI_DA_CHAVE[chave]]);
-    }
   } catch (e) {
     await api.apagarMensagem(message.channelId, messageId).catch(() => {});
     throw e;
   }
+  await reagir('stoat', message.channelId, messageId, chaves,
+    (chave) => api.reagirMensagem(message.channelId, messageId, IDS[EMOJI_DA_CHAVE[chave]]));
   return true;
 }
 
@@ -72,6 +59,10 @@ async function tratarReacaoPainelStoat(evento) {
   const servidor = await dados.obterServidor(painel.guildId).catch(() => null);
   if (!(await podeGerenciar(servidor, evento.user_id))) return false;
 
+  return atualizar(painel.guildId, painel.ponteId, () => alterar(evento, painel, chave, servidor));
+}
+
+async function alterar(evento, painel, chave, servidor) {
   const resultado = await alterarPainelPorChave(painel.tipo, chave, painel.guildId, painel.ponteId || null);
   if (!resultado) return false;
 
