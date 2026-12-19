@@ -12,6 +12,15 @@ const retomar = require('../src/commands/conexao/retomar');
 const desconectar = require('../src/commands/conexao/desconectar');
 const ponte = require('../src/commands/conexao/ponte');
 
+function conferirResposta(texto, emoji, mensagem, dica) {
+  const linhas = texto.split('\n');
+  assert.equal(linhas.length, 2);
+  assert.ok(linhas[0].startsWith(`<:${emoji}:`));
+  assert.match(linhas[0], mensagem);
+  assert.ok(linhas[1].startsWith('-# '));
+  assert.match(linhas[1], dica);
+}
+
 function ctx(guildId, canalId, podeGerenciar = true) {
   const respostas = [];
   return {
@@ -44,25 +53,28 @@ test('conectar, pausar, retomar e desconectar a conexão global do canal', async
   assert.equal(files[0].data.readUInt32BE(20), 1440);
 
   await pausar.execute(c);
-  assert.match(c.respostas[1], /Pausado com sucesso/);
+  conferirResposta(c.respostas[1], 'checkboxcirclefill', /Pausei/, /g\.retomar/);
   assert.equal(H.dados.get('Guild').find((g) => g.guildId === 'g1').pausado, true);
 
   await pausar.execute(c);
-  assert.match(c.respostas[2], /já está pausada/);
+  conferirResposta(c.respostas[2], 'errorwarningfill', /já está pausada/, /g\.retomar/);
 
   await retomar.execute(c);
-  assert.match(c.respostas[3], /Retomado com sucesso/);
+  conferirResposta(c.respostas[3], 'checkboxcirclefill', /Retomei/, /g\.pausar/);
+
+  await retomar.execute(c);
+  conferirResposta(c.respostas[4], 'errorwarningfill', /já está ativa/, /g\.pausar/);
 
   const outroCanal = ctx('g1', 'c9');
   await pausar.execute(outroCanal);
-  assert.match(outroCanal.respostas[0], /Eu vou pausar o vento\?/);
+  conferirResposta(outroCanal.respostas[0], 'closecirclefill', /não tem uma conexão/, /g\.ponte/);
 
   await desconectar.execute(c);
-  assert.match(c.respostas[4], /Desconectado com sucesso/);
+  conferirResposta(c.respostas[5], 'checkboxcirclefill', /Desconectei/, /g\.conectar/);
   assert.equal(H.dados.get('Guild').find((g) => g.guildId === 'g1').canalId, null);
 
   await desconectar.execute(c);
-  assert.match(c.respostas[5], /Eu vou desconectar o vento\?/);
+  conferirResposta(c.respostas[6], 'closecirclefill', /não tem uma conexão/, /g\.conectar/);
 });
 
 test('pausar e desconectar valem para a conexão privada do canal', async () => {
@@ -73,12 +85,12 @@ test('pausar e desconectar valem para a conexão privada do canal', async () => 
   assert.match(a.respostas[0], /Ponte Privada de Servidor g1/);
 
   await pausar.execute(a);
-  assert.match(a.respostas[1], /Conexão Privada/);
+  conferirResposta(a.respostas[1], 'checkboxcirclefill', /Conexão Privada/, /g\.retomar/);
   const [ativa] = await Ponte.find({}).lean();
   assert.equal(ativa.participantes[0].pausado, true);
 
   await desconectar.execute(a);
-  assert.match(a.respostas[2], /Desconectado com sucesso/);
+  conferirResposta(a.respostas[2], 'checkboxcirclefill', /Conexão Privada/, /g\.ponte/);
   assert.equal((await Ponte.find({}).lean()).length, 0);
 });
 
@@ -91,7 +103,7 @@ test('canal com conexão e sem permissão são recusados', async () => {
 
   const semPermissao = ctx('g1', 'c1', false);
   await pausar.execute(semPermissao);
-  assert.match(semPermissao.respostas[0], /Sem permissões, oh no\./);
+  conferirResposta(semPermissao.respostas[0], 'closecirclefill', /Gerenciar canais/, /administrador/);
 });
 
 test('conectar confirma em texto se o canal recusar a imagem', async () => {
