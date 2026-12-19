@@ -105,7 +105,7 @@ module.exports = {
     const pagina = Math.max(1, Math.min(paginas, parseInt(args[0], 10) || 1));
     const inicio = (pagina - 1) * POR_PAGINA;
     const pessoas = await Promise.all(linhas.slice(inicio, inicio + POR_PAGINA).map(perfil));
-    const comando = `${plataforma === 'discord' ? '/' : PREFIXO}verreacao`;
+    const comando = `${PREFIXO}verreacao`;
     const opcoes = { allowedMentions: { parse: [] } };
     try {
       const data = await gerarReacoes({

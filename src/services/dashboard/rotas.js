@@ -1,5 +1,8 @@
 const { DASH_SITE, LIMITES, suporteAtivo } = require('../suporte/config');
 const sessao = require('../suporte/sessao');
+const login = require('../suporte/login');
+const contas = require('./contas');
+const aoVivo = require('./aoVivo');
 const { criarLimitador } = require('../../util/limiteRequisicoes');
 const { log } = require('../../util/logger');
 const { ErroPainel } = require('./erros');
@@ -11,7 +14,21 @@ const atualizacoes = require('../atualizacoes');
 const limiteExcedido = criarLimitador({ maximo: 90 });
 const limiteEscrita = criarLimitador({ maximo: 20 });
 
-function lerCorpo(req, limite = LIMITES.corpoBytes) {
+async function lerCapa(bytes, tipo) {
+  try {
+    const form = await new Response(bytes, { headers: { 'Content-Type': tipo } }).formData();
+    const imagem = form.get('imagem');
+    const texto = form.get('dados');
+    if (typeof texto !== 'string' || !imagem || typeof imagem === 'string' || imagem.type !== 'image/png') throw new Error();
+    const dados = JSON.parse(texto);
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados)) throw new Error();
+    return { ...dados, imagem: Buffer.from(await imagem.arrayBuffer()) };
+  } catch {
+    throw new ErroPainel(400, 'Envie uma capa PNG e os dados da atualização.');
+  }
+}
+
+function lerCorpo(req, limite = LIMITES.corpoBytes, capa = false) {
   return new Promise((resolve, reject) => {
     let tamanho = 0;
     const partes = [];
@@ -29,7 +46,9 @@ function lerCorpo(req, limite = LIMITES.corpoBytes) {
     req.on('end', () => {
       if (!partes.length) return resolve({});
       try {
-        resolve(JSON.parse(Buffer.concat(partes).toString('utf8')));
+        const bytes = Buffer.concat(partes);
+        if (capa) return resolve(lerCapa(bytes, req.headers['content-type']));
+        resolve(JSON.parse(bytes.toString('utf8')));
       } catch {
         reject(new ErroPainel(400, 'JSON inválido'));
       }
@@ -81,6 +100,10 @@ async function rotaDeServidor(req, res, usuario, partes, corpo) {
   if (plataforma && id && !extra && req.method === 'PATCH') {
     return json(res, 200, await servidores.alterarServidor(usuario, plataforma, id, corpo));
   }
+  if (plataforma && id && extra === 'metricas' && req.method === 'GET') {
+    await servidores.abrirServidor(usuario, plataforma, id);
+    return json(res, 200, await require('./metricas').metricas(plataforma, id));
+  }
   if (plataforma && id && extra === 'logs' && req.method === 'GET') {
     return json(res, 200, { logs: await servidores.logsDoServidor(usuario, plataforma, id) });
   }
@@ -91,6 +114,13 @@ async function rotaDeServidor(req, res, usuario, partes, corpo) {
 async function rotaDaEquipe(req, res, usuario, partes, corpo) {
   const [, , recurso, tipo, id] = partes;
 
+  if (!usuario.equipe) throw new ErroPainel(403, 'Área restrita à equipe');
+  if (recurso === 'chat' && !tipo && req.method === 'GET') {
+    return json(res, 200, { mensagens: aoVivo.listar() });
+  }
+  if (recurso === 'chat' && tipo && id && req.method === 'POST') {
+    return json(res, 200, await aoVivo.moderar(usuario, tipo, id, corpo));
+  }
   if (recurso === 'servidores' && req.method === 'GET') {
     return json(res, 200, { servidores: await equipe.todosOsServidores(usuario) });
   }
@@ -132,31 +162,60 @@ async function tratarRotaDash(req, res, url) {
     return res.end();
   }
 
-  if (req.method !== 'GET' && req.headers.origin !== DASH_SITE) {
+  if ((req.headers.origin || req.method !== 'GET') && req.headers.origin !== DASH_SITE) {
     return json(res, 403, { erro: 'Origem não permitida' });
   }
 
   const partes = url.pathname.split('/').filter(Boolean);
-  const usuario = sessao.usuarioDaRequisicao(req);
-
+  const identidade = sessao.usuarioDaRequisicao(req);
   try {
-    if (partes[1] === 'eu' && req.method === 'GET') {
-      return json(res, 200, { logado: Boolean(usuario), usuario: usuario ? { ...usuario, atualizacoes: atualizacoes.ehAutor(usuario) } : null });
-    }
+    if (!identidade && partes[1] === 'eu' && req.method === 'GET') return json(res, 200, { logado: false });
     if (partes[1] === 'sair' && req.method === 'POST') {
+      login.pendente(sessao.idSessao(req), true);
       return json(res, 200, { ok: true }, { 'Set-Cookie': sessao.limparCookie(sessao.COOKIE_SESSAO) });
     }
-
-    if (!usuario) return json(res, 401, { erro: 'Faça login para continuar' });
-
-    const chave = `${usuario.plataforma}:${usuario.id}`;
+    if (!identidade) return json(res, 401, { erro: 'Faça login para continuar' });
+    const chave = `${identidade.plataforma}:${identidade.id}`;
     if (limiteExcedido(chave) || (req.method !== 'GET' && limiteEscrita(chave))) {
       return json(res, 429, { erro: 'Muitas requisições. Aguarde um instante.' });
     }
-
+    const usuario = await contas.carregar(identidade);
+    if (partes[1] === 'eu' && req.method === 'GET') {
+      return json(res, 200, { logado: true, usuario: { ...identidade, equipe: usuario.equipe, atualizacoes: atualizacoes.ehAutor(usuario) } });
+    }
+    const capa = /^multipart\/form-data;/i.test(req.headers['content-type'] || '');
+    if (capa && (partes[1] !== 'atualizacoes' || !atualizacoes.ehAutor(usuario))) throw new ErroPainel(403, 'Sem permissão para enviar capas');
     const limiteCorpo = partes[1] === 'atualizacoes' ? 4 * 1024 * 1024 : LIMITES.corpoBytes;
-    const corpo = req.method === 'GET' || req.method === 'DELETE' ? {} : await lerCorpo(req, limiteCorpo);
+    const corpo = req.method === 'GET' || req.method === 'DELETE' ? {} : await lerCorpo(req, limiteCorpo, capa);
 
+    if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) throw new ErroPainel(400, 'Dados inválidos');
+    if (partes[1] === 'perfil') {
+      const sid = sessao.idSessao(req);
+      const outra = usuario.plataforma === 'discord' ? 'fluxer' : 'discord';
+      if (req.method === 'GET') {
+        const visual = await contas.perfil(usuario.plataforma, usuario.id, usuario.conta, usuario.vinculo);
+        return json(res, 200, { ...visual, outra, conta: usuario.vinculo?.[outra] || null, confirmar: login.pendente(sid) });
+      }
+      if (req.method === 'PATCH') return json(res, 200, await contas.preferencias(usuario, corpo));
+      if (req.method === 'POST' && partes[2] === 'iniciar') {
+        if (usuario.vinculo) throw new ErroPainel(409, 'Já existe um vínculo');
+        login.pendente(sid, true);
+        const inicio = login.iniciarLogin(usuario.plataforma, 'confirmar', sid);
+        if (!inicio) throw new ErroPainel(503, 'Login indisponível');
+        return json(res, 200, { url: inicio.url }, { 'Set-Cookie': inicio.cookie });
+      }
+      if (req.method === 'POST' && partes[2] === 'vincular') {
+        const conta = login.pendente(sid, true);
+        if (!conta || corpo.id !== conta.id) throw new ErroPainel(409, 'Confirmação expirada');
+        await contas.vincular(usuario, conta);
+        return json(res, 200, { ok: true });
+      }
+      if (req.method === 'DELETE') {
+        login.pendente(sid, true);
+        await contas.desvincular(usuario);
+        return json(res, 200, { ok: true });
+      }
+    }
     if (partes[1] === 'servidores') return await rotaDeServidor(req, res, usuario, partes, corpo);
     if (partes[1] === 'equipe') return await rotaDaEquipe(req, res, usuario, partes, corpo);
     if (partes[1] === 'atualizacoes') return await rotaDeAtualizacoes(req, res, usuario, partes, corpo);

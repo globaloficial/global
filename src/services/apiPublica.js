@@ -8,7 +8,7 @@ const { log } = require('../util/logger');
 
 const ORIGENS = [...new Set([
   ...STATS_ORIGEM.split(',').map((origem) => origem.trim()).filter(Boolean),
-  'https://docs.globalbot.site'
+  'https://globalbot.site'
 ])];
 
 function cabecalhos(req) {

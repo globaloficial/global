@@ -25,7 +25,7 @@ for (const plataforma of ['fluxer', 'stoat', 'discord']) {
     });
     const nomes = Array.from(texto.split('-#')[0].matchAll(/`([^`]+)`/g), m => m[1]);
     assert.deepEqual(nomes, plataforma === 'discord'
-      ? ['/perfil', 'g.verreacao', 'g.enquete', '/botinfo', '/conectar', '/config', '/automod', '/ponte']
+      ? ['/perfil', 'g.verreacao', 'g.enquete', 'g.report', '/conectar', '/config', '/automod', '/ponte']
       : ['g.perfil', 'g.verreacao', 'g.enquete', 'g.report', 'g.conectar', 'g.config', 'g.automod', 'g.pontes']);
   });
 }

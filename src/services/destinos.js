@@ -122,6 +122,7 @@ async function carregarDestinosAtivos() {
       webhookId: g.webhookId || null,
       webhookToken: g.webhookToken || null,
       webhookCanalId: g.webhookCanalId || null,
+      layout: g.layout,
       modoEnvio: g.modoEnvio || null,
       ocultarInfoRecebida: !!g.ocultarInfoRecebida
     }));

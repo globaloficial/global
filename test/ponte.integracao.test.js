@@ -65,7 +65,7 @@ test('criar, entrar, listar e sair de uma ponte', async () => {
   assert.equal(png.readUInt32BE(16), 2560);
   assert.equal(png.readUInt32BE(20), 1440);
   assert.equal(envios[0].content, undefined);
-  assert.equal(reacoes.length, 1);
+  assert.deepEqual(reacoes, ['communityfill:1583660143046955239']);
   const message = {
     id: 'lista-discord', guildId: 'g3',
     guild: { members: { fetch: async () => ({ permissions: { has: () => true } }) } },
@@ -73,6 +73,7 @@ test('criar, entrar, listar e sair de uma ponte', async () => {
   };
   await reacaoDiscord({ message, emoji: { id: reacoes[0].split(':')[1] } }, { id: DONO_ID });
   const embed = envios[1].embeds[0];
+  assert.match(embed.description, /<:communityfill:1583660143046955239>/);
   assert.equal(embed.color, 0x050506);
   assert.match(embed.description, /Comunidades da Ponte __Amigos__/);
   assert.equal(embed.fields.length, 2);
@@ -373,9 +374,12 @@ test('Stoat responde à imagem de cada ponte com a embed da comunidade correspon
   await comando.execute(msg, ['listar']);
   assert.equal(envios.length, 2);
   assert.equal(reacoes.length, 2);
+  assert.equal(reacoes[0].emoji_id, '01MA5ZDQJXFD7RRR6AHRBME5GZ');
+  reacoes[0].emoji_id = require('../src/plataformas/stoat/emojis').IDS.groupfill;
   for (const evento of reacoes) await reacaoStoat(evento);
   assert.equal(respostas.length, 2);
   assert.equal(respostas[1].embeds[0].colour, '#050506');
+  assert.match(respostas[1].embeds[0].description, /:01MA5ZDQJXFD7RRR6AHRBME5GZ:/);
   assert.match(respostas[1].embeds[0].description, /__segundo__/);
   assert.match(respostas[1].embeds[0].description, /#segundo/);
   assert.deepEqual(respostas[1].replies, [{ id: 'stoat-2', mention: false }]);

@@ -17,7 +17,7 @@ async function medirApi(plataforma) {
 
 function medirGateway(plataforma) {
   const discord = plataforma === 'discord';
-  if (plataforma === 'stoat') return null;
+  if (plataforma === 'stoat') return require('../../plataformas/stoat/gateway').medirLatencia();
   try {
     const ping = discord ? discordClient.ws.ping : client.ws.ping;
     return Number.isFinite(ping) && ping >= 0 ? ping : null;

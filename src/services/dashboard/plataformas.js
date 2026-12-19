@@ -43,7 +43,7 @@ async function todasAsGuilds(plataforma) {
 async function buscarMembro(plataforma, guild, userId) {
   try {
     if (plataforma === 'fluxer') return await guild.fetchMember(String(userId));
-    return await guild.members.fetch(String(userId));
+    return await guild.members.fetch({ user: String(userId), force: true });
   } catch {
     return null;
   }

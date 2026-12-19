@@ -27,3 +27,26 @@ test('report responde em duas linhas e preserva os detalhes para a equipe', asyn
   assert.match(respostas[2], /Aguarde/);
   for (const texto of respostas) assert.match(texto, /^<:[^\n]+\n-# [^\n]+$/);
 });
+
+test('denúncias no Discord e no Stoat buscam a mensagem na plataforma de origem', async () => {
+  const { registrarPlataforma } = require('../src/plataformas');
+  const api = H.criarApi();
+  H.instalarApi(api);
+  const enviadas = [];
+  api.cliente.channels.fetch = async () => ({ send: async (dados) => enviadas.push(dados) });
+  for (const plataforma of ['discord', 'stoat']) {
+    registrarPlataforma({
+      nome: plataforma,
+      nomeServidor: () => 'Servidor ' + plataforma,
+      buscarMensagem: async (_, id) => ({ content: 'Mensagem ' + id })
+    });
+    const id = 'origem-' + plataforma;
+    H.dados.get('MensagemGlobal').push({ plataforma, grupoId: id, msgId: id, autorId: 'u2', canalId: 'c1', guildId: 'g1' });
+    await report.execute({
+      plataforma, author: { id: 'usuario-' + plataforma }, messageReference: { messageId: id },
+      reply: async (texto) => assert.match(texto, /Denúncia enviada/)
+    });
+    const campos = enviadas.at(-1).embeds[0].data.fields;
+    assert.equal(campos.find((c) => c.name === 'Mensagem').value, 'Mensagem ' + id);
+  }
+});

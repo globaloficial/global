@@ -20,10 +20,10 @@ async function registrarLista(message, enviada, guildId, ponteId) {
   }, { upsert: true });
 
   if (message.plataforma === 'stoat') {
-    return api.reagirMensagem(message.channel.id, messageId, IDS.groupfill);
+    return api.reagirMensagem(message.channel.id, messageId, IDS.communityfill);
   }
   if (message.plataforma === 'discord') {
-    return enviada.react(EMOJIS.groupfill.join(':'));
+    return enviada.react(EMOJIS.communityfill.join(':'));
   }
   return enviada.react(EMOJI_COMUNIDADE.slice(2, -1));
 }
@@ -59,7 +59,7 @@ function resposta(ponte, comunidades, plataforma) {
   }
 
   const stoat = plataforma === 'stoat';
-  const emoji = stoat ? emojiDoStoat('groupfill') : emojiDiscord('groupfill');
+  const emoji = stoat ? emojiDoStoat('communityfill') : emojiDiscord('communityfill');
   const description = `### ${emoji} ${titulo}`;
   if (stoat) {
     const linhas = comunidades.map((p) => `**${p.nome.slice(0, 80)}** · ${p.canal.slice(0, 80)}`);
@@ -85,7 +85,7 @@ async function responderLista(painel, plataforma, enviar) {
 }
 
 async function reacaoDiscord(reacao, usuario) {
-  if (!usuario || usuario.bot || reacao.emoji.id !== EMOJIS.groupfill[1]) return false;
+  if (!usuario || usuario.bot || ![EMOJIS.communityfill[1], EMOJIS.groupfill[1]].includes(reacao.emoji.id)) return false;
   const msg = reacao.message;
   const painel = await Painel.findOne({ messageId: msg.id, tipo: 'listaponte' }).lean();
   if (!painel || msg.guildId !== painel.guildId) return false;
@@ -96,7 +96,7 @@ async function reacaoDiscord(reacao, usuario) {
 }
 
 async function reacaoStoat(evento) {
-  if (evento.emoji_id !== IDS.groupfill || evento.user_id === dados.meuId()) return false;
+  if (![IDS.communityfill, IDS.groupfill].includes(evento.emoji_id) || evento.user_id === dados.meuId()) return false;
   const painel = await Painel.findOne({ messageId: evento.id, tipo: 'listaponte' }).lean();
   if (!painel) return false;
   const { podeGerenciar } = require('../plataformas/stoat/compat');

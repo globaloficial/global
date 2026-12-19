@@ -200,16 +200,17 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   };
 
   const preparos = new Map();
-  const preparoDe = (plataforma, semInfo = false) => {
-    const chavePreparo = `${plataforma}:${semInfo ? 1 : 0}`;
+  const preparoDe = (plataforma, semInfo = false, layout = null) => {
+    const chavePreparo = `${plataforma}:${semInfo ? 1 : 0}:${JSON.stringify(layout)}`;
     if (!preparos.has(chavePreparo)) {
-      preparos.set(chavePreparo, obterPlataforma(plataforma).criarPreparo({
+      const dados = require('../dashboard/layout').formatar(layout, semInfo ? semInfoDoServidor(info) : info, conteudoParaDestino(message, origem, plataforma), plataforma);
+      const preparo = obterPlataforma(plataforma).criarPreparo({
         message,
-        info: semInfo ? semInfoDoServidor(info) : info,
         obterAnexos,
-        conteudo: conteudoParaDestino(message, origem, plataforma),
+        ...dados,
         rotulo: origem === plataforma ? null : info.rotuloOrigem
-      }));
+      });
+      preparos.set(chavePreparo, { info: dados.info, preparo });
     }
     return preparos.get(chavePreparo);
   };
@@ -261,8 +262,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
 
       return adaptador.entregar(destino, {
         message,
-        info,
-        preparo: preparoDe(adaptador.nome, Boolean(destino.ocultarInfoRecebida)),
+        ...preparoDe(adaptador.nome, Boolean(destino.ocultarInfoRecebida), destino.layout),
         mencao,
         origemReply,
         alvoReply,
@@ -380,6 +380,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
 
     const origemLinha = linhas.find((l) => l.msgId === grupoId);
     if (origemLinha) await registrarMensagem(origemLinha);
+    if (origemLinha && !ponte) require('../dashboard/aoVivo').registrar(message, info);
   }
 
   await Promise.allSettled(tratamentos);

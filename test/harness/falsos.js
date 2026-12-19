@@ -43,6 +43,7 @@ class Consulta {
 }
 
 class Schema {
+  static Types = { Mixed: Object };
   constructor() { this.posts = []; }
   index() {}
   post(nomes, fn) { this.posts.push({ nomes: [].concat(nomes), fn }); }

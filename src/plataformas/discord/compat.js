@@ -8,6 +8,9 @@ const SEM_MENCOES = { parse: [], repliedUser: false };
 
 function normalizarResposta(conteudo) {
   const opcoes = typeof conteudo === 'string' ? { content: conteudo } : { ...conteudo };
+  if (typeof conteudo === 'string' && /^<:\w+:\d+> [^\n]+\n-# /.test(conteudo)) {
+    return { content: textoDoBotParaDiscord(conteudo), allowedMentions: SEM_MENCOES };
+  }
   const botoes = opcoes.botoes;
   delete opcoes.botoes;
 
@@ -120,8 +123,11 @@ function criarInteracaoCompat(interacao, args) {
   async function responder(conteudo) {
     const opcoes = normalizarResposta(conteudo);
     if (!respondeu) {
+      const enviada = interacao.deferred || interacao.replied
+        ? await interacao.editReply(opcoes)
+        : await interacao.reply({ ...opcoes, fetchReply: true });
       respondeu = true;
-      return interacao.deferred || interacao.replied ? interacao.editReply(opcoes) : interacao.reply({ ...opcoes, fetchReply: true });
+      return enviada;
     }
     return interacao.followUp(opcoes);
   }

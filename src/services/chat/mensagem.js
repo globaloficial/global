@@ -62,7 +62,7 @@ function montarNomeWebhook(nickname, username, discriminator, rotulo, origem) {
   return `${prefixo}${nick}${sufixo}`.slice(0, NOME_WEBHOOK_MAX);
 }
 
-const URL_PERFIL_INDISPONIVEL = 'https://docs.globalbot.site/updates/16';
+const URL_PERFIL_INDISPONIVEL = 'https://globalbot.site/blog/16';
 const TEXTO_PERFIL_INDISPONIVEL = `Perfil indisponível. [Por quê?](<${URL_PERFIL_INDISPONIVEL}>)`;
 
 function urlDoPerfil(plataforma, autorId) {
@@ -90,8 +90,9 @@ async function infoMensagem(message, ponteId = null) {
   const config = ponteId
     ? await configDoParticipante(ponteId, guildId)
     : await Guild.findOne({ guildId }).select('ocultarServidor ocultarPerfil mostrarIcone cor').lean();
-  const usuario = await User.findOne({ userId: String(autor.id) }).select('staff badges selectedBadge').lean();
-  const badge = badgeAtiva(usuario);
+  const usuario = await User.findOne({ userId: String(autor.id) }).select('staff badges selectedBadge ordem').lean();
+  const visual = await require('../dashboard/contas').perfil(plataforma, String(autor.id), usuario);
+  const badge = badgeAtiva(visual);
 
   let urlMidia = null;
   if (message.attachments && message.attachments.size > 0) {
@@ -110,7 +111,7 @@ async function infoMensagem(message, ponteId = null) {
   const iconeServidor = !config || config.mostrarIcone !== false ? obterIconeServidor(g) : null;
   const etiqueta = etiquetaDoUsuario(nickname, username, autor.discriminator);
   let authorText = etiqueta;
-  let corEmbed = corDaBadge(usuario) ?? (config && config.cor != null ? config.cor : 0x0B0B0B);
+  let corEmbed = corDaBadge(visual) ?? (config && config.cor != null ? config.cor : 0x0B0B0B);
   if (autor.id === DONO_ID) {
     authorText = `${etiqueta} - Desenvolvedor do Global`;
     corEmbed = 0xC0B29D;
@@ -168,7 +169,9 @@ function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
 function montarPayloadWebhook(message, info, anexos = { arquivos: [], links: [], emojis: null }, opcoes = {}) {
   const infoPrincipal = rodapeSeparado(anexos, opcoes) ? semInfoDoServidor(info) : info;
   const payload = {
-    username: montarNomeWebhook(info.nickname, info.username, info.discriminator, info.rotuloBadge, opcoes.rotulo),
+    username: info.personalizado
+      ? [opcoes.rotulo && `[${opcoes.rotulo}]`, info.authorText].filter(Boolean).join(' ').slice(0, NOME_WEBHOOK_MAX)
+      : montarNomeWebhook(info.nickname, info.username, info.discriminator, info.rotuloBadge, opcoes.rotulo),
     content: montarConteudoWebhook(message, infoPrincipal, anexos.links, opcoes),
     allowedMentions: { parse: [] }
   };

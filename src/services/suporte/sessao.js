@@ -1,8 +1,8 @@
 const crypto = require('crypto');
-const { SEGREDO, DOMINIO_COOKIE, SESSAO_MS, PROVEDORES } = require('./config');
+const { SEGREDO, SESSAO_MS, PROVEDORES } = require('./config');
 
-const COOKIE_SESSAO = 'gs_sessao';
-const COOKIE_ESTADO = 'gs_estado';
+const COOKIE_SESSAO = '__Host-gs_sessao';
+const COOKIE_ESTADO = '__Host-gs_estado';
 
 function assinar(texto) {
   return crypto.createHmac('sha256', SEGREDO).update(texto).digest('base64url');
@@ -14,7 +14,7 @@ function empacotar(dados) {
 }
 
 function desempacotar(valor) {
-  if (!valor || !valor.includes('.')) return null;
+  if (!SEGREDO || !valor || valor.split('.').length !== 2) return null;
 
   const [corpo, assinatura] = valor.split('.');
   const esperada = assinar(corpo);
@@ -35,7 +35,7 @@ function lerCookies(req) {
   for (const parte of String(req.headers.cookie || '').split(';')) {
     const indice = parte.indexOf('=');
     if (indice < 0) continue;
-    cookies[parte.slice(0, indice).trim()] = decodeURIComponent(parte.slice(indice + 1).trim());
+    cookies[parte.slice(0, indice).trim()] = parte.slice(indice + 1).trim();
   }
   return cookies;
 }
@@ -43,7 +43,6 @@ function lerCookies(req) {
 function montarCookie(nome, valor, maxAgeMs) {
   return [
     `${nome}=${encodeURIComponent(valor)}`,
-    `Domain=${DOMINIO_COOKIE}`,
     'Path=/',
     `Max-Age=${Math.floor(maxAgeMs / 1000)}`,
     'HttpOnly',
@@ -53,7 +52,7 @@ function montarCookie(nome, valor, maxAgeMs) {
 }
 
 function criarSessao(usuario) {
-  const valor = empacotar({ ...usuario, exp: Date.now() + SESSAO_MS });
+  const valor = empacotar({ ...usuario, sid: crypto.randomUUID(), exp: Date.now() + SESSAO_MS });
   return montarCookie(COOKIE_SESSAO, valor, SESSAO_MS);
 }
 
@@ -61,9 +60,9 @@ function limparCookie(nome) {
   return montarCookie(nome, '', 0);
 }
 
-function criarEstado(provedor, retorno = 'suporte') {
+function criarEstado(provedor, retorno = 'suporte', sid = null) {
   const estado = crypto.randomBytes(16).toString('hex');
-  const valor = empacotar({ estado, provedor, retorno, exp: Date.now() + 10 * 60 * 1000 });
+  const valor = empacotar({ estado, provedor, retorno, sid, exp: Date.now() + 10 * 60 * 1000 });
   return { estado, cookie: montarCookie(COOKIE_ESTADO, valor, 10 * 60 * 1000) };
 }
 
@@ -74,7 +73,7 @@ function validarEstado(req, provedor, estado) {
 
 function usuarioDaRequisicao(req) {
   const dados = desempacotar(lerCookies(req)[COOKIE_SESSAO]);
-  if (!dados || !PROVEDORES[dados.plataforma]) return null;
+  if (!dados || !dados.sid || !Object.hasOwn(PROVEDORES, dados.plataforma)) return null;
 
   return {
     plataforma: dados.plataforma,
@@ -86,6 +85,7 @@ function usuarioDaRequisicao(req) {
 }
 
 module.exports = {
+  idSessao: req => desempacotar(lerCookies(req)[COOKIE_SESSAO])?.sid,
   COOKIE_SESSAO,
   COOKIE_ESTADO,
   criarSessao,

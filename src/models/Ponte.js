@@ -23,6 +23,7 @@ const participanteSchema = new Schema(
 const ponteSchema = new Schema({
   codigo: { type: String, required: true, unique: true },
   nome: { type: String, default: null },
+  layout: { type: Object, default: null },
   donoId: { type: String, required: true },
   donoGuildId: { type: String, required: true },
   participantes: { type: [participanteSchema], default: [] },

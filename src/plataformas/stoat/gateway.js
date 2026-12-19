@@ -5,6 +5,8 @@ const INTERVALO_PING_MS = 20_000;
 const ESPERA_MIN_MS = 2_000;
 const ESPERA_MAX_MS = 30_000;
 
+let latencia = null;
+
 function criarGateway({ token, aoEvento }) {
   let socket = null;
   let ping = null;
@@ -15,6 +17,7 @@ function criarGateway({ token, aoEvento }) {
   function limpar() {
     if (ping) clearInterval(ping);
     ping = null;
+    latencia = null;
   }
 
   function agendar() {
@@ -60,6 +63,10 @@ function criarGateway({ token, aoEvento }) {
       } catch (_) {
         return;
       }
+      if (dados?.type === 'Pong' && Number.isFinite(dados.data)) {
+        latencia = Math.max(0, Date.now() - dados.data);
+        return;
+      }
       Promise.resolve()
         .then(() => aoEvento(dados))
         .catch((e) => log.error('STOAT', `Erro no evento ${dados && dados.type}: ${errMsg(e)}`, e));
@@ -95,4 +102,4 @@ function criarGateway({ token, aoEvento }) {
   return { conectar, parar };
 }
 
-module.exports = { criarGateway };
+module.exports = { criarGateway, medirLatencia: () => latencia };

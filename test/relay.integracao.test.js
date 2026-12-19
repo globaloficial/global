@@ -129,3 +129,14 @@ test('original apagada no meio da retransmissão: envios pendentes cancelados e 
   assert.equal(api.copiasVivas().length, 0);
   assert.equal(H.dados.get('MensagemGlobal').length, 0);
 });
+
+test('o layout de um destino não muda as cópias dos demais servidores', async () => {
+  const api = await novoCenario({}, 3);
+  const layout = { ordem: ['usuario', 'mensagem', 'texto'], texto: 'Somente aqui' };
+  await Guild.updateOne({ guildId: 'g2' }, { layout });
+  await retransmitirMensagemGlobal(H.mensagemDe({ guildIdx: 1, conteudo: 'Olá pessoal' }));
+  const copia = canal => JSON.stringify(api.copiasVivas().find(m => m.canalId === canal).opcoes);
+  assert.match(copia('c2'), /Olá pessoal.*Somente aqui/);
+  assert.match(copia('c3'), /Olá pessoal/);
+  assert.doesNotMatch(copia('c3'), /Somente aqui/);
+});

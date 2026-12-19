@@ -1,4 +1,5 @@
 const { EmbedBuilder } = require('@fluxerjs/core');
+const { obterPlataforma } = require('../../plataformas');
 const { client } = require('../../lib/client');
 const { CANAL_REPORTS, COOLDOWN_REPORT, PREFIXO } = require('../../config');
 const MensagemGlobal = require('../../models/MensagemGlobal');
@@ -43,30 +44,28 @@ module.exports = {
 
     const motivo = args.join(' ').slice(0, 300) || 'Não informado';
 
-    // Se a original já foi apagada, cai para a cópia.
-    let conteudo = null;
-    let midia = null;
-    try {
-      const canalOrigem = await client.channels.fetch(origem.canalId);
-      const original = await canalOrigem.messages.fetch(r.grupoId);
-      conteudo = original.content || '';
-      if (original.attachments && original.attachments.size > 0) midia = original.attachments.first().url;
-    } catch (e) {
+    const plataforma = obterPlataforma(origem.plataforma);
+    let conteudo;
+    let midia;
+    const alvos = origem.msgId === r.msgId ? [origem] : [origem, r];
+    for (const alvo of alvos) {
       try {
-        const copia = await message.channel.messages.fetch(String(refId));
-        conteudo = (copia.embeds && copia.embeds[0] && copia.embeds[0].description) || copia.content || '';
-      } catch (_) {
-        // Sem a cópia também: a denúncia segue como "(sem texto)".
+        const msg = await obterPlataforma(alvo.plataforma).buscarMensagem(alvo.canalId, alvo.msgId);
+        const embeds = msg.embeds || msg.raw?.embeds;
+        conteudo = msg.content || embeds?.[0]?.description;
+        midia = msg.attachments?.values().next().value?.url;
+        if (conteudo || midia) break;
+      } catch (e) {
+        log.warn('REPORT', `Mensagem ${alvo.msgId} indisponível em ${alvo.plataforma || 'fluxer'}`);
       }
     }
 
-    const guildReportada = client.guilds.get(origem.guildId);
     const guildDenunciante = message.guild;
-    const nomeReportada = guildReportada && guildReportada.name ? guildReportada.name : 'Desconhecido';
+    const nomeReportada = plataforma?.nomeServidor?.(origem.guildId) || 'Desconhecido';
     const nomeDenunciante = guildDenunciante && guildDenunciante.name ? guildDenunciante.name : 'Desconhecido';
 
     let trecho = conteudo ? conteudo.slice(0, 900) : '*(sem texto)*';
-    if (midia) trecho += `\n${midia}`;
+    if (midia && trecho.length + midia.length < 1024) trecho += `\n${midia}`;
 
     try {
       /** @type {any} */
@@ -85,7 +84,7 @@ module.exports = {
         )
         .setFooter({ text: `g.ban usuario ${origem.autorId}  •  msg ${r.grupoId}` });
 
-      await canal.send({ embeds: [embed] });
+      await canal.send({ embeds: [embed], allowedMentions: { parse: [] } });
       cooldownReports.set(message.author.id, Date.now());
       log.ok('REPORT', `Denúncia de ${message.author.id} contra ${origem.autorId} (msg ${r.grupoId})`);
       await message.reply(`${EMOJI.sucesso} Denúncia enviada!\n-# A equipe do Global vai analisar a mensagem.`);

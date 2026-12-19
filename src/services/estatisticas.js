@@ -158,4 +158,4 @@ async function obterEstatisticas() {
   return dados;
 }
 
-module.exports = { obterEstatisticas, obterResumo };
+module.exports = { inicioDoDia, obterEstatisticas, obterResumo };

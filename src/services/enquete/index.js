@@ -1,3 +1,4 @@
+const { emojiDiscord } = require('../../plataformas/discord/emojis');
 const { gerarEnquete } = require('../../util/render/enquete');
 const Enquete = require('../../models/Enquete');
 const VotoEnquete = require('../../models/VotoEnquete');
@@ -288,7 +289,7 @@ async function tratarBotaoEnquete(interacao, partes) {
   const msgId = interacao.message && interacao.message.id;
   const achada = await buscarPorMensagem('discord', msgId);
   if (!achada || String(achada.enquete._id) !== enqueteId) {
-    await interacao.reply({ content: 'Essa enquete já foi encerrada.', ephemeral: true });
+    await interacao.reply({ content: `${emojiDiscord('forbidline')} Esta enquete já terminou.\n-# Confira o resultado no chat.`, ephemeral: true });
     return;
   }
   const { enquete, copia } = achada;
@@ -296,7 +297,7 @@ async function tratarBotaoEnquete(interacao, partes) {
   if (acao === 'u') {
     const enviou = await mostrarVotantes({ enquete, copia, usuarioId: interacao.user.id });
     await interacao.reply({
-      content: enviou ? 'Votações enviadas no chat.' : 'Aguarde 1 minuto para consultar as votações novamente.',
+      content: enviou ? 'Votações enviadas no chat.' : `${emojiDiscord('forbidline')} Você acabou de consultar os votos.\n-# Aguarde 1 minuto para ver a lista de novo.`,
       ephemeral: true
     });
     return;

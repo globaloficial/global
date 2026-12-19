@@ -32,7 +32,7 @@ module.exports = {
       log.warn('CONECTAR', `Canal 18+ recusado | ${descreverContexto(message)}`);
       await message.reply(erro(
         'Erro ao conectar',
-        `Não pude conectar este canal (<#${canalId}>) pois o mesmo é um canal \`+18\` e isto vai contra a nossa [Política de Privacidade](https://docs.globalbot.site/politicas).`
+        `Não pude conectar este canal (<#${canalId}>) pois o mesmo é um canal \`+18\` e isto vai contra a nossa [Política de Privacidade](https://globalbot.site/privacidade).`
       ));
       return;
     }

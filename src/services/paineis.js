@@ -6,8 +6,9 @@ const { MODO_ENVIO, ehDev, PREFIXO } = require('../config');
 const { membroPodeGerenciarCanais } = require('./permissoes');
 const { log, errMsg } = require('../util/logger');
 const { EMOJI } = require('../util/respostas');
-const { abrirPainelAutomodImagem, tratarReacaoAutomodImagem } = require('./painelAutomodImagem');
-const { abrirPainelImagem, tratarReacaoImagem } = require('./painelImagem');
+const { gerarPainelConfig } = require('../util/render/painelConfig');
+const { montarDados: dadosAutomod, abrirPainelAutomodImagem, tratarReacaoAutomodImagem } = require('./painelAutomodImagem');
+const { montarDados: dadosConfig, abrirPainelImagem, tratarReacaoImagem } = require('./painelImagem');
 const { responderLista, EMOJI_COMUNIDADE } = require('./comunidadesPonte');
 
 const COR = 0x0330EF;
@@ -33,8 +34,15 @@ function mesmoEmoji(recebido, configurado) {
   return String(recebido || '').endsWith(`:${custom[2]}`);
 }
 
-function verbo(discord, emoji) {
-  return discord ? `Clique em ${emoji}` : `Reaja com ${emoji}`;
+const ICONES_PAINEL = {
+  [REACAO_ICONE]: '<:imagecirclefill1:1583193120206487552>',
+  [REACAO_RECEBIDAS]: '<:infocardfill1:1583194225292349440>',
+  [REACAO_LINKS]: '<:linkm:1583498974118027267>'
+};
+
+function verbo(plataforma, emoji) {
+  const icone = plataforma === 'fluxer' ? emoji : ICONES_PAINEL[emoji] || emoji;
+  return plataforma === 'discord' ? `Clique em ${icone}` : `Reaja com ${icone}`;
 }
 
 function modoDoServidor(config) {
@@ -84,10 +92,10 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
     .setColor(COR)
     .setTitle('Guia para configurações:')
     .addFields(
-      { name: 'Alterar Modo de Envio:', value: `${verbo(discord, REACAO_MODO)} para habilitar/desabilitar`, inline: true },
-      { name: 'Alterar Ícone de Servidores:', value: `${verbo(discord, REACAO_ICONE)} para habilitar/desabilitar`, inline: true },
-      { name: 'Alterar Info. de Mensagens:', value: `${verbo(discord, REACAO_INFO)} para habilitar/desabilitar`, inline: true },
-      { name: 'Info. dos Outros Servidores:', value: `${verbo(discord, REACAO_RECEBIDAS)} para mostrar/ocultar nas mensagens que chegam aqui`, inline: true },
+      { name: 'Alterar Modo de Envio:', value: `${verbo(plataforma, REACAO_MODO)} para habilitar/desabilitar`, inline: true },
+      { name: 'Alterar Ícone de Servidores:', value: `${verbo(plataforma, REACAO_ICONE)} para habilitar/desabilitar`, inline: true },
+      { name: 'Alterar Info. de Mensagens:', value: `${verbo(plataforma, REACAO_INFO)} para habilitar/desabilitar`, inline: true },
+      { name: 'Info. dos Outros Servidores:', value: `${verbo(plataforma, REACAO_RECEBIDAS)} para mostrar/ocultar nas mensagens que chegam aqui`, inline: true },
       { name: 'Remover a conexão global:', value: `\`${PREFIXO}desconectar\``, inline: true },
       { name: 'Alterar Filtro de Palavrões:', value: `\`${PREFIXO}automod\``, inline: true },
       { name: 'Alterar Filtro de Links:', value: `\`${PREFIXO}automod\``, inline: true }
@@ -97,7 +105,6 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
 }
 
 function embedAutomod(config = {}, plataforma = 'fluxer') {
-  const discord = plataforma === 'discord';
   const palavroes = config.filtrarPalavroes === true;
   const links = !!config.filtrarLinks;
 
@@ -126,8 +133,8 @@ function embedAutomod(config = {}, plataforma = 'fluxer') {
     .setColor(COR)
     .setTitle('Guia para configurações:')
     .addFields(
-      { name: 'Alterar Filtro de Palavrões:', value: `${verbo(discord, REACAO_PALAVROES)} para habilitar/desabilitar *(filtro habilitado por padrão)*`, inline: true },
-      { name: 'Alterar Filtro de Links:', value: `${verbo(discord, REACAO_LINKS)} para habilitar/desabilitar *(filtro desabilitado por padrão)*`, inline: true },
+      { name: 'Alterar Filtro de Palavrões:', value: `${verbo(plataforma, REACAO_PALAVROES)} para habilitar/desabilitar *(filtro habilitado por padrão)*`, inline: true },
+      { name: 'Alterar Filtro de Links:', value: `${verbo(plataforma, REACAO_LINKS)} para habilitar/desabilitar *(filtro desabilitado por padrão)*`, inline: true },
       { name: 'Em breve: Dashboard do Global', value: 'Cansado de configurar por comandos? Estamos desenvolvendo uma ferramenta pra você, configure o Global do seu jeito *sem complicações*.', inline: true }
     );
 
@@ -160,7 +167,7 @@ function botoesDoPainel(tipo, userId, ponteId = null) {
   return BOTOES[tipo].map((b) => ({
     id: `painel|${tipo}|${b.chave}|${userId}${ponteId ? `|${ponteId}` : ''}`,
     rotulo: b.rotulo,
-    emoji: b.emoji,
+    emoji: ICONES_PAINEL[b.emoji] || b.emoji,
     estilo: 'secondary'
   }));
 }
@@ -191,6 +198,32 @@ const TIPOS = {
   }
 };
 
+async function arquivoDoPainel(tipo, config, plataforma, servidor, ponteId) {
+  const automod = tipo === 'automod';
+  const montar = automod ? dadosAutomod : dadosConfig;
+  const canal = plataforma === 'discord'
+    ? servidor?.channels?.cache?.get(config.canalId)
+    : require('../plataformas/stoat/dados').canalEmCache(config.canalId);
+  const dados = montar({ ...config, ponteId }, {
+    guildId: servidor?.id || config.guildId, plataforma, servidor,
+    canal: canal && { id: canal.id || canal._id, name: canal.name }
+  });
+  return { name: automod ? 'filtros.png' : 'configuracoes.png', data: await gerarPainelConfig(dados) };
+}
+
+async function respostaDiscord(tipo, config, servidor, userId, ponteId, legado = false) {
+  const botoes = botoesDoPainel(tipo, userId, ponteId);
+  if (!legado) {
+    try {
+      const arquivo = await arquivoDoPainel(tipo, config, 'discord', servidor, ponteId);
+      return { files: [arquivo], botoes };
+    } catch (e) {
+      log.warn('PAINEL', `Falha ao gerar imagem: ${errMsg(e)}`);
+    }
+  }
+  return { embeds: TIPOS[tipo].embeds(config, 'discord'), botoes };
+}
+
 async function abrirPainel(message, tipo, guildId, ponteId = null) {
   if (!message.plataforma || message.plataforma === 'fluxer') {
     const abrir = tipo === 'automod' ? abrirPainelAutomodImagem : abrirPainelImagem;
@@ -200,7 +233,13 @@ async function abrirPainel(message, tipo, guildId, ponteId = null) {
   const atual = await lerConfig(guildId, ponteId);
   if (message.plataforma === 'discord') {
     try {
-      await message.reply({ embeds: definicao.embeds(atual || {}, 'discord'), botoes: botoesDoPainel(tipo, message.author.id, ponteId) });
+      const resposta = await respostaDiscord(tipo, atual, message.guild, message.author.id, ponteId);
+      try {
+        await message.reply(resposta);
+      } catch (e) {
+        if (!resposta.files) throw e;
+        await message.reply(await respostaDiscord(tipo, atual, message.guild, message.author.id, ponteId, true));
+      }
       return true;
     } catch (e) {
       log.error('PAINEL', `Falha ao publicar o painel ${tipo}: ${errMsg(e)}`, e);
@@ -210,7 +249,7 @@ async function abrirPainel(message, tipo, guildId, ponteId = null) {
   if (message.plataforma === 'stoat') {
     try {
       const { abrirPainelStoat } = require('../plataformas/stoat/paineis');
-      return await abrirPainelStoat(message, tipo, definicao.embeds(atual || {}, 'stoat'), BOTOES[tipo].map((b) => b.chave), guildId, ponteId);
+      return await abrirPainelStoat(message, tipo, atual, BOTOES[tipo].map((b) => b.chave), guildId, ponteId);
     } catch (e) {
       log.error('PAINEL', `Falha ao publicar o painel ${tipo}: ${errMsg(e)}`, e);
       return false;
@@ -322,7 +361,7 @@ async function tratarReacaoPainel(payload) {
   }
 }
 
-async function alterarPainelPorChave(tipo, chaveAcao, guildId, plataforma = 'discord', ponteId = null) {
+async function alterarPainelPorChave(tipo, chaveAcao, guildId, ponteId = null) {
   const definicao = TIPOS[tipo];
   const emoji = EMOJI_POR_CHAVE[chaveAcao];
   if (!definicao || !emoji) return null;
@@ -330,8 +369,7 @@ async function alterarPainelPorChave(tipo, chaveAcao, guildId, plataforma = 'dis
   const alteracao = definicao.alteracao({ id: emoji.match(/:(\d+)>$/)[1] }, config);
   if (!alteracao) return null;
   await gravarConfig(guildId, ponteId, alteracao);
-  const atualizado = await lerConfig(guildId, ponteId);
-  return { embeds: definicao.embeds(atualizado, plataforma), botoes: null };
+  return lerConfig(guildId, ponteId);
 }
 
-module.exports = { abrirPainel, tratarReacaoPainel, embedConfig, embedAutomod, botoesDoPainel, alterarPainelPorChave };
+module.exports = { arquivoDoPainel, respostaDiscord, abrirPainel, tratarReacaoPainel, embedConfig, embedAutomod, botoesDoPainel, alterarPainelPorChave };

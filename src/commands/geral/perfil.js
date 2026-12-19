@@ -14,9 +14,9 @@ const cooldownPerfil = new Map();
 
 async function resolverAlvo(message, args) {
   const mencionado = message.mentions && message.mentions.users && message.mentions.users.first();
-  if (mencionado) return mencionado;
+  if (mencionado && typeof mencionado.displayAvatarURL === 'function') return mencionado;
 
-  const id = extrairId(args[0]);
+  const id = mencionado?.id || extrairId(args[0]);
   if (!id) return message.author;
 
   try {
@@ -57,11 +57,14 @@ module.exports = {
         ? (client.guilds.get(topo.guildId)?.name ?? discordClient.guilds.cache.get(topo.guildId)?.name ?? nomeDoServidor(topo.guildId, 'stoat') ?? 'Servidor desconhecido')
         : 'Sem atividade recente';
 
+      const visual = await require('../../services/dashboard/contas').perfil(message.plataforma || 'fluxer', String(alvo.id), usuario);
       const card = await gerarCardPerfil({
         username: alvo.username,
         displayName: alvo.globalName || alvo.username,
         avatar: alvo.displayAvatarURL({ size: 256, extension: 'png' }),
-        badges: badgesDoUsuario(usuario),
+        badges: badgesDoUsuario(visual),
+        destaque: visual?.selectedBadge,
+        ordem: visual?.badges,
         mensagens,
         contaCriada: alvo.createdTimestamp,
         servidor,

@@ -72,7 +72,7 @@ test('mensagem do Discord chega no Fluxer com menções neutralizadas e rótulo 
   const noDiscord = discord.copiasVivas();
   assert.equal(noDiscord.length, 1);
   assert.match(noDiscord[0].opcoes.content, /^oi <@123456789012345678> <:rir:999>\n-# Servidor g3 · /);
-  assert.match(noDiscord[0].opcoes.content, /Perfil indisponível\. \[Por quê\?\]\(<https:\/\/docs\.globalbot\.site\/updates\/16>\)/);
+  assert.match(noDiscord[0].opcoes.content, /Perfil indisponível\. \[Por quê\?\]\(<https:\/\/globalbot\.site\/blog\/16>\)/);
   assert.doesNotMatch(noDiscord[0].opcoes.content, /discord\.com\/users/);
 });
 

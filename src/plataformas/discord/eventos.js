@@ -2,7 +2,6 @@ const { Events, PermissionsBitField } = require('discord.js');
 const { espelharReacao, removerReacao } = require('../../services/reacoes');
 const { tratarRespostaEnquete } = require('../../services/enquete/fluxo');
 const { discordClient } = require('../../lib/discordClient');
-const { PREFIXO } = require('../../config');
 const Guild = require('../../models/Guild');
 const { removerConexaoDeGuild } = require('../../services/destinos');
 const { desconectarCanalRemovido, varrerCanaisInexistentes } = require('../../services/canaisRemovidos');
@@ -11,7 +10,6 @@ const { retransmitirMensagemGlobal } = require('../../services/chat/retransmissa
 const { aoApagarOriginal } = require('../../services/chat/exclusao');
 const { pontePorCanal } = require('../../services/pontes');
 const { tratarComando } = require('../../handlers/commandHandler');
-const { COMANDOS_SLASH } = require('../../util/conversao');
 const { log, errMsg, descreverContexto } = require('../../util/logger');
 const { reacaoDiscord } = require('../../services/comunidadesPonte');
 const { criarMensagemCompat } = require('./compat');
@@ -38,15 +36,6 @@ function linkDeConvite() {
   return `https://discord.com/oauth2/authorize?client_id=${discordClient.user.id}&scope=bot%20applications.commands&permissions=${PERMISSOES_CONVITE.bitfield}`;
 }
 
-const COMANDOS_SO_TEXTO = new Set(['enquete', 'poll', 'verreacao', 'verreação', 'reacao', 'reação', 'inforeacao', 'inforeação']);
-
-function comandoDisponivel(conteudo) {
-  if (!conteudo.startsWith(PREFIXO)) return false;
-  const nome = conteudo.slice(PREFIXO.length).trim().split(/\s+/)[0];
-  const minusculo = (nome || '').toLowerCase();
-  return COMANDOS_SLASH.has(minusculo) || COMANDOS_SO_TEXTO.has(minusculo);
-}
-
 async function aoCriarMensagem(raw) {
   if (!raw.guild || raw.system || raw.webhookId) return;
   if (raw.author.bot || raw.author.id === discordClient.user.id) return;
@@ -62,7 +51,7 @@ async function aoCriarMensagem(raw) {
 
   if (await tratarRespostaEnquete(message)) return;
 
-  if (comandoDisponivel(conteudo) && await tratarComando(message, conteudo, CATEGORIAS)) return;
+  if (await tratarComando(message, conteudo, CATEGORIAS)) return;
 
   const ponte = await pontePorCanal(raw.channelId);
   if (ponte) {
