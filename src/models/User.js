@@ -5,6 +5,7 @@ const userSchema = new Schema(
     userId: { type: String, required: true, unique: true },
     staff: { type: Boolean, default: false },
     badges: { type: [String], default: [] },
+    badgesPorPlataforma: { fluxer: [String], discord: [String], stoat: [String] },
     ordem: [String],
     selectedBadge: { type: String, default: null },
   },

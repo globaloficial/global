@@ -11,6 +11,7 @@ const ORDEM = [...DESTAQUES, 'contributor', 'partner', 'active', 'otobank'];
 const cacheBadges = new Map();
 
 function iconeBadge(chave) {
+  if (!ORDEM.includes(chave)) return null;
   if (!cacheBadges.has(chave)) {
     const arquivo = path.join(__dirname, '../../assets/badges', chave === 'otobank' ? 'otobank.png' : `${chave}.webp`);
     cacheBadges.set(chave, loadImage(arquivo).catch(() => null));
@@ -43,20 +44,26 @@ function desenharAvatar(ctx, foto, nome) {
   ctx.restore();
 }
 
-function desenharBadges(ctx, badges, imagens) {
+function desenharBadges(ctx, badges, imagens, definicoes) {
   const fonte = `22px ${FONTE_SEMI}`;
   ctx.font = fonte;
-  const larguras = badges.map((chave, i) => Math.ceil(ctx.measureText(ROTULO_BADGE[chave]).width) + (imagens[i] ? 87 : 44));
+  const nomes = badges.map(chave => definicoes.get(chave)?.nome || ROTULO_BADGE[chave]);
+  const larguras = nomes.map((nome, i) => Math.ceil(ctx.measureText(nome).width) + (imagens[i] ? 87 : 44));
   const duasLinhas = larguras.reduce((total, largura) => total + largura + 14, -14) > LARGURA - 96;
   let x = 48;
   let y = duasLinhas ? 531 : 559;
-  badges.forEach((chave, i) => {
-    const nome = ROTULO_BADGE[chave];
+  for (const [i, chave] of badges.entries()) {
+    const nome = nomes[i];
     const destaque = DESTAQUES.includes(chave);
     const largura = larguras[i];
-    if (duasLinhas && !destaque && DESTAQUES.includes(badges[i - 1])) {
+    if (y === 531 && (x + largura > LARGURA - 48 || (!destaque && DESTAQUES.includes(badges[i - 1])))) {
       x = 48;
       y += 78;
+    }
+    const reserva = i < badges.length - 1 ? 100 : 0;
+    if (y === 609 && x + largura + reserva > LARGURA - 48) {
+      texto(ctx, '+' + (badges.length - i), x, y + 39, { fonte, cor: COR.mudo });
+      break;
     }
     caminho(ctx, x, y, largura, 62, 31);
     if (destaque) {
@@ -69,7 +76,7 @@ function desenharBadges(ctx, badges, imagens) {
     }
     if (imagens[i]) {
       ctx.save();
-      if (chave === 'otobank') {
+      if ((definicoes.get(chave)?.icone || chave) === 'otobank') {
         caminho(ctx, x + 15, y + 12, 38, 38, 19);
         ctx.clip();
       }
@@ -78,18 +85,19 @@ function desenharBadges(ctx, badges, imagens) {
     }
     texto(ctx, nome, x + (imagens[i] ? 65 : 22), y + 39, { fonte, cor: destaque ? COR.fundo : COR.tinta });
     x += largura + 14;
-  });
+  }
 }
 
 async function gerarCardPerfil(dados) {
   const { username, displayName, avatar, mensagens = 0, contaCriada, servidor, servidorMensagens } = dados;
   const nome = displayName?.trim() || username || '?';
-  const prioridade = [dados.destaque, ...(dados.ordem || ORDEM), ...ORDEM];
-  const badges = [...new Set(prioridade)].filter(b => ORDEM.includes(b) && dados.badges?.includes(b))
+  const definicoes = new Map((dados.definicoes || []).map(b => [b.id, b]));
+  const prioridade = [dados.destaque, ...(dados.ordem || ORDEM), ...ORDEM, ...definicoes.keys()];
+  const badges = [...new Set(prioridade)].filter(b => (ORDEM.includes(b) || definicoes.has(b)) && dados.badges?.includes(b))
     .sort((a, b) => Number(DESTAQUES.includes(b)) - Number(DESTAQUES.includes(a)));
   const [foto, imagens] = await Promise.all([
     carregarFoto(avatar, 3000),
-    Promise.all(badges.map(iconeBadge))
+    Promise.all(badges.map(b => iconeBadge(definicoes.get(b)?.icone || b)))
   ]);
   const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');
@@ -126,7 +134,7 @@ async function gerarCardPerfil(dados) {
 
   texto(ctx, 'Badges', 48, 499, { fonte: `38px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-1px' });
   if (badges.length) {
-    desenharBadges(ctx, badges, imagens);
+    desenharBadges(ctx, badges, imagens, definicoes);
   } else {
     caminho(ctx, 48, 531, 1184, 140, 26);
     ctx.strokeStyle = COR.linha;

@@ -1,0 +1,10 @@
+const { Schema, model } = require('mongoose');
+
+const esquema = new Schema({
+  chave: { type: String, required: true, unique: true },
+  nome: { type: String, required: true },
+  indice: { type: String, required: true, unique: true },
+  icone: { type: String, required: true }
+}, { timestamps: true });
+
+module.exports = model('Badge', esquema);

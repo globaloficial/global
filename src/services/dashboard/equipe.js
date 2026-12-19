@@ -129,6 +129,7 @@ async function desbloquear(usuario, tipo, id) {
 }
 
 module.exports = {
+  registrar,
   todosOsServidores,
   listarFiltro,
   alterarFiltro,
