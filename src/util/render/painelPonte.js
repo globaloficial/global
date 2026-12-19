@@ -38,14 +38,18 @@ const COMANDOS = [
   ['ponte ajuda', 'Abre este guia mesmo quando já', 'há pontes no servidor.']
 ];
 
-function ajuda(ctx) {
+function ajuda(ctx, prefixo, stoat) {
   escrever(ctx, 'Guia de pontes', 48, 72, 48, FONTE_TITULO);
   escrever(ctx, 'Use os comandos no canal que você quer conectar. É preciso ter a permissão Gerenciar Canais.', 48, 111, 21, FONTE_REGULAR, COR.mudo);
   COMANDOS.forEach(([uso, primeira, segunda], i) => {
     const x = 48 + (i % 3) * 400;
     const y = 140 + Math.floor(i / 3) * 126;
     caixa(ctx, x, y, 384, 112, 24, COR.fundo2, null);
-    escrever(ctx, PREFIXO + uso, x + 20, y + 35, 22, FONTE_SEMI, COR.azul);
+    if (stoat && uso === 'atualizar') {
+      primeira = 'Explica o envio direto no Stoat,';
+      segunda = 'que não precisa de webhook.';
+    }
+    escrever(ctx, prefixo + uso, x + 20, y + 35, 22, FONTE_SEMI, COR.azul);
     escrever(ctx, primeira, x + 20, y + 66, 19, FONTE_REGULAR);
     escrever(ctx, segunda, x + 20, y + 90, 19, FONTE_REGULAR);
   });
@@ -110,6 +114,7 @@ function lista(ctx, pontes) {
 }
 
 async function gerarPainelPonte(servidor, pontes) {
+  const prefixo = servidor.plataforma === 'Discord' ? '/' : PREFIXO;
   const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');
   ctx.scale(ESCALA, ESCALA);
@@ -119,10 +124,10 @@ async function gerarPainelPonte(servidor, pontes) {
     seletorServidor(ctx, servidor, await carregarFoto(servidor.iconeUrl, 2000), 40);
     escrever(ctx, pontes.length === 1 ? 'Minha ponte' : 'Minhas pontes', 1232, 97, 46, FONTE_TITULO, COR.tinta, 'right');
     lista(ctx, pontes);
-    escrever(ctx, `Use ${PREFIXO}ajuda para ver todos os comandos e como usar cada um.`, 48, 670, 22, FONTE_REGULAR, COR.mudo);
-    escrever(ctx, `${PREFIXO}ponte ajuda`, 1232, 670, 22, FONTE_SEMI, COR.azul, 'right');
+    escrever(ctx, `Use ${prefixo}ajuda para ver todos os comandos e como usar cada um.`, 48, 670, 22, FONTE_REGULAR, COR.mudo);
+    escrever(ctx, `${prefixo}ponte ajuda`, 1232, 670, 22, FONTE_SEMI, COR.azul, 'right');
   } else {
-    ajuda(ctx);
+    ajuda(ctx, prefixo, servidor.plataforma === 'Stoat');
   }
   return canvas.toBuffer('image/png');
 }

@@ -117,6 +117,10 @@ function montarDados(config, { guildId, plataforma = 'fluxer', servidor = null, 
   const webhook = modoDoServidor(config) === 'webhook';
   const conectado = Boolean(config.canalId);
   const privada = Boolean(config.ponteId);
+  const discord = plataforma === 'discord';
+  const modo = !webhook ? 'Embed' : plataforma === 'stoat' ? 'Máscara' : 'Webhook';
+  const instrucao = discord ? 'Use os botões para alterar.' : 'Reaja com os ícones para alterar.';
+  const descricaoIcone = plataforma === 'stoat' ? 'Exibe o ícone em outras plataformas.' : 'Aparece no rodapé dos embeds.';
   const estado = estadoDoWebhook({ ...config, plataforma }, webhook);
   const filtros = (config.filtrarPalavroes === true ? 1 : 0) + (config.filtrarLinks ? 1 : 0);
   const guild = guildDoPainel(guildId, servidor);
@@ -127,7 +131,7 @@ function montarDados(config, { guildId, plataforma = 'fluxer', servidor = null, 
       rotulo: 'Conexão',
       tom: !conectado ? 'erro' : config.pausado ? 'aviso' : 'ok'
     },
-    { valor: webhook ? 'Webhook' : 'Embed', rotulo: 'Modo de envio', tom: 'ok' },
+    { valor: modo, rotulo: 'Modo de envio', tom: 'ok' },
     { valor: estado.valor, rotulo: 'Estado do webhook', tom: estado.tom },
     privada
       ? { valor: infoVisivel(config) ? 'Visível' : 'Oculta', rotulo: 'Info das mensagens', tom: 'ok' }
@@ -135,11 +139,11 @@ function montarDados(config, { guildId, plataforma = 'fluxer', servidor = null, 
   ];
 
   const itens = [
-    { icone: 'chat', titulo: 'Modo de envio', descricao: 'Como as mensagens chegam aqui.', tipo: 'valor', valor: webhook ? 'Webhook' : 'Embed', tom: 'ok' },
+    { icone: 'chat', titulo: 'Modo de envio', descricao: 'Como as mensagens chegam aqui.', tipo: 'valor', valor: modo, tom: 'ok' },
     {
       icone: 'imagem',
       titulo: 'Ícone do servidor',
-      descricao: webhook ? 'Indisponível no modo webhook.' : 'Aparece no rodapé dos embeds.',
+      descricao: webhook ? `Indisponível no modo ${modo.toLowerCase()}.` : descricaoIcone,
       tipo: 'interruptor',
       ligado: !webhook && Boolean(config.mostrarIcone),
       desativado: webhook
@@ -160,7 +164,7 @@ function montarDados(config, { guildId, plataforma = 'fluxer', servidor = null, 
     rotuloCanal: privada ? `Canal da ponte ${config.ponteId}` : 'Canal da conexão global',
     canal: nomeDoCanal(config, canal),
     itens,
-    rodape: privada ? 'Reaja com os ícones para alterar.' : `Reaja com os ícones para alterar. Filtros em ${PREFIXO}automod.`
+    rodape: privada ? instrucao : `${instrucao} Filtros em ${discord ? '/' : PREFIXO}automod.`
   };
 }
 

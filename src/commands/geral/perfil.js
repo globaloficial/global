@@ -14,9 +14,9 @@ const cooldownPerfil = new Map();
 
 async function resolverAlvo(message, args) {
   const mencionado = message.mentions && message.mentions.users && message.mentions.users.first();
-  if (mencionado) return mencionado;
+  if (mencionado && typeof mencionado.displayAvatarURL === 'function') return mencionado;
 
-  const id = extrairId(args[0]);
+  const id = mencionado?.id || extrairId(args[0]);
   if (!id) return message.author;
 
   try {

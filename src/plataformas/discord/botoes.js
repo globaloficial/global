@@ -1,7 +1,8 @@
+const { FLAG_COMPONENTES_V2 } = require('./componentes');
 const { PREFIXO } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
 const { comandos, tratarComando } = require('../../handlers/commandHandler');
-const { alterarPainelPorChave, botoesDoPainel } = require('../../services/paineis');
+const { alterarPainelPorChave, respostaDiscord } = require('../../services/paineis');
 const { SEM_PERMISSAO } = require('../../util/respostas');
 const { tratarBotaoEnquete } = require('../../services/enquete');
 const { criarInteracaoCompat, normalizarResposta, podeGerenciar } = require('./compat');
@@ -22,12 +23,14 @@ async function tratarPainel(interacao, partes) {
     await negar(interacao, SEM_PERMISSAO.painel);
     return;
   }
-  const resultado = await alterarPainelPorChave(tipo, chave, interacao.guildId, 'discord', ponteId);
-  if (!resultado) {
-    await interacao.deferUpdate();
-    return;
-  }
-  await interacao.update(normalizarResposta({ embeds: resultado.embeds, botoes: botoesDoPainel(tipo, donoId, ponteId) }));
+  await interacao.deferUpdate();
+  const resultado = await alterarPainelPorChave(tipo, chave, interacao.guildId, ponteId);
+  if (!resultado) return;
+  const legado = interacao.message.flags.has(FLAG_COMPONENTES_V2);
+  const resposta = await respostaDiscord(tipo, resultado, interacao.guild, donoId, ponteId, legado);
+  const opcoes = normalizarResposta(resposta);
+  if (!legado) opcoes.attachments = [];
+  await interacao.editReply(opcoes);
 }
 
 async function tratarComandoDoBotao(interacao, partes) {

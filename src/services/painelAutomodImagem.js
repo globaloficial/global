@@ -58,7 +58,7 @@ function montarDados(config, { guildId, plataforma = 'fluxer', servidor = null, 
       { icone: 'link', titulo: 'Filtro de links', descricao: 'Bloqueia links de outros servidores.', tipo: 'interruptor', ligado: links }
     ],
     aviso: `O filtro falhou? Responda à mensagem com ${PREFIXO}report.`,
-    rodape: 'Reaja com os ícones para alterar.'
+    rodape: plataforma === 'discord' ? 'Use os botões para alterar.' : 'Reaja com os ícones para alterar.'
   };
 }
 

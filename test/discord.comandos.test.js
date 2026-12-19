@@ -83,10 +83,8 @@ test('/config no Discord abre o painel com botões e reflete o modo de envio', a
   const interacao = interacaoFalsa();
   await tratarComando(criarInteracaoCompat(interacao, ''), 'g.config', ['conexao', 'geral']);
   const resposta = interacao.respostas[0];
-  assert.equal(resposta.flags, 1 << 15);
-  assert.match(textoDe(resposta), /Configurações do Servidor/);
-  assert.match(textoDe(resposta), /Webhook/);
-  assert.doesNotMatch(textoDe(resposta), /Reaja/);
+  assert.equal(resposta.files[0].name, 'configuracoes.png');
+  assert.ok(Buffer.isBuffer(resposta.files[0].attachment));
   const ids = JSON.stringify(resposta.components).match(/painel\|config\|\w+\|u-adm/g);
   assert.equal(ids.length, 4);
 });
@@ -110,4 +108,35 @@ test('slash registra só comandos permitidos e a mensagem compat mantém permiss
   assert.equal(compat.author.displayName, 'Fulano');
   assert.equal(`${compat.author}`, '<@u1>');
   assert.equal(await compat.podeGerenciarCanais(), true);
+});
+
+test('botões do Discord atualizam a imagem do painel e respeitam o autor', async () => {
+  const { tratarComponente } = require('../src/plataformas/discord/botoes');
+  carregarComandos();
+  for (const [tipo, arquivo, campo] of [['config', 'configuracoes.png', 'ocultarInfoRecebida'], ['automod', 'filtros.png', 'filtrarLinks']]) {
+    await Guild.findOneAndUpdate({ guildId: 'g3' }, { canalId: 'c3', plataforma: 'discord', [campo]: false }, { upsert: true });
+    const i = interacaoFalsa();
+    await tratarComando(criarInteracaoCompat(i, ''), 'g.' + tipo, ['conexao', 'geral']);
+    const inicial = i.respostas[0];
+    i.customId = inicial.components[0].components.at(-1).custom_id;
+    i.message = { flags: { has: () => false } };
+    i.deferUpdate = async () => {};
+    const outro = interacaoFalsa({ usuario: 'outro' });
+    await tratarComponente({ ...outro, customId: i.customId });
+    assert.equal((await Guild.findOne({ guildId: 'g3' }).lean())[campo], false);
+    assert.equal(await tratarComponente(i), true);
+    assert.equal((await Guild.findOne({ guildId: 'g3' }).lean())[campo], true);
+    const editada = i.respostas[1];
+    assert.deepEqual(editada.attachments, []);
+    assert.equal(editada.files[0].name, arquivo);
+    assert.ok(!inicial.files[0].attachment.equals(editada.files[0].attachment));
+  }
+});
+
+test('Discord mantém a dica e o emoji das respostas curtas sem criar um painel', () => {
+  const { normalizarResposta } = require('../src/plataformas/discord/compat');
+  const { EMOJI } = require('../src/util/respostas');
+  const resposta = normalizarResposta(EMOJI.sucesso + ' Pronto!\n-# Use g.config');
+  assert.equal(resposta.content, '<:checkboxcirclefill:1571357853590229042> Pronto!\n-# Use /config');
+  assert.equal(resposta.components, undefined);
 });

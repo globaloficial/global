@@ -6,8 +6,9 @@ const { MODO_ENVIO, ehDev, PREFIXO } = require('../config');
 const { membroPodeGerenciarCanais } = require('./permissoes');
 const { log, errMsg } = require('../util/logger');
 const { EMOJI } = require('../util/respostas');
-const { abrirPainelAutomodImagem, tratarReacaoAutomodImagem } = require('./painelAutomodImagem');
-const { abrirPainelImagem, tratarReacaoImagem } = require('./painelImagem');
+const { gerarPainelConfig } = require('../util/render/painelConfig');
+const { montarDados: dadosAutomod, abrirPainelAutomodImagem, tratarReacaoAutomodImagem } = require('./painelAutomodImagem');
+const { montarDados: dadosConfig, abrirPainelImagem, tratarReacaoImagem } = require('./painelImagem');
 const { responderLista, EMOJI_COMUNIDADE } = require('./comunidadesPonte');
 
 const COR = 0x0330EF;
@@ -191,6 +192,32 @@ const TIPOS = {
   }
 };
 
+async function arquivoDoPainel(tipo, config, plataforma, servidor, ponteId) {
+  const automod = tipo === 'automod';
+  const montar = automod ? dadosAutomod : dadosConfig;
+  const canal = plataforma === 'discord'
+    ? servidor?.channels?.cache?.get(config.canalId)
+    : require('../plataformas/stoat/dados').canalEmCache(config.canalId);
+  const dados = montar({ ...config, ponteId }, {
+    guildId: servidor?.id || config.guildId, plataforma, servidor,
+    canal: canal && { id: canal.id || canal._id, name: canal.name }
+  });
+  return { name: automod ? 'filtros.png' : 'configuracoes.png', data: await gerarPainelConfig(dados) };
+}
+
+async function respostaDiscord(tipo, config, servidor, userId, ponteId, legado = false) {
+  const botoes = botoesDoPainel(tipo, userId, ponteId);
+  if (!legado) {
+    try {
+      const arquivo = await arquivoDoPainel(tipo, config, 'discord', servidor, ponteId);
+      return { files: [arquivo], botoes };
+    } catch (e) {
+      log.warn('PAINEL', `Falha ao gerar imagem: ${errMsg(e)}`);
+    }
+  }
+  return { embeds: TIPOS[tipo].embeds(config, 'discord'), botoes };
+}
+
 async function abrirPainel(message, tipo, guildId, ponteId = null) {
   if (!message.plataforma || message.plataforma === 'fluxer') {
     const abrir = tipo === 'automod' ? abrirPainelAutomodImagem : abrirPainelImagem;
@@ -200,7 +227,13 @@ async function abrirPainel(message, tipo, guildId, ponteId = null) {
   const atual = await lerConfig(guildId, ponteId);
   if (message.plataforma === 'discord') {
     try {
-      await message.reply({ embeds: definicao.embeds(atual || {}, 'discord'), botoes: botoesDoPainel(tipo, message.author.id, ponteId) });
+      const resposta = await respostaDiscord(tipo, atual, message.guild, message.author.id, ponteId);
+      try {
+        await message.reply(resposta);
+      } catch (e) {
+        if (!resposta.files) throw e;
+        await message.reply(await respostaDiscord(tipo, atual, message.guild, message.author.id, ponteId, true));
+      }
       return true;
     } catch (e) {
       log.error('PAINEL', `Falha ao publicar o painel ${tipo}: ${errMsg(e)}`, e);
@@ -210,7 +243,7 @@ async function abrirPainel(message, tipo, guildId, ponteId = null) {
   if (message.plataforma === 'stoat') {
     try {
       const { abrirPainelStoat } = require('../plataformas/stoat/paineis');
-      return await abrirPainelStoat(message, tipo, definicao.embeds(atual || {}, 'stoat'), BOTOES[tipo].map((b) => b.chave), guildId, ponteId);
+      return await abrirPainelStoat(message, tipo, atual, BOTOES[tipo].map((b) => b.chave), guildId, ponteId);
     } catch (e) {
       log.error('PAINEL', `Falha ao publicar o painel ${tipo}: ${errMsg(e)}`, e);
       return false;
@@ -322,7 +355,7 @@ async function tratarReacaoPainel(payload) {
   }
 }
 
-async function alterarPainelPorChave(tipo, chaveAcao, guildId, plataforma = 'discord', ponteId = null) {
+async function alterarPainelPorChave(tipo, chaveAcao, guildId, ponteId = null) {
   const definicao = TIPOS[tipo];
   const emoji = EMOJI_POR_CHAVE[chaveAcao];
   if (!definicao || !emoji) return null;
@@ -330,8 +363,7 @@ async function alterarPainelPorChave(tipo, chaveAcao, guildId, plataforma = 'dis
   const alteracao = definicao.alteracao({ id: emoji.match(/:(\d+)>$/)[1] }, config);
   if (!alteracao) return null;
   await gravarConfig(guildId, ponteId, alteracao);
-  const atualizado = await lerConfig(guildId, ponteId);
-  return { embeds: definicao.embeds(atualizado, plataforma), botoes: null };
+  return lerConfig(guildId, ponteId);
 }
 
-module.exports = { abrirPainel, tratarReacaoPainel, embedConfig, embedAutomod, botoesDoPainel, alterarPainelPorChave };
+module.exports = { arquivoDoPainel, respostaDiscord, abrirPainel, tratarReacaoPainel, embedConfig, embedAutomod, botoesDoPainel, alterarPainelPorChave };

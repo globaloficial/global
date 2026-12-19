@@ -21,6 +21,7 @@ const CATEGORIAS = ['conexao', 'geral'];
 const COMANDOS_STOAT = new Set([
   'conectar', 'connect',
   'desconectar',
+  'atualizar', 'refresh', 'tentar',
   'pausar',
   'retomar',
   'ponte', 'bridge', 'pontes',

@@ -168,6 +168,7 @@ test('comandos liberados no Stoat', () => {
   assert.equal(comandoDisponivel('g.conectar'), true);
   assert.equal(comandoDisponivel('g.verreação'), true);
   assert.equal(comandoDisponivel('g.perfil'), true);
+  assert.equal(comandoDisponivel('g.atualizar'), true);
   assert.equal(comandoDisponivel('g.ban'), false);
   assert.equal(comandoDisponivel('conectar'), false);
 });
@@ -228,4 +229,40 @@ test('servidor com ocultarInfoRecebida recebe a mensagem sem nome do servidor e 
   const completa = chamadas.find((c) => c.url.includes('01HXG00000000000000000000G'));
   assert.equal(limpa.corpo.content, 'oi pessoal');
   assert.match(completa.corpo.content, /^oi pessoal\n\*Servidor g1 · \[Ver perfil\]/);
+});
+
+test('reações no Stoat substituem a imagem na mesma mensagem', async (t) => {
+  const { abrirPainel } = require('../src/services/paineis');
+  const { tratarReacaoPainelStoat } = require('../src/plataformas/stoat/paineis');
+  const { IDS } = require('../src/plataformas/stoat/emojis');
+  const arquivos = [];
+  const envios = [];
+  const reacoes = [];
+  t.mock.method(api, 'enviarArquivo', async (data, name) => {
+    arquivos.push({ data, name });
+    return 'media' + arquivos.length;
+  });
+  t.mock.method(api, 'enviarMensagem', async (_, corpo) => {
+    envios.push(corpo);
+    return { _id: 'painel' + envios.length };
+  });
+  t.mock.method(api, 'editarMensagem', async (_, id, corpo) => envios.push({ id, ...corpo }));
+  t.mock.method(api, 'reagirMensagem', async (_, id, emoji) => reacoes.push(emoji));
+  t.mock.method(api, 'requisitar', async () => {});
+  t.mock.method(dados, 'obterServidor', async () => ({ _id: ID_SERVIDOR, owner: ID_USUARIO, name: 'Comunidade' }));
+  const msg = { plataforma: 'stoat', author: { id: ID_USUARIO }, guild: { name: 'Comunidade' }, channelId: ID_CANAL };
+  for (const [tipo, nome, emoji, campo] of [['config', 'configuracoes.png', IDS.windowfill, 'ocultarInfoRecebida'], ['automod', 'filtros.png', IDS.externallinkfill, 'filtrarLinks']]) {
+    await Guild.findOneAndUpdate({ guildId: ID_SERVIDOR }, { canalId: ID_CANAL, plataforma: 'stoat', [campo]: false }, { upsert: true });
+    assert.equal(await abrirPainel(msg, tipo, ID_SERVIDOR), true);
+    assert.ok(reacoes.includes(emoji));
+    const id = 'painel' + envios.length;
+    const evento = { id, channel_id: ID_CANAL, user_id: ID_USUARIO, emoji_id: emoji };
+    assert.equal(await tratarReacaoPainelStoat({ ...evento, user_id: 'outro' }), false);
+    assert.equal(await tratarReacaoPainelStoat(evento), true);
+    assert.equal((await Guild.findOne({ guildId: ID_SERVIDOR }).lean())[campo], true);
+    assert.equal(envios.at(-1).id, id);
+    assert.equal(envios.at(-1).embeds[0].media, 'media' + arquivos.length);
+    assert.equal(arquivos.at(-1).name, nome);
+    assert.ok(!arquivos.at(-1).data.equals(arquivos.at(-2).data));
+  }
 });

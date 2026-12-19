@@ -13,9 +13,7 @@ function comandos(plataforma) {
         [`${prefixo}perfil`, 'Veja seu perfil ou o de outra pessoa.'],
         [`${PREFIXO}verreacao`, 'Responda à mensagem para ver quem reagiu.'],
         [`${PREFIXO}enquete`, 'Crie uma votação entre comunidades.'],
-        discord
-          ? ['/botinfo', 'Confira as estatísticas do Global.']
-          : [`${PREFIXO}report`, 'Responda à mensagem para denunciá-la.']
+        [`${PREFIXO}report`, 'Responda à mensagem para denunciá-la.']
       ]
     },
     {
