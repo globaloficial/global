@@ -1,8 +1,21 @@
+const { log } = require('./logger');
+
+const APRESENTACAO = 'Olá, eu sou o Global, um aplicativo que conecta comunidades do Fluxer com o Discord e Stoat, meu prefixo é `g.` e utilize `g.ajuda` para ver meus comandos.\n-# **Acesse** o meu **[site](<https://globalbot.site>)** para saber mais sobre mim.';
+
+async function enviarDica(message, texto) {
+  const dica = '-# **Dica:** ' + texto;
+  try {
+    if (message.interacao) await message.reply(dica);
+    else await message.channel.send(dica);
+  } catch (e) {
+    log.warn('CMD', 'Não consegui enviar a dica: ' + String(e));
+  }
+}
+
 const EMOJI = {
   sucesso: '<:checkboxcirclefill:1562606683371339777>',
   erro: '<:closecirclefill:1562606683371339786>',
   info: '<:information2fill:1562606683371339784>',
-  espera: '<:forbidline:1562606683371339778>',
   ligado: '<:togglefill:1562606683371339783>',
   desligado: '<:toggleline:1562606683371339782>',
   mundo: '<:earthline1:1562606683371339780>',
@@ -34,7 +47,7 @@ function info(titulo, texto, opcoes) {
 }
 
 function espera(titulo, texto, opcoes) {
-  return montar(EMOJI.espera, titulo, texto, opcoes);
+  return montar(EMOJI.erro, titulo, texto, opcoes);
 }
 
 function erro(titulo, texto, opcoes) {
@@ -63,6 +76,8 @@ function mencao(id) {
 }
 
 module.exports = {
+  APRESENTACAO,
+  enviarDica,
   EMOJI,
   SUPORTE,
   LINHA_ERRO,

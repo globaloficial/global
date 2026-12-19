@@ -13,7 +13,6 @@ const EMOJIS = {
   circulod: ['circulod', '1577462008297554111'],
   circuloe: ['circuloe', '1577462006187819008'],
   information2fill: ['information2fill', '1571357856509333524'],
-  forbidline: ['forbidfill', '1571357858082328646'],
   errorwarningfill: ['errorwarningfill', '1571357860049195170'],
   togglefill: ['togglefill', '1571357861538304020'],
   toggleline: ['toggleline', '1571357863425736754'],

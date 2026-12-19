@@ -60,7 +60,7 @@ test('atualizar responde com emoji e uma linha de dica para cada resultado', asy
     await comando.execute(message);
     assert.ok(respostas.at(-1).startsWith(`<:${emoji}:`));
     await comando.execute(message);
-    assert.ok(respostas.at(-1).startsWith('<:forbidline:'));
+    assert.ok(respostas.at(-1).startsWith('<:closecirclefill:'));
   }
   for (const resposta of respostas) assert.match(resposta, /^[^\n]+\n-# [^\n]+$/);
 });

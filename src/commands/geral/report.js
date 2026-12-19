@@ -27,7 +27,7 @@ module.exports = {
 
     const ultimo = cooldownReports.get(message.author.id);
     if (ultimo && Date.now() - ultimo < COOLDOWN_REPORT) {
-      await message.reply(`${EMOJI.espera} Aguarde um pouco antes de denunciar de novo.\n-# Sua última denúncia já foi enviada.`);
+      await message.reply(`${EMOJI.erro} Aguarde um pouco antes de denunciar de novo.\n-# Sua última denúncia já foi enviada.`);
       return;
     }
 

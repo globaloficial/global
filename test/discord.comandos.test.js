@@ -54,7 +54,7 @@ test('sem Gerenciar Canais o comando é negado', async () => {
   await tratarComando(criarInteracaoCompat(interacao, ''), 'g.conectar', ['conexao', 'geral']);
 
   assert.equal(H.dados.get('Guild').length, 0);
-  assert.match(interacao.respostas[0].content, /^<:forbidfill:\d+> Sem permissão\.\n-# .*Gerenciar canais/);
+  assert.match(interacao.respostas[0].content, /^<:closecirclefill:\d+> Sem permissão\.\n-# .*Gerenciar canais/);
 });
 
 test('comandos de staff e dono não passam pelo Discord', async () => {
@@ -134,4 +134,13 @@ test('Discord mantém a dica e o emoji das respostas curtas sem criar um painel'
   const resposta = normalizarResposta(EMOJI.sucesso + ' Pronto!\n-# Use g.config');
   assert.equal(resposta.content, '<:checkboxcirclefill:1571357853590229042> Pronto!\n-# Use /config');
   assert.equal(resposta.components, undefined);
+});
+
+test('/ajuda envia a dica como segunda mensagem sem cartão', async () => {
+  const interacao = interacaoFalsa();
+  await require('../src/commands/geral/ajuda').execute(criarInteracaoCompat(interacao, ''));
+  assert.equal(interacao.respostas.length, 2);
+  assert.equal(interacao.respostas[0].files[0].name, 'ajuda.png');
+  assert.equal(interacao.respostas[1].components, undefined);
+  assert.match(interacao.respostas[1].content, /^-# \*\*Dica:\*\* .*globalbot\.site/);
 });

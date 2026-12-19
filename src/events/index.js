@@ -1,3 +1,4 @@
+const { APRESENTACAO } = require('../util/respostas');
 const { Events } = require('@fluxerjs/core');
 const { client } = require('../lib/client');
 const { SUPORTE_GUILD_ID, SUPORTE_CANAL_BOAS_VINDAS } = require('../config');
@@ -99,7 +100,7 @@ function registrarEventos() {
 
       if (conteudo.includes(`<@${client.user.id}>`)) {
         log.info('MENCAO', descreverContexto(message));
-        await message.channel.send('<:earthline1:1562606683371339780> Olá, eu sou o **Global**, eu conecto comunidades através de um chat global e o meu prefixo é `g.`, caso você gostar de mim, que tal me [adicionar em seu servidor?](<https://fluxer.com/oauth2/authorize?client_id=1562253521942745089&scope=bot&permissions=4503600164629568>)');
+        await message.channel.send(APRESENTACAO);
         return;
       }
 

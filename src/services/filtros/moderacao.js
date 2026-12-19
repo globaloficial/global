@@ -1,3 +1,4 @@
+const { EMOJI } = require('../../util/respostas');
 const { emojis } = require('../../util/emojis');
 const Guild = require('../../models/Guild');
 const { log, descreverContexto } = require('../../util/logger');
@@ -32,7 +33,7 @@ async function bloquearPorFiltro(message, motivo) {
   const apagou = await message.delete().then(() => true).catch(() => false);
   if (!apagou) await reagir(message, [emojis.error]);
   try {
-    const aviso = await message.channel.send(`<:forbidline:1562606683371339778> ${message.author}, sua mensagem não foi enviada.\n-# Motivo: ${motivo}.`);
+    const aviso = await message.channel.send(`${EMOJI.erro} ${message.author}, sua mensagem não foi enviada.\n-# Motivo: ${motivo}.`);
     setTimeout(() => aviso.delete().catch(() => {}), 6000);
   } catch (e) {
     log.error('FILTRO', 'Erro ao avisar usuário', e);

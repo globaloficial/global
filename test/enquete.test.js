@@ -340,7 +340,7 @@ test('avisos da enquete usam emoji do Global e dica em uma segunda linha', async
   msg.guildId = 'servidor-teste';
   await fluxo.iniciarFluxo(msg);
   await fluxo.iniciarFluxo(msg);
-  assert.ok(mensagens.pop().startsWith(EMOJI.espera + ' '));
+  assert.match(mensagens.pop(), /Qual é o título/);
   for (const content of ['a'.repeat(101), 'Qual fruta?', 'talvez', 'sim', 'uva, uva', 'uva, pera', '8 dias', 'cancelar']) {
     await fluxo.tratarRespostaEnquete({ ...msg, content });
     const resposta = mensagens.pop();
@@ -352,5 +352,20 @@ test('botão de enquete encerrada usa emoji do Discord em resposta privada', asy
   const respostas = [];
   await servico.tratarBotaoEnquete({ message: { id: 'encerrada' }, reply: async r => respostas.push(r) }, ['enq', 'fim', '0']);
   assert.equal(respostas[0].ephemeral, true);
-  assert.match(respostas[0].content, /^<:forbidfill:\d+> Esta enquete já terminou\.\n-# /);
+  assert.match(respostas[0].content, /^<:closecirclefill:\d+> Esta enquete já terminou\.\n-# /);
+});
+
+test('o mesmo usuário publica duas enquetes sem esperar a primeira terminar', async t => {
+  t.mock.method(require('../src/models/Guild'), 'exists', async () => true);
+  const enviar = async () => {};
+  const msg = { author: { id: 'duas', username: 'Lia' }, guildId: 'g1', channel: { id: 'c1', send: enviar }, reply: enviar };
+  for (const titulo of ['Café?', 'Chá?']) {
+    await fluxo.iniciarFluxo(msg);
+    for (const content of [titulo, 'não', 'sim, não', '10 minutos']) {
+      assert.equal(await fluxo.tratarRespostaEnquete({ ...msg, content }), true);
+    }
+  }
+  const abertas = Enquete.docs.filter(e => e.criador.id === 'duas' && !e.encerrada);
+  assert.deepEqual(abertas.map(e => e.titulo), ['Café?', 'Chá?']);
+  assert.ok(abertas.every(e => e.copias.length === 3));
 });

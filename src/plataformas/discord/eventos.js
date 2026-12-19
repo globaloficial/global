@@ -1,4 +1,5 @@
-const { Events, PermissionsBitField } = require('discord.js');
+const { APRESENTACAO } = require('../../util/respostas');
+const { Events } = require('discord.js');
 const { espelharReacao, removerReacao } = require('../../services/reacoes');
 const { tratarRespostaEnquete } = require('../../services/enquete/fluxo');
 const { discordClient } = require('../../lib/discordClient');
@@ -21,21 +22,6 @@ const servidoresConhecidos = new Set();
 
 const CATEGORIAS = ['conexao', 'geral'];
 
-const PERMISSOES_CONVITE = new PermissionsBitField([
-  'ViewChannel',
-  'SendMessages',
-  'EmbedLinks',
-  'AttachFiles',
-  'ReadMessageHistory',
-  'AddReactions',
-  'ManageMessages',
-  'ManageWebhooks'
-]);
-
-function linkDeConvite() {
-  return `https://discord.com/oauth2/authorize?client_id=${discordClient.user.id}&scope=bot%20applications.commands&permissions=${PERMISSOES_CONVITE.bitfield}`;
-}
-
 async function aoCriarMensagem(raw) {
   if (!raw.guild || raw.system || raw.webhookId) return;
   if (raw.author.bot || raw.author.id === discordClient.user.id) return;
@@ -45,7 +31,7 @@ async function aoCriarMensagem(raw) {
 
   if (conteudo === `<@${discordClient.user.id}>` || conteudo === `<@!${discordClient.user.id}>`) {
     log.info('MENCAO', descreverContexto(message));
-    await message.channel.send(`<:earthline:1571357865464303686> Olá, eu sou o **Global**, eu conecto comunidades através de um chat global e o meu prefixo é \`g.\`, caso você gostar de mim, que tal me [adicionar em seu servidor?](<${linkDeConvite()}>)`);
+    await raw.channel.send(APRESENTACAO);
     return;
   }
 
@@ -138,4 +124,4 @@ function registrarEventosDiscord() {
   discordClient.on(Events.Error, (e) => log.error('DISCORD', `Erro no cliente: ${errMsg(e)}`, e));
 }
 
-module.exports = { registrarEventosDiscord, linkDeConvite };
+module.exports = { registrarEventosDiscord };

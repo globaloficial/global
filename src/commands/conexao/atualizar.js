@@ -58,7 +58,7 @@ module.exports = {
     const chave = `${message.plataforma || 'fluxer'}:${conexao.canalId}`;
     const restante = ESPERA_MS - (Date.now() - (ultimasTentativas.get(chave) || 0));
     if (restante > 0) {
-      await message.reply(`${EMOJI.espera} Aguarde **${Math.ceil(restante / 1000)}s** para tentar de novo.\n-# O intervalo entre tentativas é de ${ESPERA_MS / 1000} segundos por canal.`);
+      await message.reply(`${EMOJI.erro} Aguarde **${Math.ceil(restante / 1000)}s** para tentar de novo.\n-# O intervalo entre tentativas é de ${ESPERA_MS / 1000} segundos por canal.`);
       return;
     }
     ultimasTentativas.set(chave, Date.now());

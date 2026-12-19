@@ -5,7 +5,7 @@ const { ehStaffOuDono, estaBloqueado } = require('../permissoes');
 const { analisarConteudo } = require('../filtros/moderacao');
 const { EMOJI, sucesso } = require('../../util/respostas');
 const { log, errMsg } = require('../../util/logger');
-const { criarEnquete, enqueteAtivaDoUsuario } = require('./index');
+const { criarEnquete } = require('./index');
 
 const INATIVIDADE_MS = 3 * 60_000;
 const TITULO_MAX = 100;
@@ -22,7 +22,6 @@ const UNIDADES = [
 ];
 
 const fluxos = new Map();
-const emAndamento = new Set();
 
 function lerSimNao(texto) {
   const valor = String(texto || '').trim().toLowerCase().replace(/[.!]/g, '');
@@ -62,17 +61,13 @@ function chaveDe(message) {
   return `${message.plataforma || 'fluxer'}:${message.channel.id}:${message.author.id}`;
 }
 
-function chaveDoUsuario(message) {
-  return `${message.plataforma || 'fluxer'}:${message.author.id}`;
-}
-
 function perguntar(fluxo, etapa) {
   const quem = `<@${fluxo.message.author.id}>`;
   const perguntas = {
     1: aviso(EMOJI.editar, quem + ' Qual é o título da enquete?', '1/4 · Digite `cancelar` para sair.'),
     2: aviso(EMOJI.info, quem + ' Permitir vários votos?', '2/4 · Responda com sim ou não.'),
     3: aviso(EMOJI.conversa, quem + ' Quais são as opções?', '3/4 · Envie de 2 a 5 opções em lista ou separadas por vírgulas.'),
-    4: aviso(EMOJI.espera, quem + ' Quanto tempo vai durar?', '4/4 · Use de 1 minuto a 7 dias. Exemplo: 1 hora.')
+    4: aviso(EMOJI.info, quem + ' Quanto tempo vai durar?', '4/4 · Use de 1 minuto a 7 dias. Exemplo: 1 hora.')
   };
   return fluxo.message.channel.send(perguntas[etapa]);
 }
@@ -88,14 +83,13 @@ function avisar(fluxo, emoji, texto, dica) {
 function encerrarFluxo(fluxo) {
   clearTimeout(fluxo.timer);
   fluxos.delete(fluxo.chave);
-  emAndamento.delete(fluxo.chaveUsuario);
 }
 
 function armarTimer(fluxo) {
   clearTimeout(fluxo.timer);
   fluxo.timer = setTimeout(() => {
     encerrarFluxo(fluxo);
-    avisar(fluxo, EMOJI.espera, 'A criação da enquete expirou.', 'Você ficou 3 minutos sem responder.').catch(() => {});
+    avisar(fluxo, EMOJI.erro, 'A criação da enquete expirou.', 'Você ficou 3 minutos sem responder.').catch(() => {});
   }, INATIVIDADE_MS);
   if (fluxo.timer.unref) fluxo.timer.unref();
 }
@@ -147,7 +141,7 @@ async function processar(fluxo, texto) {
       return;
     }
     if (conteudoProibido(fluxo, texto)) {
-      await avisar(fluxo, EMOJI.espera, 'O filtro bloqueou o título.', 'Retire os links ou as palavras proibidas.');
+      await avisar(fluxo, EMOJI.erro, 'O filtro bloqueou o título.', 'Retire os links ou as palavras proibidas.');
       return;
     }
     fluxo.titulo = texto;
@@ -175,7 +169,7 @@ async function processar(fluxo, texto) {
       return;
     }
     if (conteudoProibido(fluxo, lidas.opcoes.join('\n'))) {
-      await avisar(fluxo, EMOJI.espera, 'O filtro bloqueou uma opção.', 'Retire os links ou as palavras proibidas.');
+      await avisar(fluxo, EMOJI.erro, 'O filtro bloqueou uma opção.', 'Retire os links ou as palavras proibidas.');
       return;
     }
     fluxo.opcoes = lidas.opcoes;
@@ -207,11 +201,10 @@ async function tratarRespostaEnquete(message) {
 }
 
 async function iniciarFluxo(message) {
-  const plataforma = message.plataforma || 'fluxer';
   const autorId = String(message.author.id);
 
   if ((await estaBloqueado('usuario', autorId)) || (message.guildId && await estaBloqueado('servidor', String(message.guildId)))) {
-    await message.reply(aviso(EMOJI.espera, 'Você não pode criar enquetes.', 'Verifique se há um bloqueio na sua conta ou no servidor.'));
+    await message.reply(aviso(EMOJI.erro, 'Você não pode criar enquetes.', 'Verifique se há um bloqueio na sua conta ou no servidor.'));
     return;
   }
 
@@ -222,22 +215,20 @@ async function iniciarFluxo(message) {
     return;
   }
 
-  if (emAndamento.has(`${plataforma}:${autorId}`) || await enqueteAtivaDoUsuario(plataforma, autorId)) {
-    await message.reply(aviso(EMOJI.espera, 'Você já tem uma enquete em andamento.', 'Aguarde o fim dela antes de criar outra.'));
-    return;
-  }
+  const staff = await ehStaffOuDono(autorId);
+  const chave = chaveDe(message);
+  const atual = fluxos.get(chave);
+  if (atual) return perguntar(atual, atual.etapa);
 
   const fluxo = {
-    chave: chaveDe(message),
-    chaveUsuario: chaveDoUsuario(message),
+    chave,
     message,
     etapa: 1,
-    staff: await ehStaffOuDono(autorId),
+    staff,
     fila: Promise.resolve(),
     timer: null
   };
   fluxos.set(fluxo.chave, fluxo);
-  emAndamento.add(fluxo.chaveUsuario);
   armarTimer(fluxo);
   await perguntar(fluxo, 1);
 }
