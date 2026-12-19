@@ -2,7 +2,7 @@ const { client } = require('../lib/client');
 const { MODO_ENVIO } = require('../config');
 const { log, errMsg } = require('../util/logger');
 const { ehRateLimit, marcarEnvio } = require('../util/ratelimit');
-const { enfileirar } = require('../services/entrega/fila');
+const { enfileirar, statusDe } = require('../services/entrega/fila');
 const {
   enviarMensagem,
   enviarPorWebhook,
@@ -169,7 +169,15 @@ function enviarAnuncio(canalId, _anuncio, embed) {
 }
 
 async function enviarEnquete(canalId, embed, extras) {
-  const enviada = await enviarMensagem(canalId, { embeds: [embed] });
+  let enviada;
+  if (extras.imagem) {
+    try {
+      enviada = await enviarMensagem(canalId, { files: [{ name: 'enquete.png', data: extras.imagem }] });
+    } catch (e) {
+      if (![400, 403, 413, 415].includes(statusDe(e))) throw e;
+    }
+  }
+  if (!enviada) enviada = await enviarMensagem(canalId, { embeds: [embed] });
   for (const emoji of extras.reacoes || []) {
     try {
       await enviada.react(emoji);
@@ -180,8 +188,16 @@ async function enviarEnquete(canalId, embed, extras) {
   return { msgId: enviada.id };
 }
 
-function editarEnquete(copia, embed, _extras) {
-  return editarMensagem(copia.canalId, copia.msgId, { embeds: [embed.toJSON()] });
+async function editarEnquete(copia, embed, extras) {
+  if (extras.imagem) {
+    try {
+      const files = [{ name: 'enquete.png', data: extras.imagem }];
+      return await editarMensagem(copia.canalId, copia.msgId, { embeds: [] }, files);
+    } catch (e) {
+      if (![400, 403, 413, 415].includes(statusDe(e))) throw e;
+    }
+  }
+  return editarMensagem(copia.canalId, copia.msgId, { attachments: [], embeds: [embed.toJSON()] });
 }
 
 function enviarEmbed(canalId, embed) {

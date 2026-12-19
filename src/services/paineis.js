@@ -6,8 +6,8 @@ const { MODO_ENVIO, ehDev, PREFIXO } = require('../config');
 const { membroPodeGerenciarCanais } = require('./permissoes');
 const { log, errMsg } = require('../util/logger');
 const { EMOJI } = require('../util/respostas');
-const { tratarReacaoAutomodImagem } = require('./painelAutomodImagem');
-const { tratarReacaoImagem } = require('./painelImagem');
+const { abrirPainelAutomodImagem, tratarReacaoAutomodImagem } = require('./painelAutomodImagem');
+const { abrirPainelImagem, tratarReacaoImagem } = require('./painelImagem');
 const { responderLista, EMOJI_COMUNIDADE } = require('./comunidadesPonte');
 
 const COR = 0x0330EF;
@@ -192,6 +192,10 @@ const TIPOS = {
 };
 
 async function abrirPainel(message, tipo, guildId, ponteId = null) {
+  if (!message.plataforma || message.plataforma === 'fluxer') {
+    const abrir = tipo === 'automod' ? abrirPainelAutomodImagem : abrirPainelImagem;
+    if (await abrir(message, guildId, ponteId)) return true;
+  }
   const definicao = TIPOS[tipo];
   const atual = await lerConfig(guildId, ponteId);
   if (message.plataforma === 'discord') {

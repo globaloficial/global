@@ -1,10 +1,9 @@
 const { EmbedBuilder } = require('@fluxerjs/core');
 const { client } = require('../../lib/client');
-const { CANAL_REPORTS, COOLDOWN_REPORT } = require('../../config');
+const { CANAL_REPORTS, COOLDOWN_REPORT, PREFIXO } = require('../../config');
 const MensagemGlobal = require('../../models/MensagemGlobal');
 const { log } = require('../../util/logger');
-const { PREFIXO } = require('../../config');
-const { sucesso, info, erro, espera } = require('../../util/respostas');
+const { EMOJI } = require('../../util/respostas');
 
 const cooldownReports = new Map();
 
@@ -13,32 +12,32 @@ module.exports = {
   aliases: ['denunciar'],
   description: 'Denuncia uma mensagem do chat global (responda a ela).',
 
-  async execute(message, args) {
+  async execute(message, args = []) {
     if (!CANAL_REPORTS) {
-      await message.reply(info('Denúncias em manutenção', 'O sistema de denúncias ainda não está disponível, tente de novo mais tarde.'));
+      await message.reply(`${EMOJI.info} As denúncias estão em manutenção.\n-# Tente de novo mais tarde.`);
       return;
     }
 
     const refId = message.messageReference ? message.messageReference.messageId : null;
     if (!refId) {
-      await message.reply(info('Responda a mensagem', `Para denunciar, **responda** (reply) à mensagem do chat global com \`${PREFIXO}report [motivo]\`.`, { abaixo: 'As denúncias são revisadas por um humano.' }));
+      await message.reply(`${EMOJI.info} Responda à mensagem que deseja denunciar.\n-# Use \`${PREFIXO}report [motivo]\`. O motivo é opcional.`);
       return;
     }
 
     const ultimo = cooldownReports.get(message.author.id);
     if (ultimo && Date.now() - ultimo < COOLDOWN_REPORT) {
-      await message.reply(espera('Calma, tá com pressa?', 'Aguarde um pouco antes de enviar outra denúncia.'));
+      await message.reply(`${EMOJI.espera} Aguarde um pouco antes de denunciar de novo.\n-# Sua última denúncia já foi enviada.`);
       return;
     }
 
     const r = await MensagemGlobal.findOne({ msgId: String(refId) }).lean();
     const origem = r ? await MensagemGlobal.findOne({ grupoId: r.grupoId, msgId: r.grupoId }).lean() : null;
     if (!r || !origem) {
-      await message.reply(erro('Essa já ficou pra trás', 'Só consigo denunciar mensagens **recentes** do chat global, essa já passou do prazo.'));
+      await message.reply(`${EMOJI.erro} Não encontrei essa mensagem no Global.\n-# Responda a uma mensagem recente do chat global.`);
       return;
     }
     if (origem.autorId === String(message.author.id)) {
-      await message.reply(erro('Denunciar você mesmo?', 'Você não pode denunciar a própria mensagem, se foi um engano é só apagá-la.'));
+      await message.reply(`${EMOJI.erro} Você não pode denunciar sua própria mensagem.\n-# Se enviou por engano, você pode apagá-la.`);
       return;
     }
 
@@ -89,10 +88,10 @@ module.exports = {
       await canal.send({ embeds: [embed] });
       cooldownReports.set(message.author.id, Date.now());
       log.ok('REPORT', `Denúncia de ${message.author.id} contra ${origem.autorId} (msg ${r.grupoId})`);
-      await message.reply(sucesso('Denúncia enviada', 'Mandei a denúncia para a equipe do Global, obrigado por ajudar a manter o chat legal!'));
+      await message.reply(`${EMOJI.sucesso} Denúncia enviada!\n-# A equipe do Global vai analisar a mensagem.`);
     } catch (e) {
       log.error('REPORT', 'Falha ao enviar denúncia', e);
-      await message.reply(erro('Deu ruim na denúncia', 'Não consegui enviar a denúncia agora, tente novamente mais tarde.'));
+      await message.reply(`${EMOJI.erro} Não consegui enviar a denúncia.\n-# Tente de novo mais tarde.`);
     }
   }
 };

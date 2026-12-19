@@ -1,3 +1,4 @@
+const { gerarEnquete } = require('../../util/render/enquete');
 const Enquete = require('../../models/Enquete');
 const VotoEnquete = require('../../models/VotoEnquete');
 const { obterPlataforma } = require('../../plataformas');
@@ -56,7 +57,7 @@ function contarVotos(votos, total) {
 }
 
 async function carregarVotos(enqueteId) {
-  return VotoEnquete.find({ enqueteId: String(enqueteId) }).sort({ criadoEm: 1 }).lean();
+  return VotoEnquete.find({ enqueteId: String(enqueteId) }).sort({ criadoEm: 1, _id: 1 }).lean();
 }
 
 function nomeDoUsuario(usuario) {
@@ -67,7 +68,7 @@ function avatarDoUsuario(usuario) {
   for (const metodo of ['displayAvatarURL', 'avatarURL']) {
     if (typeof usuario[metodo] !== 'function') continue;
     try {
-      const url = usuario[metodo]({ size: 64, extension: 'png' });
+      const url = usuario[metodo]({ size: 128, extension: 'png' });
       if (url) return String(url);
     } catch (_) {
       continue;
@@ -108,14 +109,25 @@ async function enviarParaDestino(destino, enquete, specs) {
   const reacoes = [...enquete.opcoes.map((_, i) => reacaoDaOpcao(destino.plataforma, i)), reacaoDosUsuarios(destino.plataforma)];
   const enviada = await adaptador.enviarEnquete(destino.canalId, especificoDaPlataforma(destino.plataforma, spec), {
     botoes: botoesDiscord(enquete),
-    reacoes
+    reacoes,
+    imagem: specs.imagem
   });
   return { plataforma: destino.plataforma, guildId: String(destino.guildId), canalId: String(destino.canalId), msgId: String(enviada.msgId) };
 }
 
-function especificacoes(enquete, votos) {
+async function imagemDaEnquete(enquete, contagem, encerrada = false) {
+  try {
+    return await gerarEnquete(enquete, contagem, encerrada);
+  } catch (e) {
+    log.warn('ENQUETE', `Falha ao gerar imagem: ${errMsg(e)}`);
+    return null;
+  }
+}
+
+async function especificacoes(enquete, votos) {
   const base = { enquete: { ...enquete, ultimoVoto: ultimoVotoDe(votos) }, contagem: contarVotos(votos, enquete.opcoes.length) };
   return {
+    imagem: await imagemDaEnquete(base.enquete, base.contagem),
     fluxer: montarEnquete({ ...base, plataforma: 'fluxer' }),
     discord: montarEnquete({ ...base, plataforma: 'discord' }),
     stoat: montarEnquete({ ...base, plataforma: 'stoat' })
@@ -135,7 +147,7 @@ async function criarEnquete({ canalOrigemId, criador, titulo, multipla, opcoes, 
   const analise = analisarConteudo([titulo, ...opcoes].join('\n'));
   const candidatos = (await destinosDaEnquete(canalOrigemId)).filter((d) => obterPlataforma(d.plataforma));
   const destinos = staff ? candidatos : candidatos.filter((d) => !motivoFiltroGuild(analise, d));
-  const specs = especificacoes(enquete, []);
+  const specs = await especificacoes(enquete, []);
 
   const resultados = await Promise.allSettled(destinos.map((d) => enviarParaDestino(d, enquete, specs)));
   const copias = [];
@@ -206,15 +218,19 @@ function agendarAtualizacao(enqueteId) {
   atualizacoes.set(chave, timer);
 }
 
-async function atualizarCopias(enqueteId) {
+function atualizarCopias(enqueteId) {
+  return serializar(`painel:${enqueteId}`, () => atualizarPainel(enqueteId));
+}
+
+async function atualizarPainel(enqueteId) {
   const enquete = await Enquete.findOne({ _id: enqueteId }).lean();
   if (!enquete || enquete.encerrada) return;
-  const specs = especificacoes(enquete, await carregarVotos(enquete._id));
+  const specs = await especificacoes(enquete, await carregarVotos(enquete._id));
   await Promise.allSettled(enquete.copias.map(async (copia) => {
     const adaptador = obterPlataforma(copia.plataforma);
     if (!adaptador) return;
     try {
-      await adaptador.editarEnquete(copia, especificoDaPlataforma(copia.plataforma, specs[copia.plataforma]), { botoes: botoesDiscord(enquete) });
+      await adaptador.editarEnquete(copia, especificoDaPlataforma(copia.plataforma, specs[copia.plataforma]), { botoes: botoesDiscord(enquete), imagem: specs.imagem });
     } catch (e) {
       log.warn('ENQUETE', `Falha ao atualizar a enquete em ${copia.guildId}: ${errMsg(e)}`);
     }
@@ -301,6 +317,7 @@ async function finalizar(enquete) {
   const votos = await carregarVotos(enquete._id);
   const contagem = contarVotos(votos, enquete.opcoes.length);
   const final = { ...enquete, ultimoVoto: ultimoVotoDe(votos) };
+  const imagem = await imagemDaEnquete(final, contagem, true);
 
   await Promise.allSettled(enquete.copias.map(async (copia) => {
     const adaptador = obterPlataforma(copia.plataforma);
@@ -310,7 +327,7 @@ async function finalizar(enquete) {
       montarEnquete({ enquete: final, contagem, plataforma: copia.plataforma, encerrada: true })
     );
     try {
-      await adaptador.editarEnquete(copia, encerrada, { botoes: [] });
+      await adaptador.editarEnquete(copia, encerrada, { botoes: [], imagem });
     } catch (e) {
       log.warn('ENQUETE', `Falha ao encerrar a enquete em ${copia.guildId}: ${errMsg(e)}`);
     }
@@ -339,7 +356,7 @@ async function encerrarVencidas() {
       atualizacoes.delete(String(enquete._id));
     }
     try {
-      await finalizar(reivindicada);
+      await serializar(`painel:${reivindicada._id}`, () => finalizar(reivindicada));
     } catch (e) {
       log.error('ENQUETE', `Erro ao encerrar a enquete ${enquete._id}`, e);
     }

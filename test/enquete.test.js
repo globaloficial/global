@@ -72,12 +72,18 @@ const servico = require('../src/services/enquete');
 const visual = require('../src/services/enquete/visual');
 const fluxo = require('../src/services/enquete/fluxo');
 
+const { createCanvas, loadImage } = require('@napi-rs/canvas');
+const foto = createCanvas(32, 32);
+const ctx = foto.getContext('2d');
+ctx.fillStyle = 'red';
+ctx.fillRect(0, 0, 32, 32);
+const avatar = foto.toDataURL('image/png');
 const chamadas = [];
 let proximo = 1;
 for (const nome of ['fluxer', 'discord', 'stoat']) {
   registrarPlataforma({
     nome,
-    buscarUsuario: async (id) => ({ username: `user-${id}`, globalName: `Nome ${id}`, displayAvatarURL: () => `https://avatar/${id}.png` }),
+    buscarUsuario: async (id) => ({ username: `user-${id}`, globalName: `Nome ${id}`, displayAvatarURL: () => avatar }),
     enviarEnquete: async (canalId, embed, extras) => { chamadas.push({ tipo: 'enviar', nome, canalId, embed, extras }); return { msgId: `${nome}-${proximo++}` }; },
     editarEnquete: async (copia, embed, extras) => { chamadas.push({ tipo: 'editar', nome, copia, embed, extras }); },
     enviarEmbed: async (canalId, embed) => { chamadas.push({ tipo: 'embed', nome, canalId, embed }); }
@@ -125,6 +131,10 @@ test('enquete é enviada para todos os destinos com reações ou botões', async
   const fluxer = chamadas.find((c) => c.nome === 'fluxer');
   const discord = chamadas.find((c) => c.nome === 'discord');
   const stoat = chamadas.find((c) => c.nome === 'stoat');
+  assert.equal(fluxer.extras.imagem.readUInt32BE(16), 2560);
+  assert.equal(fluxer.extras.imagem.readUInt32BE(20), 1440);
+  assert.equal(discord.extras.imagem, fluxer.extras.imagem);
+  assert.equal(stoat.extras.imagem, fluxer.extras.imagem);
   assert.equal(fluxer.extras.reacoes.length, 5);
   assert.equal(fluxer.extras.reacoes[4], '<:groupfill:1571280987730477058>');
   assert.equal(stoat.extras.reacoes[4], ':01M8TM3Y5VYJXK2890D4SEQWXB:');
@@ -317,5 +327,8 @@ test('rodapé reflete o último voto existente', async () => {
   const { atualizarCopias } = servico;
   await atualizarCopias(enquete._id);
   const editada = chamadas.find((c) => c.tipo === 'editar' && c.nome === 'fluxer');
+  const imagem = await loadImage(editada.extras.imagem);
+  ctx.drawImage(imagem, 162, 1318, 1, 1, 0, 0, 1, 1);
+  assert.deepEqual([...ctx.getImageData(0, 0, 1, 1).data], [255, 0, 0, 255]);
   assert.match(editada.embed.data.footer.text, /Nome p1 escolheu a opção "Gato"/);
 });

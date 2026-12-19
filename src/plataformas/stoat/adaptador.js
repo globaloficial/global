@@ -211,8 +211,23 @@ function enviarAnuncio(canalId, _anuncio, embed) {
   return enviarComArquivos(canalId, { embeds: [embed] });
 }
 
+async function publicarEnquete(canalId, msgId, embed, imagem) {
+  const enviar = (corpo) => msgId ? api.editarMensagem(canalId, msgId, corpo) : api.enviarMensagem(canalId, corpo);
+  if (imagem) {
+    const media = await api.enviarArquivo(imagem, 'enquete.png').catch(() => null);
+    if (media) {
+      try {
+        return await enviar({ embeds: [{ media }] });
+      } catch (e) {
+        if (![400, 403, 413, 415].includes(e.status)) throw e;
+      }
+    }
+  }
+  return enviar({ embeds: [embedParaStoat(embed)] });
+}
+
 async function enviarEnquete(canalId, embed, extras) {
-  const enviada = await fila.enfileirar(canalId, () => enviarComArquivos(canalId, { embeds: [embed] }));
+  const enviada = await fila.enfileirar(canalId, () => publicarEnquete(canalId, null, embed, extras.imagem));
   if (!enviada || !enviada._id) throw new Error('Stoat não retornou a mensagem criada');
   for (const emoji of extras.reacoes || []) {
     try {
@@ -224,9 +239,9 @@ async function enviarEnquete(canalId, embed, extras) {
   return { msgId: enviada._id };
 }
 
-function editarEnquete(copia, embed, _extras) {
+function editarEnquete(copia, embed, extras) {
   return fila.enfileirar(copia.canalId, async () => {
-    await api.editarMensagem(copia.canalId, copia.msgId, { embeds: [embedParaStoat(embed)] });
+    await publicarEnquete(copia.canalId, copia.msgId, embed, extras.imagem);
     return 'editada';
   }, { prioridade: 'alta', idempotente: true, dedupe: `edit:${copia.msgId}` });
 }
