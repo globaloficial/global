@@ -1,43 +1,53 @@
 const { ErroPainel } = require('./erros');
-
-const campos = ['usuario', 'mensagem', 'servidor', 'perfil', 'plataforma', 'texto'];
+const { autorPadrao, erroFormato, preencherFormato, modeloSalvo } = require('./linguagem');
 
 function validarLayout(valor) {
   if (valor === null) return null;
-  const ordem = valor?.ordem;
-  const texto = valor?.texto ?? '';
-  if (!Array.isArray(ordem) || !ordem.includes('usuario') || !ordem.includes('mensagem') ||
-      new Set(ordem).size !== ordem.length || ordem.some(c => !campos.includes(c)) ||
-      typeof texto !== 'string' || texto.length > 80 || /[\p{C}<>@[`\]*_|~\\]/u.test(texto) || /https?:|www\./i.test(texto)) {
-    throw new ErroPainel(400, 'Mantenha o usuário e a mensagem. Use até 80 caracteres de texto simples.');
+  const erro = erroFormato(valor?.autor, valor?.corpo);
+  if (erro) throw new ErroPainel(400, erro);
+  return { autor: valor.autor.trim(), corpo: valor.corpo.trim() };
+}
+
+function identidade(info) {
+  const limpar = v => String(v || '').replace(/[\p{C}[\]<>]/gu, '').trim();
+  return {
+    badge: info.rotuloBadge || '',
+    plataform: info.rotuloOrigem,
+    username: limpar(info.username) || 'Usuário',
+    nickname: limpar(info.nickname)
+  };
+}
+
+function nomeAutor(info, limite = 256) {
+  const modelo = info.modeloAutor || autorPadrao;
+  const dados = identidade(info);
+  const montar = () => preencherFormato(modelo, dados, () => '').replace(/ +/g, ' ');
+  for (const chave of ['nickname', 'username', 'plataform', 'badge']) {
+    const excesso = montar().length - limite;
+    if (excesso <= 0) break;
+    if (!modelo.includes('$' + chave) && !(chave === 'plataform' && modelo.includes('$platform'))) continue;
+    const valor = String(dados[chave] || '');
+    if (valor.length > 1) dados[chave] = valor.slice(0, Math.max(1, valor.length - excesso - 1)).replace(/[\uD800-\uDBFF]$/, '') + '…';
   }
-  return { ordem, texto: texto.trim() };
+  return montar().slice(0, limite).replace(/[\uD800-\uDBFF]$/, '');
 }
 
 function formatar(layout, info, conteudo, destino) {
   if (!layout) return { info, conteudo };
-  const limpar = v => String(v || '').replace(/[@<>`*_[\]~|\\\r\n]/g, ' ');
-  const valores = {
-    usuario: '@' + limpar(info.username || info.nickname),
-    mensagem: conteudo || '',
-    servidor: !info.ocultarServidor && limpar(info.nomeServidor),
-    perfil: !(destino === 'discord' && info.plataforma === 'discord') && !info.ocultarPerfil && info.perfilUrl && `[Ver perfil](<${info.perfilUrl}>)`,
-    plataforma: info.rotuloOrigem,
-    texto: layout.texto
-  };
-  const indice = layout.ordem.indexOf('mensagem');
-  const linha = ordem => ordem.map(c => valores[c]).filter(Boolean).join(' · ');
-  const antes = linha(layout.ordem.slice(0, indice));
-  const depois = linha(layout.ordem.slice(indice + 1));
-  const limite = 1850 - antes.length - depois.length;
-  const corpo = valores.mensagem.length > limite ? valores.mensagem.slice(0, limite - 1) + '…' : valores.mensagem;
+  const { autor, corpo } = modeloSalvo(layout);
+  if (erroFormato(autor, corpo)) return { info, conteudo };
+  const limpar = v => String(v || '').replace(/[@<>`*_[\]~|\\\p{C}]/gu, ' ');
+  const dados = { ...identidade(info), servername: info.ocultarServidor ? '' : info.nomeServidor };
+  const perfil = !info.ocultarPerfil && info.perfilUrl && !(destino === 'discord' && info.plataforma === 'discord');
+  const valores = Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, limpar(v)]));
+  const modelo = preencherFormato(corpo, { ...valores, message: '\0' }, texto => perfil ? '[' + texto + '](<' + info.perfilUrl + '>)' : '');
+  const limite = 1851 - modelo.length;
+  const texto = conteudo || '';
+  const personalizado = { ...info, modeloAutor: autor, ocultarServidor: true, ocultarPerfil: true, perfilIndisponivel: false };
   return {
-    info: {
-      ...info, personalizado: true, ocultarServidor: true, ocultarPerfil: true, perfilIndisponivel: false,
-      authorText: info.nickname + (info.rotuloBadge ? ' — ' + info.rotuloBadge : '')
-    },
-    conteudo: [antes, corpo, depois].filter(Boolean).join('\n')
+    info: { ...personalizado, authorText: nomeAutor(personalizado) },
+    conteudo: modelo.replace('\0', () => texto.length > limite ? texto.slice(0, limite - 1) + '…' : texto).trim()
   };
 }
 
-module.exports = { validarLayout, formatar };
+module.exports = { validarLayout, formatar, nomeAutor };

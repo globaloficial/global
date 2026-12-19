@@ -31,8 +31,8 @@ module.exports = {
     if (origemAdulta(message)) {
       log.warn('CONECTAR', `Canal 18+ recusado | ${descreverContexto(message)}`);
       await message.reply(erro(
-        'Erro ao conectar',
-        `Não pude conectar este canal (<#${canalId}>) pois o mesmo é um canal \`+18\` e isto vai contra a nossa [Política de Privacidade](https://globalbot.site/privacidade).`
+        'Canal adulto bloqueado.',
+        'Escolha um canal sem restrição de idade. [Saiba mais](<https://globalbot.site/privacidade>).'
       ));
       return;
     }
@@ -42,8 +42,8 @@ module.exports = {
     const ponte = await pontePorCanal(canalId);
     if (ponte || (atual && atual.canalId === canalId)) {
       await message.reply(erro(
-        'Erro ao conectar',
-        `Não pude conectar este canal (<#${canalId}>) pois ele já tem uma conexão ativa, remova a **${ponte ? 'Conexão Privada' : 'Conexão Global'}** ou configure-a para outro canal, ou tente de novo essa mensagem em outro canal sem nenhuma conexão ativa.`
+        'Este canal já tem uma conexão ativa.',
+        'Desconecte o canal ou escolha outro.'
       ));
       return;
     }

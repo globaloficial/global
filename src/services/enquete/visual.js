@@ -2,7 +2,7 @@ const { EmbedBuilder } = require('@fluxerjs/core');
 const { textoDoBotParaDiscord } = require('../../util/conversao');
 const { urlDoPerfil } = require('../chat/mensagem');
 const { linkDaMensagem } = require('../../util/linkMensagem');
-const { LETRAS, IDS_USUARIOS, USUARIOS, TITULO, CORACAO, emojiDaOpcao, IDS_DISCORD } = require('./emojis');
+const { LETRAS, IDS_USUARIOS, USUARIOS, TITULO, emojiDaOpcao, IDS_DISCORD } = require('./emojis');
 
 const COR = 0x0330EF;
 const ROTULO_PLATAFORMA = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
@@ -101,39 +101,14 @@ function montarVotantes({ enquete, votos, plataforma, copia }) {
   return { color: COR, description: linhas.join('\n'), fields: [] };
 }
 
-function montarResultado({ enquete, contagem, plataforma, copia }) {
-  const link = linkDaCopia(copia);
-  const lista = ranking(contagem);
-  const podio = lista.slice(0, 3);
-  const resto = lista.slice(3);
-  const rotuloVotos = (n) => `${n} ${n === 1 ? 'voto' : 'votos'}`;
-
-  const linhas = [
-    `# Resultado da Enquete: [${tituloCurto(enquete.titulo)}](${link})`
-  ];
-
-  if (lista.length === 0) {
-    linhas.push('Ninguém votou nessa enquete.');
-  } else {
-    podio.forEach((o, i) => {
-      const corpo = `#${i + 1} ${limpar(enquete.opcoes[o.indice])} ([${rotuloVotos(o.votos)}](${link}))`;
-      linhas.push(i === 0 ? `## ${CORACAO} ${corpo}` : `### ${corpo}`);
-    });
-  }
-
-  if (resto.length === 1) {
-    linhas.push(`> A outra opção titulada como: **${limpar(enquete.opcoes[resto[0].indice])}** teve *(${rotuloVotos(resto[0].votos)})*`);
-  } else if (resto.length > 1) {
-    const nomes = resto.map((o) => `**${limpar(enquete.opcoes[o.indice])}**`);
-    if (resto.every((o) => o.votos === resto[0].votos)) {
-      linhas.push(`> As outras opções tituladas como: ${nomes.join(', ')} obtiveram *(${rotuloVotos(resto[0].votos)})* cada`);
-    } else {
-      const detalhes = resto.map((o) => `**${limpar(enquete.opcoes[o.indice])}** *(${rotuloVotos(o.votos)})*`);
-      linhas.push(`> As outras opções tituladas como: ${detalhes.join(', ')}`);
-    }
-  }
-
-  return { color: COR, author: autorDaEnquete(enquete, plataforma, 'iniciou essa enquete'), description: linhas.join('\n'), fields: [] };
+function montarResultado({ enquete, contagem, copia }) {
+  const { criador } = enquete;
+  const nome = limpar(criador.nome) || 'Usuário';
+  const perfil = urlDoPerfil(criador.plataforma, criador.id);
+  const autor = perfil ? '[' + nome + '](' + perfil + ')' : nome;
+  const legenda = '-# Enquete iniciada por ' + autor + '. Clique [aqui](' + linkDaCopia(copia) + ') para saber mais.';
+  const votos = enquete.opcoes.map((opcao, i) => limpar(opcao) + ' · ' + textoDeVotos(contagem[i]));
+  return { legenda, resumo: [limpar(enquete.titulo), ...votos, legenda].join('\n') };
 }
 
 function botoesDiscord(enquete) {

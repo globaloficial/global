@@ -30,18 +30,6 @@ function interacaoFalsa({ permissoes = true, usuario = 'u-adm' } = {}) {
   };
 }
 
-function textoDe(resposta) {
-  const partes = [];
-  const percorrer = (no) => {
-    if (Array.isArray(no)) return no.forEach(percorrer);
-    if (!no || typeof no !== 'object') return;
-    if (no.type === 10) partes.push(no.content);
-    percorrer(no.components);
-  };
-  percorrer(resposta.components);
-  return partes.join('\n');
-}
-
 test('/conectar no Discord grava a plataforma e envia a imagem com o link da dashboard', async () => {
   H.popularDestinos(0);
   carregarComandos();
@@ -66,7 +54,7 @@ test('sem Gerenciar Canais o comando é negado', async () => {
   await tratarComando(criarInteracaoCompat(interacao, ''), 'g.conectar', ['conexao', 'geral']);
 
   assert.equal(H.dados.get('Guild').length, 0);
-  assert.match(textoDe(interacao.respostas[0]), /Gerenciar canais/);
+  assert.match(interacao.respostas[0].content, /^<:forbidfill:\d+> Sem permissão\.\n-# .*Gerenciar canais/);
 });
 
 test('comandos de staff e dono não passam pelo Discord', async () => {

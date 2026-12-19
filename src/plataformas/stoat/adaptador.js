@@ -1,3 +1,4 @@
+const { nomeAutor } = require('../../services/dashboard/layout');
 const { MODO_ENVIO } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
 const { ehRateLimit, marcarEnvio } = require('../../util/ratelimit');
@@ -11,19 +12,6 @@ const NOME_MASCARA_MAX = 32;
 const TITULO_EMBED_MAX = 100;
 const MAX_ANEXOS = 5;
 const MARCADOR_MASCARA = 'masquerade';
-
-function nomeDaMascara(info, rotulo) {
-  const prefixo = rotulo ? `[${rotulo}] ` : '';
-  const tag = info.discriminator !== undefined && info.discriminator !== null && String(info.discriminator) !== '0'
-    ? `#${info.discriminator}`
-    : '';
-  const sufixo = info.personalizado ? '' : ` (@${info.username}${tag})`;
-  const espaco = NOME_MASCARA_MAX - prefixo.length - sufixo.length;
-  if (espaco < 2) return `${prefixo}${info.nickname}`.slice(0, NOME_MASCARA_MAX) || 'Global';
-  const apelido = String(info.nickname);
-  const cortado = apelido.length > espaco ? `${apelido.slice(0, espaco - 1)}…` : apelido;
-  return `${prefixo}${cortado}${sufixo}`;
-}
 
 function escaparItalico(texto) {
   return String(texto).replace(/[\\*_]/g, '\\$&');
@@ -50,7 +38,7 @@ function textoComRodape(info, conteudo, links, extras = []) {
 }
 
 function embedDe(info, conteudo, links, rotulo, extras = []) {
-  const titulo = rotulo ? `[${rotulo}] ${info.authorText}` : info.authorText;
+  const titulo = nomeAutor({ ...info, rotuloOrigem: info.rotuloOrigem || rotulo }, TITULO_EMBED_MAX);
   const rodape = info.ocultarServidor ? '' : `*${escaparItalico(info.nomeServidor)}*`;
   const descricao = [...extras, conteudo || '', ...links, rodape].filter(Boolean).join('\n');
   const embed = { title: limitar(titulo, TITULO_EMBED_MAX) };
@@ -90,7 +78,7 @@ function variacoes({ modo, info, conteudo, rotulo, links, ids, mencao, alvoReply
 
   const corpoMascara = (extras, comResposta) => comAnexos({
     content: textoComRodape(info, conteudo, links, extras),
-    masquerade: { name: nomeDaMascara(info, rotulo), ...(info.avatarUrl ? { avatar: info.avatarUrl } : {}) },
+    masquerade: { name: nomeAutor({ ...info, rotuloOrigem: info.rotuloOrigem || rotulo }, NOME_MASCARA_MAX), ...(info.avatarUrl ? { avatar: info.avatarUrl } : {}) },
     ...(comResposta && replies ? { replies } : {})
   });
 
@@ -211,23 +199,23 @@ function enviarAnuncio(canalId, _anuncio, embed) {
   return enviarComArquivos(canalId, { embeds: [embed] });
 }
 
-async function publicarEnquete(canalId, msgId, embed, imagem) {
+async function publicarEnquete(canalId, msgId, embed, imagem, resultado = null) {
   const enviar = (corpo) => msgId ? api.editarMensagem(canalId, msgId, corpo) : api.enviarMensagem(canalId, corpo);
   if (imagem) {
     const media = await api.enviarArquivo(imagem, 'enquete.png').catch(() => null);
     if (media) {
       try {
-        return await enviar({ embeds: [{ media }] });
+        return await enviar(resultado ? { content: resultado.legenda, attachments: [media] } : { embeds: [{ media }] });
       } catch (e) {
         if (![400, 403, 413, 415].includes(e.status)) throw e;
       }
     }
   }
-  return enviar({ embeds: [embedParaStoat(embed)] });
+  return enviar(resultado ? { content: resultado.resumo } : { embeds: [embedParaStoat(embed)] });
 }
 
 async function enviarEnquete(canalId, embed, extras) {
-  const enviada = await fila.enfileirar(canalId, () => publicarEnquete(canalId, null, embed, extras.imagem));
+  const enviada = await fila.enfileirar(canalId, () => publicarEnquete(canalId, null, embed, extras.imagem, extras.resultado));
   if (!enviada || !enviada._id) throw new Error('Stoat não retornou a mensagem criada');
   for (const emoji of extras.reacoes || []) {
     try {

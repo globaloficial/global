@@ -209,7 +209,7 @@ global/
 
 <br>
 
-<a href="https://web.fluxer.app/oauth2/authorize?client_id=1562253521942745089&scope=bot&permissions=4503600164629568"><picture><source media="(prefers-color-scheme: light)" srcset=".github/assets/readme/c-fluxer-light.png"><img src=".github/assets/readme/c-fluxer.png" alt="Adicionar o Global ao Fluxer" width="280"></picture></a>&nbsp;&nbsp;
+<a href="https://fluxer.com/oauth2/authorize?client_id=1562253521942745089&scope=bot&permissions=4503600164629568"><picture><source media="(prefers-color-scheme: light)" srcset=".github/assets/readme/c-fluxer-light.png"><img src=".github/assets/readme/c-fluxer.png" alt="Adicionar o Global ao Fluxer" width="280"></picture></a>&nbsp;&nbsp;
 <a href="https://discord.com/oauth2/authorize?client_id=1570965038087413971&permissions=2252764571102209&integration_type=0&scope=applications.commands+bot"><picture><source media="(prefers-color-scheme: light)" srcset=".github/assets/readme/c-discord-light.png"><img src=".github/assets/readme/c-discord.png" alt="Adicionar o Global ao Discord" width="280"></picture></a>&nbsp;&nbsp;
 <a href="https://stoat.chat/bot/01M7ZPBRQA2YZXZMYHFF1D65P6"><picture><source media="(prefers-color-scheme: light)" srcset=".github/assets/readme/c-stoat-light.png"><img src=".github/assets/readme/c-stoat.png" alt="Adicionar o Global ao Stoat" width="280"></picture></a>
 

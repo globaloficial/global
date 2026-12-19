@@ -6,6 +6,7 @@ const Guild = require('../../models/Guild');
 const { configDoParticipante } = require('../pontes');
 const { corDaBadge, badgeAtiva } = require('../badges');
 const { limitar } = require('../../util/conversao');
+const { nomeAutor } = require('../dashboard/layout');
 const { urlDaFigurinha } = require('./anexos');
 
 const CONTEUDO_MAX = 2000;
@@ -15,16 +16,6 @@ const ROTULO_PLATAFORMA = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat'
 
 function escaparMarkdown(texto) {
   return String(texto).replace(/[\\`*_~|[\]<>]/g, '\\$&');
-}
-
-function discriminadorVisivel(discriminator) {
-  if (discriminator === undefined || discriminator === null) return false;
-  return String(discriminator) !== '0';
-}
-
-function etiquetaDoUsuario(nickname, username, discriminator) {
-  const tag = discriminadorVisivel(discriminator) ? `#${discriminator}` : '';
-  return `${nickname} (@${username}${tag})`;
 }
 
 function obterIconeServidor(g) {
@@ -51,17 +42,6 @@ function obterIconeServidor(g) {
   return null;
 }
 
-function montarNomeWebhook(nickname, username, discriminator, rotulo, origem) {
-  const tag = discriminadorVisivel(discriminator) ? `#${discriminator}` : '';
-  const prefixo = origem ? `[${origem}] ` : '';
-  const sufixo = ` (@${username}${tag})${rotulo ? ` — ${rotulo}` : ''}`;
-  const espaco = NOME_WEBHOOK_MAX - sufixo.length - prefixo.length;
-
-  let nick = String(nickname);
-  if (nick.length > espaco) nick = espaco > 1 ? `${nick.slice(0, espaco - 1)}…` : nick.slice(0, 1);
-  return `${prefixo}${nick}${sufixo}`.slice(0, NOME_WEBHOOK_MAX);
-}
-
 const URL_PERFIL_INDISPONIVEL = 'https://globalbot.site/blog/16';
 const TEXTO_PERFIL_INDISPONIVEL = `Perfil indisponível. [Por quê?](<${URL_PERFIL_INDISPONIVEL}>)`;
 
@@ -69,7 +49,7 @@ function urlDoPerfil(plataforma, autorId) {
   if (plataforma === 'stoat') return null;
   return plataforma === 'discord'
     ? `https://discord.com/users/${autorId}`
-    : `https://web.fluxer.app/users/${autorId}`;
+    : `https://fluxer.com/users/${autorId}`;
 }
 
 function infoParaDestinoDiscord(info) {
@@ -106,21 +86,13 @@ async function infoMensagem(message, ponteId = null) {
     }
   }
 
-  const rotulo = ehDev(autor.id) ? ROTULO_BADGE.developer : (badge ? ROTULO_BADGE[badge] : null);
-  const rotuloBadge = rotulo;
+  const rotuloBadge = ehDev(autor.id) ? ROTULO_BADGE.developer : (badge ? ROTULO_BADGE[badge] : null);
   const iconeServidor = !config || config.mostrarIcone !== false ? obterIconeServidor(g) : null;
-  const etiqueta = etiquetaDoUsuario(nickname, username, autor.discriminator);
-  let authorText = etiqueta;
+  const rotuloOrigem = ROTULO_PLATAFORMA[plataforma] || plataforma;
+  const authorText = nomeAutor({ nickname, username, rotuloBadge, rotuloOrigem });
   let corEmbed = corDaBadge(visual) ?? (config && config.cor != null ? config.cor : 0x0B0B0B);
-  if (autor.id === DONO_ID) {
-    authorText = `${etiqueta} - Desenvolvedor do Global`;
-    corEmbed = 0xC0B29D;
-  } else if (autor.id === MUBI_ID) {
-    authorText = `${etiqueta} - Desenvolvedor do Global`;
-    corEmbed = COR_EMBED_MUBI;
-  } else if (badge) {
-    authorText = `${etiqueta} - ${ROTULO_BADGE[badge]}`;
-  }
+  if (autor.id === DONO_ID) corEmbed = 0xC0B29D;
+  else if (autor.id === MUBI_ID) corEmbed = COR_EMBED_MUBI;
   const perfilUrl = urlDoPerfil(plataforma, autor.id);
   const avatarUrl = autor.displayAvatarURL ? autor.displayAvatarURL() : null;
 
@@ -128,7 +100,7 @@ async function infoMensagem(message, ponteId = null) {
     plataforma,
     ocultarServidor: !!(config && config.ocultarServidor),
     ocultarPerfil: !!(config && config.ocultarPerfil),
-    rotuloOrigem: ROTULO_PLATAFORMA[plataforma] || plataforma,
+    rotuloOrigem,
     guildId,
     nomeServidor,
     urlMidia,
@@ -169,9 +141,7 @@ function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
 function montarPayloadWebhook(message, info, anexos = { arquivos: [], links: [], emojis: null }, opcoes = {}) {
   const infoPrincipal = rodapeSeparado(anexos, opcoes) ? semInfoDoServidor(info) : info;
   const payload = {
-    username: info.personalizado
-      ? [opcoes.rotulo && `[${opcoes.rotulo}]`, info.authorText].filter(Boolean).join(' ').slice(0, NOME_WEBHOOK_MAX)
-      : montarNomeWebhook(info.nickname, info.username, info.discriminator, info.rotuloBadge, opcoes.rotulo),
+    username: nomeAutor(info, NOME_WEBHOOK_MAX),
     content: montarConteudoWebhook(message, infoPrincipal, anexos.links, opcoes),
     allowedMentions: { parse: [] }
   };
@@ -189,10 +159,6 @@ function montarCorpoEdicaoWebhook(message, info, opcoes = {}) {
   };
 }
 
-function textoAutorEmbed(info, opcoes) {
-  return opcoes.rotulo ? `[${opcoes.rotulo}] ${info.authorText}` : info.authorText;
-}
-
 function montarEmbedGlobal(message, info, opcoes = {}) {
   const autor = message.author;
   const avatarUrl = autor.displayAvatarURL ? autor.displayAvatarURL() : null;
@@ -201,7 +167,7 @@ function montarEmbedGlobal(message, info, opcoes = {}) {
   const embed = new EmbedBuilder()
     .setDescription(conteudo ? conteudo : null)
     .setColor(info.corEmbed)
-    .setAuthor({ name: textoAutorEmbed(info, opcoes), iconURL: avatarUrl, ...(info.ocultarPerfil || !info.perfilUrl ? {} : { url: info.perfilUrl }) });
+    .setAuthor({ name: info.authorText, iconURL: avatarUrl, ...(info.ocultarPerfil || !info.perfilUrl ? {} : { url: info.perfilUrl }) });
   if (!info.ocultarServidor) {
     const footer = { text: info.nomeServidor };
     if (info.iconeServidor) footer.iconURL = info.iconeServidor;
@@ -218,7 +184,7 @@ function montarEmbedJson(message, info, opcoes = {}) {
 
   const embed = {
     color: info.corEmbed,
-    author: { name: limitar(textoAutorEmbed(info, opcoes), 256) }
+    author: { name: limitar(info.authorText, 256) }
   };
   if (!info.ocultarPerfil && info.perfilUrl) embed.author.url = info.perfilUrl;
   if (!info.ocultarServidor) {

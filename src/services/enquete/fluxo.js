@@ -69,10 +69,10 @@ function chaveDoUsuario(message) {
 function perguntar(fluxo, etapa) {
   const quem = `<@${fluxo.message.author.id}>`;
   const perguntas = {
-    1: `${quem} [1/4] Qual o título da enquete? (escreva \`cancelar\` para sair)`,
-    2: `${quem} [2/4] Você quer que as pessoas votem em mais de uma opção? (Responda com sim ou não)`,
-    3: `${quem} [3/4] Em forma de lista ou separado as opções por vírgula, escreva de 2 a 5 opções para a enquete:`,
-    4: `${quem} [4/4] Quando irá terminar a enquete? \`(10 minutos/1 hora/1 dia)\``
+    1: aviso(EMOJI.editar, quem + ' Qual é o título da enquete?', '1/4 · Digite `cancelar` para sair.'),
+    2: aviso(EMOJI.info, quem + ' Permitir vários votos?', '2/4 · Responda com sim ou não.'),
+    3: aviso(EMOJI.conversa, quem + ' Quais são as opções?', '3/4 · Envie de 2 a 5 opções em lista ou separadas por vírgulas.'),
+    4: aviso(EMOJI.espera, quem + ' Quanto tempo vai durar?', '4/4 · Use de 1 minuto a 7 dias. Exemplo: 1 hora.')
   };
   return fluxo.message.channel.send(perguntas[etapa]);
 }

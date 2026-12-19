@@ -3,7 +3,7 @@ const { PREFIXO } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
 const { comandos, tratarComando } = require('../../handlers/commandHandler');
 const { alterarPainelPorChave, respostaDiscord } = require('../../services/paineis');
-const { SEM_PERMISSAO } = require('../../util/respostas');
+const { SEM_PERMISSAO, espera } = require('../../util/respostas');
 const { tratarBotaoEnquete } = require('../../services/enquete');
 const { criarInteracaoCompat, normalizarResposta, podeGerenciar } = require('./compat');
 
@@ -16,7 +16,7 @@ async function negar(interacao, texto) {
 async function tratarPainel(interacao, partes) {
   const [, tipo, chave, donoId, ponteId = null] = partes;
   if (interacao.user.id !== donoId) {
-    await negar(interacao, 'Só quem abriu este painel pode usar os botões, use o comando para abrir o seu.');
+    await negar(interacao, espera('Este painel é de outra pessoa.', 'Use o comando para abrir o seu.'));
     return;
   }
   if (!podeGerenciar(interacao.memberPermissions, interacao.user.id)) {
@@ -36,7 +36,7 @@ async function tratarPainel(interacao, partes) {
 async function tratarComandoDoBotao(interacao, partes) {
   const [, donoId, nome, ...resto] = partes;
   if (interacao.user.id !== donoId) {
-    await negar(interacao, 'Esse botão é de outra pessoa, use o comando para abrir o seu.');
+    await negar(interacao, espera('Este painel é de outra pessoa.', 'Use o comando para abrir o seu.'));
     return;
   }
   if (!comandos.has(nome)) {
@@ -52,7 +52,7 @@ async function tratarComandoDoBotao(interacao, partes) {
 async function abrirModal(interacao, partes) {
   const [, donoId, tipo] = partes;
   if (interacao.user.id !== donoId) {
-    await negar(interacao, 'Esse botão é de outra pessoa, use o comando para abrir o seu.');
+    await negar(interacao, espera('Este painel é de outra pessoa.', 'Use o comando para abrir o seu.'));
     return;
   }
   await interacao.showModal({

@@ -31,7 +31,7 @@ function montarStatus(config) {
     : `${INFO} Este servidor não está conectado, use \`${PREFIXO}conectar\`.`;
 
   return [
-    '# Configurações do Global',
+    INFO + ' Configurações do Global',
     '',
     conexao,
     '',
@@ -93,7 +93,7 @@ module.exports = {
       if (!aberto) {
         await message.reply(erro(
           'Não consegui abrir o painel',
-          'Confira se eu tenho as permissões de **Enviar mensagens**, **Anexar arquivos**, **Adicionar reações** e **Gerenciar mensagens** neste canal.'
+          'Permita enviar mensagens, anexar arquivos, adicionar reações e gerenciar mensagens.'
         ));
       }
       return;
@@ -101,7 +101,7 @@ module.exports = {
 
     if ((args[0] || '').toLowerCase() === 'modo' && ['embed', 'webhook'].includes((args[1] || '').toLowerCase())) {
       if (!(await temPermissaoConfig(message))) {
-        await message.reply('<:closecirclefill:1562606683371339786> Você precisa da permissão **Gerenciar Canais** (ou ser o desenvolvedor do Global) para usar este comando.');
+        await message.reply(SEM_PERMISSAO.canais);
         return;
       }
       const modo = args[1].toLowerCase();
@@ -117,7 +117,7 @@ module.exports = {
 
     if (!(await temPermissaoConfig(message))) {
       log.warn('CONFIG', `Permissão negada para ${descreverContexto(message)}`);
-      await message.reply('<:closecirclefill:1562606683371339786> Você precisa da permissão **Gerenciar Canais** (ou ser o desenvolvedor do Global) para usar este comando.');
+      await message.reply(SEM_PERMISSAO.canais);
       return;
     }
 

@@ -23,7 +23,7 @@ const ROTULO_PLATAFORMA = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat'
 const ERROS = {
   'canal-ocupado': (canalId) => erro('Canal ocupado', `O canal <#${canalId}> já tem uma conexão ativa, use \`${PREFIXO}desconectar\` antes de entrar numa ponte.`),
   'limite-servidor': () => erro('Limite de pontes', `Este servidor já participa de **${MAX_PONTES_POR_SERVIDOR}** pontes, que é o limite.`),
-  'codigo-invalido': (_, codigo) => erro('Código inválido', `Não achei nenhuma ponte com o código \`${codigo}\`, confere se digitou certinho.`),
+  'codigo-invalido': (_, codigo) => erro('Código inválido', `Confira o código \`${codigo}\`.`),
   'servidor-ja-esta': () => erro('Já está por aqui', 'Este servidor já participa dessa ponte.'),
   'ponte-cheia': () => erro('Ponte cheia', `Esta ponte já tem **${MAX_PARTICIPANTES} servidores**, é o limite. Peça pra alguém sair, ou crie outra.`)
 };
@@ -43,7 +43,7 @@ function descreverParticipante(p) {
 
 function ajuda() {
   return [
-    `# ${EMOJI.privado} Pontes privadas`,
+    `${EMOJI.privado} Pontes privadas`,
     'Ligue canais de servidores amigos, do Fluxer, do Discord ou do Stoat, sem passar pelo chat global.',
     '',
     `**Criar:** \`${PREFIXO}ponte criar [nome]\``,
@@ -120,7 +120,7 @@ module.exports = {
 
   async recusarCanalAdulto(message) {
     if (!origemAdulta(message)) return false;
-    await message.reply(erro('Canal +18', `Canais **+18** não podem entrar em pontes, isso vai contra a nossa [Política de Privacidade](https://globalbot.site/privacidade).`));
+    await message.reply(erro('Canal +18', `Escolha um canal sem restrição de idade. [Saiba mais](<https://globalbot.site/privacidade>).`));
     return true;
   },
 
@@ -136,15 +136,14 @@ module.exports = {
 
     log.ok('PONTE', `Criada ${r.ponte.codigo} | ${descreverContexto(message)}`);
     await message.reply(sucesso(
-      'Ponte criada com sucesso',
-      `Criei a **${nomeDaPonte(r.ponte)}** com o canal <#${message.channel.id}>. Para chamar os amigos, mande o código \`${r.ponte.codigo}\` e peça pra usarem \`${PREFIXO}ponte entrar ${r.ponte.codigo}\`.`,
-      { abaixo: 'Só quem tem Gerenciar Canais consegue entrar. Compartilhe o código só com quem você confia.' }
+      `Ponte criada com sucesso. **${nomeDaPonte(r.ponte)}** · Código \`${r.ponte.codigo}\`.`,
+      `Convide outro servidor com \`${PREFIXO}ponte entrar ${r.ponte.codigo}\`. Compartilhe o código só com quem você confia.`
     ));
   },
 
   async entrar(message, gId, codigo) {
     if (!codigo) {
-      await message.reply(erroSimples('Faltou o código', `O uso correto deste comando seria \`${PREFIXO}ponte entrar <código>\`.`));
+      await message.reply(erroSimples('Faltou o código', `Use \`${PREFIXO}ponte entrar <código>\`.`));
       return;
     }
     if (await this.recusarCanalAdulto(message)) return;
@@ -158,14 +157,14 @@ module.exports = {
     log.ok('PONTE', `Entrou em ${r.ponte.codigo} | ${descreverContexto(message)}`);
     await message.reply(sucesso(
       'Entrou na ponte',
-      `O canal <#${message.channel.id}> agora faz parte da **${nomeDaPonte(r.ponte)}**, que tem ${r.ponte.participantes.length} servidor(es). Tudo que for escrito aqui aparece nos outros canais da ponte, e o contrário também.`
+      `O canal <#${message.channel.id}> agora faz parte da **${nomeDaPonte(r.ponte)}**, que tem ${r.ponte.participantes.length} servidor(es).`
     ));
   },
 
   async sair(message, gId) {
     const ponte = await pontePorCanal(message.channel.id);
     if (!ponte || !ponte.participantes.some((p) => p.guildId === gId && p.canalId === String(message.channel.id))) {
-      await message.reply(erroSimples('Eu vou sair do vento?', `Este canal não faz parte de nenhuma ponte, utilize \`${PREFIXO}ponte\` para ver como criar uma.`));
+      await message.reply(erroSimples('Este canal não tem ponte.', `Use \`${PREFIXO}ponte\` para ver como criar uma.`));
       return;
     }
 
@@ -173,14 +172,14 @@ module.exports = {
     log.ok('PONTE', `Saiu de ${ponte.codigo} | ${descreverContexto(message)}`);
     await message.reply(sucesso(
       'Saiu da ponte',
-      `Tirei o canal <#${message.channel.id}> da **${nomeDaPonte(ponte)}**, agora ele não envia nem recebe mais mensagens dela.`
+      `Removi o canal <#${message.channel.id}> da **${nomeDaPonte(ponte)}**.`
     ));
   },
 
   async listar(message, gId) {
     const pontes = await pontesDoServidor(gId);
     if (pontes.length === 0) {
-      await message.reply(info('Nada por aqui', `Este servidor ainda não tem ponte, que tal criar uma com \`${PREFIXO}ponte criar\`?`));
+      await message.reply(info('Nenhuma ponte criada.', `Crie uma com \`${PREFIXO}ponte criar\`?`));
       return;
     }
 
@@ -217,7 +216,7 @@ module.exports = {
     }
     const ponte = await pontePorCodigo(codigo);
     if (!ponte || !ponte.participantes.some((p) => p.guildId === gId)) {
-      await message.reply(erro('Ponte não encontrada', `Não achei nenhuma ponte com o código \`${codigo}\` neste servidor, confere se digitou certinho.`));
+      await message.reply(erro('Ponte não encontrada', `Confira o código \`${codigo}\` neste servidor.`));
       return null;
     }
     if (ponte.donoGuildId !== gId) {

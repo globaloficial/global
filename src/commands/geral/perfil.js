@@ -35,14 +35,14 @@ module.exports = {
   async execute(message, args) {
     const ultimo = cooldownPerfil.get(message.author.id);
     if (ultimo && Date.now() - ultimo < COOLDOWN_PERFIL) {
-      await message.reply(espera('Calma, tá com pressa?', 'Aguarde alguns segundos antes de pedir outro perfil, o Global também precisa respirar.'));
+      await message.reply(espera('Você acabou de consultar um perfil.', 'Aguarde alguns segundos e tente de novo.'));
       return;
     }
     cooldownPerfil.set(message.author.id, Date.now());
 
     const alvo = await resolverAlvo(message, args);
     if (!alvo) {
-      await message.reply(erro('Quem é esse?', 'Não encontrei nenhum usuário com essa menção ou ID, confere se digitou certinho e tenta de novo.'));
+      await message.reply(erro('Usuário não encontrado.', 'Confira a menção ou o ID.'));
       return;
     }
 
@@ -74,7 +74,7 @@ module.exports = {
       await message.reply({ files: [{ name: `perfil-${alvo.id}.png`, data: card }] });
     } catch (e) {
       log.error('PERFIL', `Falha ao gerar o perfil de ${alvo.id}`, e);
-      await message.reply(erro('Deu ruim no card', 'Não consegui gerar o perfil agora, tente de novo daqui a pouco.'));
+      await message.reply(erro('Não consegui gerar o perfil.', 'Tente novamente em instantes.'));
     }
   }
 };

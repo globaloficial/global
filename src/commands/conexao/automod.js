@@ -1,4 +1,3 @@
-const { configDaGuild } = require('../../services/filtros/moderacao');
 const Guild = require('../../models/Guild');
 const { idDoServidor } = require('../../util/ids');
 const { log, descreverContexto } = require('../../util/logger');
@@ -37,27 +36,19 @@ module.exports = {
       if (!(await abrirPainel(message, 'automod', gId))) {
         await message.reply(erro(
           'Não consegui abrir o painel',
-          'Confira se eu tenho as permissões de **Enviar mensagens**, **Anexar arquivos**, **Adicionar reações** e **Gerenciar mensagens** neste canal.'
+          'Permita enviar mensagens, anexar arquivos, adicionar reações e gerenciar mensagens.'
         ));
       }
       return;
     }
 
     if (!alvo || ligar === null) {
-      const cfg = await configDaGuild(gId);
-      const st = (v) => (v ? '**filtrando**' : '**liberado**');
-      await message.reply(
-        '<:information2fill:1562606683371339784> **Filtros deste servidor**\n' +
-        `• Palavrões: ${st(cfg.filtrarPalavroes)}\n` +
-        `• Links: ${st(cfg.filtrarLinks)}\n\n` +
-        'Uso: `g.automod palavroes on|off` ou `g.automod links on|off`\n' +
-        '-# Padrão: liberados. Com o filtro ativo, este servidor não recebe mensagens com palavrões/links e as mensagens enviadas daqui com isso são apagadas.'
-      );
+      await message.reply(erro('Filtro ou opção inválida.', 'Use `g.automod links on|off` ou `g.automod palavroes on|off`.'));
       return;
     }
 
     if (!(await temPermissaoConfig(message))) {
-      await message.reply('<:closecirclefill:1562606683371339786> Você precisa da permissão **Gerenciar Canais** (ou ser o desenvolvedor do Global) para usar este comando.');
+      await message.reply(SEM_PERMISSAO.canais);
       return;
     }
 

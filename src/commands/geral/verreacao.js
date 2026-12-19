@@ -65,8 +65,8 @@ module.exports = {
 
     if (!refId) {
       await message.reply(erroSimples(
-        'Cadê a mensagem?',
-        `Você precisa **responder** uma mensagem do Global com o comando \`${PREFIXO}verreação\` para ver as reações dela.`
+        'Faltou selecionar a mensagem.',
+        `Responda à mensagem do Global com \`${PREFIXO}verreação\`.`
       ));
       return;
     }
@@ -75,7 +75,7 @@ module.exports = {
     if (!linha) {
       await message.reply(erro(
         'Mensagem inválida',
-        'A mensagem que você respondeu não foi enviada pelo Global, responda uma mensagem de outro servidor (as enviadas por webhook ou embed do Global).'
+        'Responda a uma mensagem enviada pelo Global.'
       ));
       return;
     }
@@ -83,9 +83,8 @@ module.exports = {
     const reacoes = await ReacaoGlobal.find({ grupoId: linha.grupoId }).sort({ criadoEm: 1, _id: 1 }).lean();
     if (reacoes.length === 0) {
       await message.reply(erroSimples(
-        'Sem reações',
-        'Essa mensagem ainda não recebeu nenhuma reação, que tal ser o primeiro?',
-        { abaixo: 'Só aparecem reações feitas depois que o Global começou a registrá-las.' }
+        'Nenhuma reação registrada.',
+        'Reaja à mensagem e tente de novo.'
       ));
       return;
     }
