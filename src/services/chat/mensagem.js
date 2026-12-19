@@ -70,9 +70,9 @@ async function infoMensagem(message, ponteId = null) {
   const config = ponteId
     ? await configDoParticipante(ponteId, guildId)
     : await Guild.findOne({ guildId }).select('ocultarServidor ocultarPerfil mostrarIcone cor').lean();
-  const usuario = await User.findOne({ userId: String(autor.id) }).select('staff badges selectedBadge ordem').lean();
+  const usuario = await User.findOne({ userId: String(autor.id) }).select('staff badges badgesPorPlataforma selectedBadge ordem').lean();
   const visual = await require('../dashboard/contas').perfil(plataforma, String(autor.id), usuario);
-  const badge = badgeAtiva(visual);
+  const badge = plataforma === 'fluxer' && ehDev(autor.id) ? 'developer' : badgeAtiva(visual);
 
   let urlMidia = null;
   if (message.attachments && message.attachments.size > 0) {
@@ -86,7 +86,7 @@ async function infoMensagem(message, ponteId = null) {
     }
   }
 
-  const rotuloBadge = ehDev(autor.id) ? ROTULO_BADGE.developer : (badge ? ROTULO_BADGE[badge] : null);
+  const rotuloBadge = visual.definicoes.find(b => b.id === badge)?.nome || ROTULO_BADGE[badge] || null;
   const iconeServidor = !config || config.mostrarIcone !== false ? obterIconeServidor(g) : null;
   const rotuloOrigem = ROTULO_PLATAFORMA[plataforma] || plataforma;
   const authorText = nomeAutor({ nickname, username, rotuloBadge, rotuloOrigem });

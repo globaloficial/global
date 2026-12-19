@@ -3,7 +3,7 @@ const { client } = require('../../lib/client');
 const { obterPlataforma, nomeDoServidor } = require('../../plataformas');
 const { discordClient } = require('../../lib/discordClient');
 const User = require('../../models/User');
-const { badgesDoUsuario } = require('../../services/badges');
+const { versaoPerfil } = require('../../services/catalogoBadges');
 const { totalMensagens, servidorMaisAtivo } = require('../../services/perfilDados');
 const { gerarCardPerfil } = require('../../util/render/cardPerfil');
 const { extrairId } = require('../../util/ids');
@@ -39,7 +39,7 @@ module.exports = {
 
     try {
       const avatar = alvo.displayAvatarURL({ size: 256, extension: 'png' });
-      const chave = [message.plataforma || 'fluxer', alvo.id, alvo.username, alvo.globalName, avatar];
+      const chave = [message.plataforma || 'fluxer', alvo.id, alvo.username, alvo.globalName, avatar, versaoPerfil()];
       const card = await imagem('perfil', chave, 30000, async () => {
         const [usuario, mensagens, topo] = await Promise.all([
           User.findOne({ userId: String(alvo.id) }).lean(),
@@ -56,7 +56,8 @@ module.exports = {
           username: alvo.username,
           displayName: alvo.globalName || alvo.username,
           avatar,
-          badges: badgesDoUsuario(visual),
+          badges: visual.badges,
+          definicoes: visual.definicoes,
           destaque: visual?.selectedBadge,
           ordem: visual?.badges,
           mensagens,

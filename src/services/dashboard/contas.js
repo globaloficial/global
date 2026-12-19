@@ -3,14 +3,11 @@ const User = require('../../models/User');
 const { ehDev } = require('../../config');
 const { badgesDoUsuario } = require('../badges');
 const { ErroPainel } = require('./erros');
-
-const azuis = ['developer', 'staff', 'verified'];
-const brancas = ['contributor', 'partner', 'active', 'otobank'];
-const todas = [...azuis, ...brancas];
+const { azuis, originais, catalogo } = require('../catalogoBadges');
 
 function ordenar(badges, ordem = []) {
-  const lista = [...new Set([...ordem, ...todas])].filter(b => badges.includes(b));
-  return [azuis, brancas].flatMap(grupo => lista.filter(b => grupo.includes(b)));
+  const lista = [...new Set([...ordem, ...originais, ...badges])].filter(b => badges.includes(b));
+  return lista.sort((a, b) => Number(azuis.includes(b)) - Number(azuis.includes(a)));
 }
 
 function filtro(plataforma, id) {
@@ -30,15 +27,17 @@ async function carregar(usuario) {
 }
 
 async function perfil(plataforma, id, conta, vinculo) {
-  if (!['fluxer', 'discord'].includes(plataforma)) return conta;
+  if (plataforma === 'stoat') vinculo = null;
   if (vinculo === undefined) vinculo = await Vinculo.findOne(filtro(plataforma, id)).lean();
   const outra = plataforma === 'fluxer' ? 'discord' : 'fluxer';
   const par = vinculo && await User.findOne({ userId: vinculo[outra].id }).lean();
   const fluxerId = plataforma === 'fluxer' ? id : vinculo?.fluxer.id;
   const extras = fluxerId && ehDev(fluxerId) ? ['developer'] : [];
-  const badges = ordenar([...badgesDoUsuario(conta), ...badgesDoUsuario(par), ...extras], vinculo?.ordem || conta?.ordem || []);
+  const recebidas = [...badgesDoUsuario(conta, plataforma), ...badgesDoUsuario(par, outra), ...extras];
+  const definicoes = recebidas.length ? (await catalogo()).filter(b => recebidas.includes(b.id)) : [];
+  const badges = ordenar(definicoes.map(b => b.id), vinculo?.ordem || conta?.ordem || []);
   const destaque = vinculo ? vinculo.destaque : conta?.selectedBadge;
-  return { badges, selectedBadge: badges.includes(destaque) ? destaque : null };
+  return { badges, definicoes, selectedBadge: badges.includes(destaque) ? destaque : null };
 }
 
 async function preferencias(u, corpo) {

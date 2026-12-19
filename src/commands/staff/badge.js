@@ -1,17 +1,12 @@
 const User = require('../../models/User');
-const { ROTULO_BADGE, PREFIXO } = require('../../config');
+const { PREFIXO } = require('../../config');
 const { sucesso, info, erro, usoIncorreto } = require('../../util/respostas');
 const { badgesDoUsuario, resolverBadge, concederBadge, removerBadge, esquecerConversador } = require('../../services/badges');
 const { badges: emojisBadges } = require('../../util/emojis');
 const { extrairId } = require('../../util/ids');
 const { log } = require('../../util/logger');
 const { negarSeNaoStaff } = require('./_comum');
-
-const TODAS = Object.keys(ROTULO_BADGE);
-
-function formatar(badge) {
-  return `${emojisBadges[badge] ?? ''} ${ROTULO_BADGE[badge] ?? badge}`.trim();
-}
+const { catalogo } = require('../../services/catalogoBadges');
 
 function acaoDe(token) {
   const t = (token || '').toLowerCase();
@@ -36,10 +31,14 @@ module.exports = {
       return;
     }
 
+    const listaBadges = await catalogo();
+    const nomes = new Map(listaBadges.map(b => [b.id, b.nome]));
+    const formatar = b => `${emojisBadges[b] ?? ''} ${nomes.get(b) || b}`.trim();
+    const plataforma = message.plataforma || 'fluxer';
     if (acao === 'list') {
       const usuario = await User.findOne({ userId: alvoId }).lean();
-      const lista = badgesDoUsuario(usuario);
-      const faltam = TODAS.filter((b) => !lista.includes(b));
+      const lista = badgesDoUsuario(usuario, plataforma);
+      const faltam = [...nomes.keys()].filter((b) => !lista.includes(b));
       await message.reply(info(
         `Badges de ${usuario ? `<@${alvoId}>` : `<@${alvoId}>`}`,
         `**Obtidas:** ${lista.length ? lista.map(formatar).join(', ') : 'nenhuma'}\n**Ainda não obtidas:** ${faltam.length ? faltam.map(formatar).join(', ') : 'nenhuma, tem todas!'}`
@@ -47,9 +46,10 @@ module.exports = {
       return;
     }
 
-    const badge = resolverBadge(args[2]);
+    const nome = args.slice(2).join(' ').toLowerCase();
+    const badge = listaBadges.find(b => b.nome.toLowerCase() === nome)?.id || resolverBadge(nome);
     if (!badge) {
-      await message.reply(erro('Essa badge não existe', `Não conheço essa badge, as que existem são: ${TODAS.map((b) => ROTULO_BADGE[b]).join(', ')}.`));
+      await message.reply(erro('Essa badge não existe', `Não conheço essa badge, as que existem são: ${[...nomes.values()].join(', ')}.`));
       return;
     }
     if (badge === 'staff') {
@@ -58,19 +58,19 @@ module.exports = {
     }
 
     if (acao === 'add') {
-      await concederBadge(alvoId, badge);
+      await concederBadge(alvoId, badge, plataforma);
       log.ok('BADGE', `${badge} concedida a ${alvoId} por ${message.author.id}`);
       await message.reply(sucesso('Badge entregue', `<@${alvoId}> agora tem a badge **${formatar(badge)}**, o perfil só melhorou.`));
       return;
     }
 
     const usuario = await User.findOne({ userId: alvoId }).lean();
-    if (!badgesDoUsuario(usuario).includes(badge)) {
+    if (!badgesDoUsuario(usuario, plataforma).includes(badge)) {
       await message.reply(erro('Nada pra remover', `<@${alvoId}> não possui a badge **${formatar(badge)}**, use \`${PREFIXO}badge listar @usuario\` para ver as dele.`));
       return;
     }
 
-    await removerBadge(alvoId, badge);
+    await removerBadge(alvoId, badge, plataforma);
     if (badge === 'active') esquecerConversador(alvoId);
     log.ok('BADGE', `${badge} removida de ${alvoId} por ${message.author.id}`);
     await message.reply(sucesso('Badge removida', `Tirei a badge **${formatar(badge)}** de <@${alvoId}>.`));

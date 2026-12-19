@@ -3,6 +3,7 @@ const MensagemGlobal = require('../models/MensagemGlobal');
 const User = require('../models/User');
 const { log } = require('../util/logger');
 const { SOMENTE_ORIGEM } = require('./perfilDados');
+const { invalidarPerfil } = require('./catalogoBadges');
 
 const conversadoresConhecidos = new Set();
 
@@ -23,11 +24,13 @@ const APELIDOS = {
 };
 
 function resolverBadge(texto) {
-  return (texto && APELIDOS[texto.toLowerCase()]) || null;
+  const chave = texto?.toLowerCase();
+  return Object.hasOwn(APELIDOS, chave) ? APELIDOS[chave] : null;
 }
 
-function badgesDoUsuario(usuario) {
+function badgesDoUsuario(usuario, plataforma) {
   const lista = new Set((usuario && usuario.badges) || []);
+  for (const chave of usuario?.badgesPorPlataforma?.[plataforma] || []) lista.add(chave);
   if (usuario && usuario.staff) lista.add('staff');
   return [...lista];
 }
@@ -35,7 +38,7 @@ function badgesDoUsuario(usuario) {
 function badgeAtiva(usuario) {
   const lista = badgesDoUsuario(usuario);
   if (usuario && lista.includes(usuario.selectedBadge)) return usuario.selectedBadge;
-  return PRIORIDADE_BADGES.find((b) => lista.includes(b)) ?? null;
+  return PRIORIDADE_BADGES.find((b) => lista.includes(b)) ?? lista[0] ?? null;
 }
 
 function corDaBadge(usuario) {
@@ -43,13 +46,18 @@ function corDaBadge(usuario) {
   return badge ? COR_BADGE[badge] ?? null : null;
 }
 
-async function concederBadge(userId, badge) {
-  await User.updateOne({ userId: String(userId) }, { $addToSet: { badges: badge } }, { upsert: true });
+async function concederBadge(userId, badge, plataforma) {
+  const campo = plataforma ? 'badgesPorPlataforma.' + plataforma : 'badges';
+  await User.updateOne({ userId: String(userId) }, { $addToSet: { [campo]: badge } }, { upsert: true });
+  invalidarPerfil();
 }
 
-async function removerBadge(userId, badge) {
-  await User.updateOne({ userId: String(userId) }, { $pull: { badges: badge } });
+async function removerBadge(userId, badge, plataforma) {
+  const campos = { badges: badge };
+  if (plataforma) campos['badgesPorPlataforma.' + plataforma] = badge;
+  await User.updateOne({ userId: String(userId) }, { $pull: campos });
   await User.updateOne({ userId: String(userId), selectedBadge: badge }, { selectedBadge: null });
+  invalidarPerfil();
 }
 
 async function verificarConversador(userId) {

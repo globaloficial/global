@@ -157,3 +157,59 @@ test('a capa da atualização é recebida como arquivo PNG somente de autores', 
   assert.equal(await enviar(autenticado, png, { dados: new Blob(['{}']) }), 400);
   assert.equal(await enviar(autenticado, png), 201);
 });
+
+test('catálogo e entrega de badges exigem equipe e preservam a identidade de cada plataforma', async t => {
+  const rota = 'equipe/badges';
+  const id = '335791357913579135';
+  const stoat = '01M7ZPBRQA2YZXZMYHFF1D65P6';
+  const usuario = { userId: '124455667788990012', staff: false };
+  const sessaoEquipe = sessao.criarSessao({ ...pessoa, id: usuario.userId }).split(';')[0];
+  const requisitar = (path, metodo, dados) => solicitar(path, metodo, dados, SITE, sessaoEquipe);
+  const User = require('../src/models/User');
+  const historico = require('../src/models/AlteracaoPainel');
+  const redes = require('../src/plataformas');
+  const registro = { userId: id, badges: [], badgesPorPlataforma: { fluxer: [], discord: [] } };
+  H.dados.get('User').push(usuario, registro);
+  const operacoes = [];
+  historico.create = async dados => operacoes.push(dados);
+  t.after(() => { usuario.staff = false; delete historico.create; });
+  t.mock.method(redes, 'obterPlataforma', rede => ({
+    buscarUsuario: async alvo => alvo === id || alvo === stoat ? { id: alvo, username: rede } : null
+  }));
+  t.mock.method(User, 'updateOne', async (filtro, op) => {
+    const doc = H.dados.get('User').find(u => u.userId === filtro.userId);
+    for (const [chave, badge] of Object.entries(op.$addToSet || op.$pull || {})) {
+      const lista = chave === 'badges' ? doc.badges : doc.badgesPorPlataforma[chave.split('.')[1]];
+      if (op.$addToSet && !lista.includes(badge)) lista.push(badge);
+      if (op.$pull && lista.includes(badge)) lista.splice(lista.indexOf(badge), 1);
+    }
+  });
+  const dados = { nome: 'Pioneiro', icone: 'partner' };
+  assert.equal((await requisitar(rota, 'POST', dados)).status, 403);
+  usuario.staff = true;
+  assert.equal((await requisitar(rota + '/stoat/' + id)).status, 400);
+  assert.equal((await requisitar(rota + '/stoat/' + stoat)).data.username, 'stoat');
+  assert.equal((await requisitar(rota + '/discord/123456789012345678')).status, 404);
+  assert.equal((await requisitar(rota, 'POST', { ...dados, nome: 'Staff' })).status, 409);
+  assert.equal((await requisitar(rota, 'POST', { ...dados, icone: '../staff' })).status, 400);
+  const criada = await requisitar(rota, 'POST', dados);
+  assert.equal(criada.status, 200);
+  const nova = criada.data.catalogo.find(b => b.nome === dados.nome);
+  assert.equal(nova.azul, false);
+  assert.equal((await requisitar(rota, 'POST', dados)).status, 409);
+  const original = await requisitar(rota + '/partner', 'PATCH', { nome: 'Parceria', icone: 'active' });
+  assert.equal(original.data.catalogo.find(b => b.id === 'partner').icone, 'active');
+  const alvo = rota + '/discord/' + id;
+  assert.equal((await requisitar(alvo, 'PATCH', { badge: 'staff', ativa: true })).status, 403);
+  const mudar = ativa => requisitar(alvo, 'PATCH', { badge: nova.id, ativa });
+  assert.deepEqual((await mudar(true)).data.badges, [nova.id]);
+  assert.deepEqual((await requisitar(rota + '/fluxer/' + id)).data.badges, []);
+  assert.equal((await requisitar(rota + '/' + nova.id, 'PATCH', { ...dados, nome: 'Fundador' })).status, 200);
+  const visual = await contas.perfil('discord', id, registro, null);
+  assert.equal(visual.definicoes[0].nome, 'Fundador');
+  assert.equal(require('../src/services/badges').badgeAtiva(visual), nova.id);
+  assert.deepEqual((await mudar(false)).data.badges, []);
+  assert.equal(operacoes.length, 5);
+  usuario.staff = false;
+  assert.equal((await requisitar(rota)).status, 403);
+});

@@ -115,6 +115,7 @@ async function rotaDaEquipe(req, res, usuario, partes, corpo) {
   const [, , recurso, tipo, id] = partes;
 
   if (!usuario.equipe) throw new ErroPainel(403, 'Área restrita à equipe');
+  if (recurso === 'badges') return json(res, 200, await require('./badges').gerenciar(usuario, req.method, partes.slice(3), corpo));
   if (recurso === 'chat' && !tipo && req.method === 'GET') {
     return json(res, 200, { mensagens: aoVivo.listar() });
   }
