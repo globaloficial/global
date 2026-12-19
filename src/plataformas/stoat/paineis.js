@@ -10,14 +10,19 @@ const { embedsDoTexto } = require('./texto');
 
 const EMOJI_DA_CHAVE = {
   modo: 'chat1fill',
-  icone: 'imagefill',
+  icone: 'imagecirclefill1',
   info: 'information2fill',
-  recebidas: 'windowfill',
+  recebidas: 'infocardfill1',
   palavroes: 'chatprivatefill',
-  links: 'externallinkfill'
+  links: 'linkm'
 };
 
-const CHAVE_DO_EMOJI = Object.fromEntries(Object.entries(EMOJI_DA_CHAVE).map(([chave, nome]) => [IDS[nome], chave]));
+const CHAVE_DO_EMOJI = {
+  [IDS.imagefill]: 'icone',
+  [IDS.windowfill]: 'recebidas',
+  [IDS.externallinkfill]: 'links',
+  ...Object.fromEntries(Object.entries(EMOJI_DA_CHAVE).map(([chave, nome]) => [IDS[nome], chave]))
+};
 
 async function publicarPainel(canalId, id, tipo, config, servidor, ponteId) {
   const enviar = (embeds) => id ? api.editarMensagem(canalId, id, { embeds }) : api.enviarMensagem(canalId, { embeds });

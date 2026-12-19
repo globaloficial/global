@@ -1,4 +1,8 @@
 const EMOJIS = {
+  communityfill: ['communityfill', '1583660143046955239'],
+  infocardfill1: ['infocardfill1', '1583660020749574214'],
+  linkm: ['linkm', '1583659982707236945'],
+  imagecirclefill1: ['imagecirclefill1', '1583659896048455730'],
   checkboxcirclefill: ['checkboxcirclefill', '1571357853590229042'],
   closecirclefill: ['closecirclefill', '1571357854995189881'],
   restartfill: ['restartfill', '1576011945847292036'],

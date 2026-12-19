@@ -118,7 +118,14 @@ test('botões do Discord atualizam a imagem do painel e respeitam o autor', asyn
     const i = interacaoFalsa();
     await tratarComando(criarInteracaoCompat(i, ''), 'g.' + tipo, ['conexao', 'geral']);
     const inicial = i.respostas[0];
-    i.customId = inicial.components[0].components.at(-1).custom_id;
+    const botoes = inicial.components[0].components;
+    if (tipo === 'config') {
+      assert.equal(botoes[1].emoji.id, '1583659896048455730');
+      assert.equal(botoes[3].emoji.id, '1583660020749574214');
+    } else {
+      assert.equal(botoes[1].emoji.id, '1583659982707236945');
+    }
+    i.customId = botoes.at(-1).custom_id;
     i.message = { flags: { has: () => false } };
     i.deferUpdate = async () => {};
     const outro = interacaoFalsa({ usuario: 'outro' });

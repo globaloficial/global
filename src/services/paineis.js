@@ -34,8 +34,15 @@ function mesmoEmoji(recebido, configurado) {
   return String(recebido || '').endsWith(`:${custom[2]}`);
 }
 
-function verbo(discord, emoji) {
-  return discord ? `Clique em ${emoji}` : `Reaja com ${emoji}`;
+const ICONES_PAINEL = {
+  [REACAO_ICONE]: '<:imagecirclefill1:1583193120206487552>',
+  [REACAO_RECEBIDAS]: '<:infocardfill1:1583194225292349440>',
+  [REACAO_LINKS]: '<:linkm:1583498974118027267>'
+};
+
+function verbo(plataforma, emoji) {
+  const icone = plataforma === 'fluxer' ? emoji : ICONES_PAINEL[emoji] || emoji;
+  return plataforma === 'discord' ? `Clique em ${icone}` : `Reaja com ${icone}`;
 }
 
 function modoDoServidor(config) {
@@ -85,10 +92,10 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
     .setColor(COR)
     .setTitle('Guia para configurações:')
     .addFields(
-      { name: 'Alterar Modo de Envio:', value: `${verbo(discord, REACAO_MODO)} para habilitar/desabilitar`, inline: true },
-      { name: 'Alterar Ícone de Servidores:', value: `${verbo(discord, REACAO_ICONE)} para habilitar/desabilitar`, inline: true },
-      { name: 'Alterar Info. de Mensagens:', value: `${verbo(discord, REACAO_INFO)} para habilitar/desabilitar`, inline: true },
-      { name: 'Info. dos Outros Servidores:', value: `${verbo(discord, REACAO_RECEBIDAS)} para mostrar/ocultar nas mensagens que chegam aqui`, inline: true },
+      { name: 'Alterar Modo de Envio:', value: `${verbo(plataforma, REACAO_MODO)} para habilitar/desabilitar`, inline: true },
+      { name: 'Alterar Ícone de Servidores:', value: `${verbo(plataforma, REACAO_ICONE)} para habilitar/desabilitar`, inline: true },
+      { name: 'Alterar Info. de Mensagens:', value: `${verbo(plataforma, REACAO_INFO)} para habilitar/desabilitar`, inline: true },
+      { name: 'Info. dos Outros Servidores:', value: `${verbo(plataforma, REACAO_RECEBIDAS)} para mostrar/ocultar nas mensagens que chegam aqui`, inline: true },
       { name: 'Remover a conexão global:', value: `\`${PREFIXO}desconectar\``, inline: true },
       { name: 'Alterar Filtro de Palavrões:', value: `\`${PREFIXO}automod\``, inline: true },
       { name: 'Alterar Filtro de Links:', value: `\`${PREFIXO}automod\``, inline: true }
@@ -98,7 +105,6 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
 }
 
 function embedAutomod(config = {}, plataforma = 'fluxer') {
-  const discord = plataforma === 'discord';
   const palavroes = config.filtrarPalavroes === true;
   const links = !!config.filtrarLinks;
 
@@ -127,8 +133,8 @@ function embedAutomod(config = {}, plataforma = 'fluxer') {
     .setColor(COR)
     .setTitle('Guia para configurações:')
     .addFields(
-      { name: 'Alterar Filtro de Palavrões:', value: `${verbo(discord, REACAO_PALAVROES)} para habilitar/desabilitar *(filtro habilitado por padrão)*`, inline: true },
-      { name: 'Alterar Filtro de Links:', value: `${verbo(discord, REACAO_LINKS)} para habilitar/desabilitar *(filtro desabilitado por padrão)*`, inline: true },
+      { name: 'Alterar Filtro de Palavrões:', value: `${verbo(plataforma, REACAO_PALAVROES)} para habilitar/desabilitar *(filtro habilitado por padrão)*`, inline: true },
+      { name: 'Alterar Filtro de Links:', value: `${verbo(plataforma, REACAO_LINKS)} para habilitar/desabilitar *(filtro desabilitado por padrão)*`, inline: true },
       { name: 'Em breve: Dashboard do Global', value: 'Cansado de configurar por comandos? Estamos desenvolvendo uma ferramenta pra você, configure o Global do seu jeito *sem complicações*.', inline: true }
     );
 
@@ -161,7 +167,7 @@ function botoesDoPainel(tipo, userId, ponteId = null) {
   return BOTOES[tipo].map((b) => ({
     id: `painel|${tipo}|${b.chave}|${userId}${ponteId ? `|${ponteId}` : ''}`,
     rotulo: b.rotulo,
-    emoji: b.emoji,
+    emoji: ICONES_PAINEL[b.emoji] || b.emoji,
     estilo: 'secondary'
   }));
 }
