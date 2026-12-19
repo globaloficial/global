@@ -33,7 +33,7 @@ function erroFormato(autor, corpo) {
     }
     if (abertos.length) return 'Feche os parênteses e colchetes do formato.';
     if (i && (/[\p{C}<>@`*_|~\\]|https?:|www\.|\]\s*\(/iu.test(literal.replace(/\n/g, '')))) return 'Use texto simples, sem links ou menções. Para links, use $profile{Ver perfil}.';
-    for (const nome of i ? ['message'] : ['badge', 'username']) {
+    for (const nome of i ? ['message'] : ['badge', 'nickname']) {
       if (!vistas.has(nome)) return 'Inclua $' + nome + (i ? ' na mensagem.' : ' no autor.');
     }
   }
@@ -49,7 +49,10 @@ function preencherFormato(modelo, dados, perfil) {
 }
 
 function modeloSalvo(layout) {
-  if (layout?.autor && layout.corpo) return layout;
+  if (layout?.autor && layout.corpo) {
+    if (typeof layout.autor !== 'string' || layout.autor.includes('$nickname')) return layout;
+    return { ...layout, autor: layout.autor.replace(/\$username\b/, '$nickname') };
+  }
   if (!layout?.ordem) return { autor: autorPadrao, corpo: corpoPadrao };
   const campos = { servidor: '$servername', perfil: '$profile{Ver perfil}', plataforma: '$plataform', texto: layout.texto || '' };
   const i = layout.ordem.indexOf('mensagem');

@@ -14,7 +14,7 @@ function identidade(info) {
     badge: info.rotuloBadge || '',
     plataform: info.rotuloOrigem,
     username: limpar(info.username) || 'Usuário',
-    nickname: limpar(info.nickname)
+    nickname: limpar(info.nickname) || limpar(info.username) || 'Usuário'
   };
 }
 
@@ -22,7 +22,7 @@ function nomeAutor(info, limite = 256) {
   const modelo = info.modeloAutor || autorPadrao;
   const dados = identidade(info);
   const montar = () => preencherFormato(modelo, dados, () => '').replace(/ +/g, ' ');
-  for (const chave of ['nickname', 'username', 'plataform', 'badge']) {
+  for (const chave of ['username', 'nickname', 'plataform', 'badge']) {
     const excesso = montar().length - limite;
     if (excesso <= 0) break;
     if (!modelo.includes('$' + chave) && !(chave === 'plataform' && modelo.includes('$platform'))) continue;
