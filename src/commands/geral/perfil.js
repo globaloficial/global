@@ -49,8 +49,8 @@ module.exports = {
     try {
       const [usuario, mensagens, topo] = await Promise.all([
         User.findOne({ userId: String(alvo.id) }).lean(),
-        totalMensagens(alvo.id),
-        servidorMaisAtivo(alvo.id)
+        totalMensagens(alvo.id, message.plataforma),
+        servidorMaisAtivo(alvo.id, message.plataforma)
       ]);
 
       const servidor = topo
