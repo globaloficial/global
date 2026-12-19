@@ -1,24 +1,53 @@
-const { EmbedBuilder } = require('@fluxerjs/core');
 const { PREFIXO } = require('../../config');
-const { EMOJI } = require('../../util/respostas');
+const { gerarAjuda } = require('../../util/render/ajuda');
+
+const LINK = '[Ver todos os comandos](<https://globalbot.site/comandos>)';
+
+function comandos(plataforma) {
+  const discord = plataforma === 'discord';
+  const prefixo = discord ? '/' : PREFIXO;
+  return [
+    {
+      titulo: 'No chat',
+      itens: [
+        [`${prefixo}perfil`, 'Veja seu perfil ou o de outra pessoa.'],
+        [`${PREFIXO}verreacao`, 'Responda à mensagem para ver quem reagiu.'],
+        [`${PREFIXO}enquete`, 'Crie uma votação entre comunidades.'],
+        discord
+          ? ['/botinfo', 'Confira as estatísticas do Global.']
+          : [`${PREFIXO}report`, 'Responda à mensagem para denunciá-la.']
+      ]
+    },
+    {
+      titulo: 'No servidor',
+      itens: [
+        [`${prefixo}conectar`, 'Conecte este canal ao chat global.'],
+        [`${prefixo}config`, 'Ajuste como as mensagens aparecem.'],
+        [`${prefixo}automod`, 'Configure os filtros de links e palavrões.'],
+        [discord ? '/ponte' : `${PREFIXO}pontes`, 'Crie ou gerencie pontes privadas.']
+      ]
+    }
+  ];
+}
 
 module.exports = {
   name: 'ajuda',
   aliases: ['help', 'comandos'],
-  description: 'Apresenta o Global e os links principais.',
+  description: 'Mostra os comandos básicos do Global.',
 
   async execute(message) {
-    const embed = new EmbedBuilder()
-      .setColor(0x0330EF)
-      .setTitle(`${EMOJI.coracao} Olá! Eu sou o Global.`)
-      .setDescription('O Global é um bot do Fluxer, do Discord e do Stoat criado para o público brasileiro. Ele conecta comunidades em um chat global: o que alguém escreve no canal conectado de um servidor é retransmitido para os canais conectados dos outros servidores.')
-      .addFields(
-        { name: 'Pontes privadas', value: `Use \`${PREFIXO}ponte ajuda\` para ver os comandos de pontes e como usar cada um.` },
-        { name: `${EMOJI.janela} Visite o site do Global:`, value: 'https://globalbot.site/', inline: true },
-        { name: `${EMOJI.privado} Leia as nossas Políticas de Privacidade:`, value: 'https://docs.globalbot.site/politicas', inline: true },
-        { name: `${EMOJI.conversa} Acesse os comandos do Global:`, value: 'https://globalbot.site/comandos', inline: true }
-      );
-
-    await message.reply({ embeds: [embed] });
+    const grupos = comandos(message.plataforma);
+    const guia = message.plataforma === 'discord' ? '/ponte ajuda' : `${PREFIXO}ponte ajuda`;
+    const rodape = `-# ${LINK} · Guia de pontes em \`${guia}\``;
+    try {
+      const data = gerarAjuda(grupos);
+      await message.reply({ content: rodape, files: [{ name: 'ajuda.png', data }] });
+    } catch {
+      const texto = grupos.map(({ titulo, itens }) => [
+        `**${titulo}**`,
+        ...itens.map(([nome, descricao]) => `\`${nome}\` — ${descricao}`)
+      ].join('\n')).join('\n\n');
+      await message.reply(`${texto}\n\n${rodape}`);
+    }
   }
 };
