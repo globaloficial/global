@@ -317,8 +317,8 @@ test('ponte mostra o guia sem pontes e mantém a ajuda acessível após conectar
   await comando.execute(msg, ['ajuda']);
   assert.ok(guia.data.equals(msg.respostas[3].files[0].data));
   await require('../src/commands/geral/ajuda').execute(msg);
-  const campos = msg.respostas[4].embeds[0].toJSON().fields;
-  assert.ok(campos.some((campo) => campo.value.includes('g.ponte ajuda')));
+  assert.equal(msg.respostas[4].files[0].name, 'ajuda.png');
+  assert.ok(msg.respostas[4].content.includes('g.ponte ajuda'));
 });
 
 test('Fluxer responde à imagem com a tabela e limita a uma resposta a cada cinco segundos', async () => {
