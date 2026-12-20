@@ -42,7 +42,9 @@ function erroFormato(autor, corpo) {
 
 function preencherFormato(modelo, dados, perfil) {
   return modelo.split('\n').map(linha => {
-    const partes = linha.split(' · ').map(parte => parte.replace(/\[\$badge\]|\(\$badge\)/g, m => dados.badge ? m : '')
+    const partes = linha.split(' · ').map(parte => parte
+      .replace(/\[ *(\$badge|\$plata?form) *\]|\( *(\$badge|\$plata?form) *\)/g,
+        (trecho, a, b) => dados[(a || b) === '$badge' ? 'badge' : 'plataform'] ? trecho : '')
       .replace(variavel, (_, nome, texto) => nome === 'profile' ? perfil(texto.trim()) : dados[nome === 'platform' ? 'plataform' : nome] || '').trim());
     return partes.filter(Boolean).join(' · ');
   }).filter(Boolean).join('\n');
