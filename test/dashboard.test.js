@@ -13,7 +13,7 @@ const { tratarRotaDash } = require('../src/services/dashboard/rotas');
 const sessao = require('../src/services/suporte/sessao');
 const login = require('../src/services/suporte/login');
 const contas = require('../src/services/dashboard/contas');
-const { validarLayout, formatar } = require('../src/services/dashboard/layout');
+const { validarLayout, formatar, nomeAutor } = require('../src/services/dashboard/layout');
 const aoVivo = require('../src/services/dashboard/aoVivo');
 const servidores = require('../src/services/dashboard/servidores');
 const plataformas = require('../src/services/dashboard/plataformas');
@@ -115,6 +115,25 @@ test('o formato exige badge, nome de exibição e mensagem e mantém dados priva
   assert.equal(privado.info.authorText, '[Fluxer] Lia (lia)');
   assert.equal(privado.conteudo, 'Oi');
   assert.equal(formatar({ ordem: ['usuario', 'mensagem', 'servidor'] }, info, 'Oi').conteudo, 'Oi\nCafé');
+});
+
+test('chat e pontes exibem a plataforma somente ao atravessar redes', () => {
+  const redes = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
+  for (const [plataforma, rotuloOrigem] of Object.entries(redes)) {
+    const autor = { plataforma, rotuloOrigem, rotuloBadge: 'Staff', nickname: 'Lia', username: 'lia' };
+    const info = Object.freeze({ ...autor, authorText: nomeAutor(autor) });
+    for (const destino of Object.keys(redes)) {
+      const local = plataforma === destino;
+      const padrao = formatar(null, info, 'Oi', destino);
+      assert.equal(padrao.info.authorText, local ? '[Staff] Lia (lia)' : info.authorText);
+      assert.equal(nomeAutor(padrao.info, 32), padrao.info.authorText);
+      assert.equal(padrao.info.rotuloOrigem, local ? null : rotuloOrigem);
+      const layout = validarLayout({ autor: '[$badge] ($platform) $nickname', corpo: '[$plataform] · $message' });
+      const editada = formatar(layout, info, 'Oi [Fluxer]', destino);
+      assert.equal(editada.info.authorText, local ? '[Staff] Lia' : '[Staff] (' + rotuloOrigem + ') Lia');
+      assert.equal(editada.conteudo, local ? 'Oi [Fluxer]' : '[' + rotuloOrigem + '] · Oi [Fluxer]');
+    }
+  }
 });
 
 test('chat mantém no máximo cem mensagens e exclui pontes privadas', async () => {

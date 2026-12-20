@@ -131,11 +131,13 @@ function conteudoWebhookDoDestino(base, alvoReply, destino, previa, origemReply,
   let prefixoReply = '';
   if (alvoReply) {
     const rotulo = ROTULO_PLATAFORMA[origemReply && origemReply.plataforma] || 'Global';
-    const doDiscord = origemReply && origemReply.plataforma === 'discord' && origemReply.autorId;
+    const local = origemReply?.plataforma === 'discord';
+    const doDiscord = local && origemReply.autorId;
+    const plataforma = local ? '' : ' [' + rotulo + ']';
     const nome = String(nomeReply || '').replace(/[[\]<>@`*_~|]/g, '').trim();
     const autor = doDiscord ? ` <@${origemReply.autorId}> :` : nome ? ` ${nome} :` : ':';
     const link = linkDaMensagem(destino.guildId, alvoReply.canalId, alvoReply.msgId);
-    prefixoReply = `-# ${emojiDiscord('reply_l')}${emojiDiscord('reply_r')}Respondendo a [${rotulo}]${autor} ${linkDaPrevia(previa, link)}\n`;
+    prefixoReply = `-# ${emojiDiscord('reply_l')}${emojiDiscord('reply_r')}Respondendo a${plataforma}${autor} ${linkDaPrevia(previa, link)}\n`;
   }
   return limitar(`${prefixoReply}${base.content}`, LIMITE_CONTEUDO);
 }

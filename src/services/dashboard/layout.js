@@ -32,7 +32,10 @@ function nomeAutor(info, limite = 256) {
   return montar().slice(0, limite).replace(/[\uD800-\uDBFF]$/, '');
 }
 
-function formatar(layout, info, conteudo, destino) {
+function formatar(layout, origem, conteudo, destino) {
+  const local = destino && origem.plataforma === destino;
+  const info = local ? { ...origem, rotuloOrigem: null } : origem;
+  if (local) info.authorText = nomeAutor(info);
   if (!layout) return { info, conteudo };
   const { autor, corpo } = modeloSalvo(layout);
   if (erroFormato(autor, corpo)) return { info, conteudo };

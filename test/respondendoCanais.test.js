@@ -13,7 +13,7 @@ test('prévia separa menção do texto do link e mantém a menção do autor', (
     { plataforma: 'discord', autorId: '55' },
     'Teka'
   );
-  assert.match(r, /Respondendo a \[Discord\] <@55> : <@1474392489652519770> \[o teu \(link\) texto\]\(<https:\/\/discord\.com\/channels\/g1\/c1\/m1>\)\noi/);
+  assert.match(r, /Respondendo a <@55> : <@1474392489652519770> \[o teu \(link\) texto\]\(<https:\/\/discord\.com\/channels\/g1\/c1\/m1>\)\noi/);
 });
 
 test('apenas apelido no respondendo', () => {
