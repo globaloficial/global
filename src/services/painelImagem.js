@@ -71,7 +71,7 @@ function emojisDoPainel() {
 function estadoDoWebhook(config, webhook) {
   if (config.plataforma === 'stoat') return { valor: 'Não usado', tom: 'mudo' };
   if (!webhook) return { valor: 'Desligado', tom: 'mudo' };
-  if (config.webhookId && config.webhookCanalId === config.canalId) return { valor: 'Ativo', tom: 'ok' };
+  if (config.webhookId && config.webhookCanalId === (config.canalPaiId || config.canalId)) return { valor: 'Ativo', tom: 'ok' };
   return { valor: 'Pendente', tom: 'mudo' };
 }
 

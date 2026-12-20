@@ -82,10 +82,11 @@ function criarModel(nome, schema) {
     countDocuments: (f) => new Consulta(() => docs().filter((d) => casa(d, f)).length),
     async updateOne(f, up, opts = {}) {
       let d = docs().find((x) => casa(x, f));
+      const matchedCount = d ? 1 : 0;
       if (!d && opts.upsert) { d = { ...f }; docs().push(d); Object.assign(d, up.$setOnInsert || {}); }
       if (d) Object.assign(d, up.$set || (up.$setOnInsert ? {} : up));
       disparar('updateOne');
-      return { matchedCount: d ? 1 : 0 };
+      return { matchedCount };
     },
     async findOneAndUpdate(f, up, opts = {}) {
       let d = docs().find((x) => casa(x, f));
@@ -319,17 +320,18 @@ function criarApiDiscord() {
           throw e;
         }
         const msgId = `dw${api.proximoId++}`;
-        api.mensagens.set(chave(canalId, msgId), { canalId: String(canalId), id: msgId, opcoes, webhookId: String(id) });
+        const destino = opcoes.threadId || canalId;
+        api.mensagens.set(chave(destino, msgId), { canalId: String(destino), id: msgId, opcoes, webhookId: String(id) });
         return { id: msgId };
       },
       async editMessage(msgId, corpo) {
-        const m = api.mensagens.get(chave(canalId, msgId));
+        const m = api.mensagens.get(chave(corpo.threadId || canalId, msgId));
         if (!m) throw naoEncontrada();
         m.opcoes = { ...m.opcoes, ...corpo };
         m.editadaVezes = (m.editadaVezes || 0) + 1;
       },
-      async deleteMessage(msgId) {
-        if (!api.mensagens.delete(chave(canalId, msgId))) throw naoEncontrada();
+      async deleteMessage(msgId, threadId) {
+        if (!api.mensagens.delete(chave(threadId || canalId, msgId))) throw naoEncontrada();
       },
       async delete() { api.webhooks.delete(String(id)); }
     };

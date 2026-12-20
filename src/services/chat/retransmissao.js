@@ -4,6 +4,7 @@ const MensagemGlobal = require('../../models/MensagemGlobal');
 const { registrarMensagem } = require('../totais');
 const { contarMensagemParaAnuncio } = require('../anuncio');
 const { tratarFalhaDestino, tratarFalhaDestinoPonte, registrarSucessoDestino, registrarSucessoPonte, listarDestinosAtivos } = require('../destinos');
+const { destinosDoTopico } = require('./topicos');
 const { destinosDaPonte } = require('../pontes');
 const Bloqueio = require('../../models/Bloqueio');
 const { checarMidia } = require('../filtros/nsfw');
@@ -158,7 +159,8 @@ function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
 }
 
 async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
-  const reenvio = Boolean(opcoes && opcoes.reenvio);
+  const reenvio = Boolean(opcoes?.reenvio);
+  const grupoTopico = opcoes?.grupoTopico;
   const autor = message.author;
   const origem = plataformaDaMensagem(message);
   const info = await infoMensagem(message, ponte ? ponte.codigo : null);
@@ -260,10 +262,12 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
   // Servidor com filtro ativo não recebe o que violar.
   const candidatos = (ponte ? await destinosDaPonteAtivos(ponte, guildIdOrigem) : await listarDestinosAtivos())
     .filter((c) => c.guildId !== guildIdOrigem && obterPlataforma(c.plataforma));
-  const destinos = ponte ? candidatos : candidatos.filter((c) => !motivoFiltroGuild(analise, c));
-  const filtrados = candidatos.length - destinos.length;
-
+  const permitidos = ponte ? candidatos : candidatos.filter((c) => !motivoFiltroGuild(analise, c));
+  const filtrados = candidatos.length - permitidos.length;
   const ponteId = ponte ? ponte.codigo : null;
+  const destinos = grupoTopico
+    ? await destinosDoTopico(grupoTopico, ponteId, permitidos)
+    : permitidos;
   const grupoId = String(message.id);
   const estado = { cancelado: false };
   retransmissoesEmAndamento.set(grupoId, estado);
@@ -278,7 +282,8 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
       ? `<@${origemReply.autorId}>`
       : null;
 
-    const alvoReply = grupoRespondido ? (copiasDoRespondido.get(destino.guildId) || null) : null;
+    const referencia = grupoRespondido && copiasDoRespondido.get(destino.guildId);
+    const alvoReply = referencia?.canalId === destino.canalId ? referencia : null;
 
     return adaptador.enfileirar(destino.canalId, async () => {
       if (estado.cancelado) return null;
@@ -314,6 +319,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
         guildId: valor.guildId,
         plataforma: destino.plataforma || 'fluxer',
         canalId: valor.canalId,
+        canalPaiId: destino.canalPaiId || null,
         msgId: String(valor.msgId),
         autorId: String(autor.id),
         webhookId: valor.webhookId || null,
@@ -330,7 +336,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
       else registrarSucessoPonte(ponteId, destino.guildId);
     }).catch(async (e) => {
       log.warn('GLOBAL', `Envio atrasado falhou no servidor ${destino.guildId} (msg ${message.id}): ${errMsg(e)}`);
-      if (!(e instanceof ErroSemWebhook)) {
+      if (!grupoTopico && !(e instanceof ErroSemWebhook)) {
         const tratar = ponte ? tratarFalhaDestinoPonte(ponteId, destino.guildId, e) : tratarFalhaDestino(destino.guildId, e);
         await tratar.catch(() => {});
       }
@@ -363,6 +369,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
         guildId: r.value.guildId,
         plataforma: destinos[i].plataforma || 'fluxer',
         canalId: r.value.canalId,
+        canalPaiId: destinos[i].canalPaiId || null,
         msgId: String(r.value.msgId),
         autorId: String(autor.id),
         webhookId: r.value.webhookId || null,
@@ -377,7 +384,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
       }
       if (r.status === 'rejected' && r.reason instanceof ErroSemWebhook) {
         tratamentos.push(avisarSemWebhook(obterPlataforma(destinos[i].plataforma), destinos[i]));
-      } else if (r.status === 'rejected') {
+      } else if (!grupoTopico && r.status === 'rejected') {
         tratamentos.push(ponte
           ? tratarFalhaDestinoPonte(ponteId, destinos[i].guildId, r.reason)
           : tratarFalhaDestino(destinos[i].guildId, r.reason));

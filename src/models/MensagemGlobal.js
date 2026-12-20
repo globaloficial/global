@@ -4,6 +4,7 @@ const mensagemGlobalSchema = new Schema({
   grupoId: { type: String, required: true },
   guildId: { type: String, required: true },
   plataforma: { type: String, default: 'fluxer' },
+  canalPaiId: { type: String, default: null },
   canalId: { type: String, required: true },
   msgId: { type: String, required: true, unique: true },
   autorId: { type: String, required: true },

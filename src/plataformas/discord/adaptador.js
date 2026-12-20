@@ -82,6 +82,7 @@ async function enviarComWebhook(webhook, payload) {
 }
 
 async function executarWebhook(destino, payload) {
+  if (destino.canalPaiId) payload = { ...payload, threadId: destino.canalId };
   const webhook = await webhooks.obterWebhook(destino);
   if (!webhook) return null;
 
@@ -90,7 +91,7 @@ async function executarWebhook(destino, payload) {
     const mensagem = await enviarComWebhook(webhook, payload);
     return { mensagem, webhookId: String(webhook.id) };
   } catch (e) {
-    if (!webhookInvalido(e)) throw e;
+    if (!webhookInvalido(e) || (destino.canalPaiId && statusDe(e) === 404 && Number(e.code) !== CODIGO_WEBHOOK_INEXISTENTE)) throw e;
   }
 
   await webhooks.esquecerWebhook(destino);
@@ -245,7 +246,8 @@ function editarCopia(copia, edicao, credenciais) {
     const webhook = webhooks.webhookDaCopia(copia, credenciais);
     if (!webhook) return Promise.resolve('sem-webhook');
     return fila.enfileirar(copia.canalId, async () => {
-      await webhook.editMessage(String(copia.msgId), semCardDePerfil(edicao.corpoWebhook));
+      const corpo = semCardDePerfil(edicao.corpoWebhook);
+      await webhook.editMessage(String(copia.msgId), copia.canalPaiId ? { ...corpo, threadId: copia.canalId } : corpo);
       return 'editada';
     }, opcoes);
   }
@@ -262,7 +264,7 @@ function apagarCopia(copia, credenciais) {
 
   return fila.enfileirar(copia.canalId, async () => {
     try {
-      if (webhook) await webhook.deleteMessage(String(copia.msgId));
+      if (webhook) await webhook.deleteMessage(String(copia.msgId), copia.canalPaiId ? copia.canalId : undefined);
       else await discordClient.rest.delete(Routes.channelMessage(String(copia.canalId), String(copia.msgId)));
       return 'apagada';
     } catch (e) {

@@ -110,7 +110,7 @@ async function publicar(d, anuncio) {
     const webhooks = require('../../plataformas/discord/webhooks');
     const webhook = await webhooks.obterWebhook(d);
     if (!webhook) throw new Error('Sem webhook');
-    await webhook.send({ ...comum, avatarURL: avatar });
+    await webhook.send({ ...comum, avatarURL: avatar, threadId: d.canalPaiId ? d.canalId : undefined });
   }, { prioridade: 'baixa' });
 }
 

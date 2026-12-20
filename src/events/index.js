@@ -9,9 +9,9 @@ const { desconectarCanalRemovido, varrerCanaisInexistentes } = require('../servi
 const { sincronizarEdicao } = require('../services/chat/sincronizacao');
 const { retransmitirMensagemGlobal } = require('../services/chat/retransmissao');
 const { aoApagarOriginal } = require('../services/chat/exclusao');
-const { pontePorCanal } = require('../services/pontes');
+const { espelharTopico, atualizarTopico } = require('../services/chat/espelhamento');
+const { rotaDaMensagem } = require('../services/chat/topicos');
 const { tratarComando } = require('../handlers/commandHandler');
-const { idDoServidor } = require('../util/ids');
 const { log, descreverContexto } = require('../util/logger');
 const { iniciarStatusRotativo } = require('../services/status');
 const { tratarReacaoPainel } = require('../services/paineis');
@@ -57,7 +57,18 @@ function registrarEventos() {
     }
   });
 
+  function aoReceberEvento({ payload }) {
+    if (payload.t !== 'CHANNEL_DELETE' || !payload.d?.id) return;
+    const id = payload.d.id;
+    return desconectarCanalRemovido(id, 'fluxer').catch(e => log.error('LIMPEZA', 'Falha ao remover canal ' + id, e));
+  }
+
+  let socket;
   client.on(Events.Ready, async () => {
+    if (socket !== client.ws) {
+      socket = client.ws;
+      socket.on('dispatch', aoReceberEvento);
+    }
     const [canais, staffs] = await Promise.all([
       Guild.countDocuments({ canalId: { $ne: null } }),
       User.countDocuments({ staff: true })
@@ -68,12 +79,13 @@ function registrarEventos() {
     for (const guild of client.guilds.values()) servidoresConhecidos.add(String(guild.id));
   });
 
-  if (Events.ChannelDelete) {
-    client.on(Events.ChannelDelete, async (canal) => {
-      const id = canal && canal.id;
-      if (id) await desconectarCanalRemovido(id).catch((e) => log.warn('LIMPEZA', `Falha ao desconectar canal ${id}: ${e && e.message}`));
-    });
-  }
+  client.on(Events.ThreadCreate, topico => {
+    espelharTopico('fluxer', topico)?.catch(e => log.error('TOPICO', 'Falha ao espelhar tópico do Fluxer', e));
+  });
+
+  client.on(Events.ThreadUpdate, (_anterior, atual) =>
+    atualizarTopico('fluxer', atual)?.catch(e => log.error('TOPICO', 'Falha ao atualizar tópico do Fluxer', e))
+  );
 
   if (Events.GuildCreate) {
     client.on(Events.GuildCreate, (guild) => {
@@ -96,6 +108,9 @@ function registrarEventos() {
     if (message.author.bot || message.webhookId || message.author.id === client.user.id) return;
 
     try {
+      if ([18, 21].includes(message.type)) return;
+      if (!message.channel && message.channelId) await client.channels.fetch(message.channelId);
+      if (!message.channel) return;
       const conteudo = message.content ? message.content.trim() : '';
 
       if (conteudo.includes(`<@${client.user.id}>`)) {
@@ -108,20 +123,8 @@ function registrarEventos() {
 
       if (await tratarComando(message, conteudo)) return;
 
-      const ponte = await pontePorCanal(message.channel.id);
-      if (ponte) {
-        await retransmitirMensagemGlobal(message, ponte);
-        return;
-      }
-
-      const guildId = idDoServidor(message);
-      if (guildId) {
-        const row = await Guild.findOne({ guildId: String(guildId) }).lean();
-        if (row && message.channel.id === row.canalId) {
-          if (row.pausado) return;
-          await retransmitirMensagemGlobal(message);
-        }
-      }
+      const rota = await rotaDaMensagem(message);
+      if (rota) await retransmitirMensagemGlobal(message, rota.ponte, { grupoTopico: rota.grupoTopico });
     } catch (e) {
       log.error('MSG', `Erro ao processar mensagem ${message.id} de ${descreverContexto(message)}`, e);
     }

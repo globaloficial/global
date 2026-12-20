@@ -5,7 +5,7 @@ const AlteracaoPainel = require('../../models/AlteracaoPainel');
 const { ehIdDeEntidade } = require('../../util/ids');
 const { log } = require('../../util/logger');
 const { canalEstaLivre } = require('../pontes');
-const { limparFalhasDestino } = require('../destinos');
+const { limparFalhasDestino, limparTopicosGlobais } = require('../destinos');
 const { ErroPainel } = require('./erros');
 const plataformas = require('./plataformas');
 
@@ -36,7 +36,7 @@ function visaoDaConfig(config, bloqueado) {
     ocultarInfoRecebida: Boolean(c.ocultarInfoRecebida),
     mostrarIcone: Boolean(c.mostrarIcone),
     modoEnvio: c.modoEnvio || MODO_ENVIO,
-    webhookAtivo: Boolean(c.webhookId) && c.webhookCanalId === c.canalId,
+    webhookAtivo: Boolean(c.webhookId) && c.webhookCanalId === (c.canalPaiId || c.canalId),
     cor: corParaHex(c.cor),
     bloqueado: Boolean(bloqueado)
   };
@@ -146,12 +146,13 @@ async function validarCanalDeTexto(plataforma, guild, canalId) {
 }
 
 async function validarCanal(plataforma, guild, canalId) {
-  await validarCanalDeTexto(plataforma, guild, canalId);
+  const canal = await validarCanalDeTexto(plataforma, guild, canalId);
 
   const ocupado = await Guild.exists({ canalId: String(canalId), guildId: { $ne: String(guild.id) } });
   if (ocupado || !(await canalEstaLivre(String(canalId)))) {
     throw new ErroPainel(409, 'Esse canal já tem uma conexão ativa');
   }
+  return canal;
 }
 
 async function montarAlteracoes(usuario, plataforma, guild, atual, corpo) {
@@ -179,9 +180,12 @@ async function montarAlteracoes(usuario, plataforma, guild, atual, corpo) {
 
   if ('canalId' in corpo) {
     if (corpo.canalId === null) {
-      Object.assign(novo, { canalId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false });
+      Object.assign(novo, { canalId: null, canalPaiId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false });
     } else {
-      if (String(corpo.canalId) !== atual.canalId) await validarCanal(plataforma, guild, corpo.canalId);
+      if (String(corpo.canalId) !== atual.canalId) {
+        const canal = await validarCanal(plataforma, guild, corpo.canalId);
+        novo.canalPaiId = canal.canalPaiId || null;
+      }
       novo.canalId = String(corpo.canalId);
       novo.plataforma = plataforma;
     }
@@ -210,6 +214,7 @@ async function alterarServidor(usuario, plataforma, guildId, corpo) {
   if (Object.keys(novo).length === 0) throw new ErroPainel(400, 'Nenhuma alteração enviada');
 
   await Guild.findOneAndUpdate({ guildId: gId }, { $set: novo }, { upsert: true, setDefaultsOnInsert: true });
+  if ('canalId' in novo && antes.canalId !== novo.canalId) await limparTopicosGlobais(gId, novo.canalId);
   if ('canalId' in novo) limparFalhasDestino(gId);
 
   const depois = visaoDaConfig({ ...(existente || {}), ...novo });

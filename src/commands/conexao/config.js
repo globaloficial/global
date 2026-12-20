@@ -19,7 +19,7 @@ function modoDoServidor(config) {
 function estadoDoWebhook(config, plataforma) {
   if (plataforma === 'stoat') return `${INFO} **Webhook** · o Stoat não usa webhook, o Global envia direto no canal`;
   if (modoDoServidor(config) !== 'webhook') return `${DESLIGADO} **Webhook** · desligado, as mensagens chegam em embed`;
-  const ativo = !!config.webhookId && config.webhookCanalId === config.canalId;
+  const ativo = !!config.webhookId && config.webhookCanalId === (config.canalPaiId || config.canalId);
   return ativo
     ? `${LIGADO} **Webhook** · ativo neste canal`
     : `${DESLIGADO} **Webhook** · ainda não criado\n-# Ele é criado na primeira mensagem. O Global precisa da permissão **Gerenciar Webhooks** no canal.`;
