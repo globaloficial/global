@@ -4,6 +4,7 @@ const participanteSchema = new Schema(
   {
     guildId: { type: String, required: true },
     plataforma: { type: String, enum: ['fluxer', 'discord', 'stoat'], default: 'fluxer' },
+    canalPaiId: { type: String, default: null },
     canalId: { type: String, required: true },
     nomeServidor: { type: String, default: null },
     webhookId: { type: String, default: null },

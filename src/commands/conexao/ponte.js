@@ -5,6 +5,7 @@ const { log, descreverContexto } = require('../../util/logger');
 const { temPermissaoConfig } = require('../../services/permissoes');
 const { registrarLista } = require('../../services/comunidadesPonte');
 const { imagemDasPontes, imagemDaLista } = require('../../services/painelPonteImagem');
+const { validarTopico, paiDoTopico } = require('../../services/chat/topicos');
 const { origemAdulta } = require('../../services/filtros/adulto');
 const {
   MAX_PARTICIPANTES,
@@ -114,6 +115,7 @@ module.exports = {
       guildId: gId,
       plataforma: message.plataforma || 'fluxer',
       canalId: String(message.channel.id),
+      canalPaiId: paiDoTopico(message),
       nomeServidor: nomeDoServidor(message)
     };
   },
@@ -125,7 +127,7 @@ module.exports = {
   },
 
   async criar(message, gId, nome) {
-    if (await this.recusarCanalAdulto(message)) return;
+    if (await this.recusarCanalAdulto(message) || !await validarTopico(message)) return;
 
     const nomePadrao = `Ponte Privada de ${nomeDoServidor(message) || 'Servidor'}`;
     const r = await criarPonte({ nome: nome || nomePadrao, donoId: message.author.id, ...this.dadosDoCanal(message, gId) });
@@ -146,7 +148,7 @@ module.exports = {
       await message.reply(erroSimples('Faltou o código', `Use \`${PREFIXO}ponte entrar <código>\`.`));
       return;
     }
-    if (await this.recusarCanalAdulto(message)) return;
+    if (await this.recusarCanalAdulto(message) || !await validarTopico(message)) return;
 
     const r = await entrarNaPonte(codigo, this.dadosDoCanal(message, gId));
     if (r.erro) {

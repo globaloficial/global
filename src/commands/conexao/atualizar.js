@@ -24,6 +24,7 @@ async function destinoDaConexao(conexao) {
       destino: {
         guildId: conexao.guildId,
         canalId: conexao.canalId,
+        canalPaiId: g?.canalPaiId,
         webhookId: g && g.webhookId,
         webhookToken: g && g.webhookToken,
         webhookCanalId: g && g.webhookCanalId
@@ -38,6 +39,7 @@ async function destinoDaConexao(conexao) {
       guildId: conexao.guildId,
       canalId: conexao.canalId,
       ponteId: conexao.ponte.codigo,
+      canalPaiId: participante?.canalPaiId,
       webhookId: participante && participante.webhookId,
       webhookToken: participante && participante.webhookToken,
       webhookCanalId: participante && participante.webhookCanalId

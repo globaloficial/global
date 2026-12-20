@@ -1,10 +1,11 @@
 const { imagem } = require('../../services/imagens');
 const Guild = require('../../models/Guild');
-const { limparFalhasDestino } = require('../../services/destinos');
+const { limparFalhasDestino, limparTopicosGlobais } = require('../../services/destinos');
 const { idDoServidor } = require('../../util/ids');
 const { log, errMsg, descreverContexto } = require('../../util/logger');
 const { temPermissaoConfig } = require('../../services/permissoes');
 const { origemAdulta } = require('../../services/filtros/adulto');
+const { validarTopico, paiDoTopico } = require('../../services/chat/topicos');
 const { pontePorCanal } = require('../../services/pontes');
 const { sucesso, erro, info, SEM_PERMISSAO } = require('../../util/respostas');
 const { PREFIXO, MODO_ENVIO } = require('../../config');
@@ -52,6 +53,7 @@ module.exports = {
       return;
     }
 
+    if (!await validarTopico(message)) return;
     const canalId = String(message.channel.id);
 
     if (origemAdulta(message)) {
@@ -98,7 +100,7 @@ module.exports = {
     try {
       salvo = await Guild.findOneAndUpdate(
         { guildId: gId, canalId: atual?.canalId ?? null },
-        { canalId, plataforma },
+        { canalId, plataforma, canalPaiId: paiDoTopico(message) },
         { upsert: !atual, new: true }
       );
     } catch (e) {
@@ -108,6 +110,7 @@ module.exports = {
       await message.reply(erro('A conexão mudou.', 'Confira o canal atual e tente de novo.'));
       return;
     }
+    await limparTopicosGlobais(gId, canalId);
     limparFalhasDestino(gId);
     log.ok('CONECTAR', `Canal global ${atual ? `alterado (${atual.canalId} -> ${canalId})` : `definido (${canalId})`} | ${descreverContexto(message)}`);
 

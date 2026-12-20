@@ -1,7 +1,7 @@
 const Guild = require('../models/Guild');
 const { idDoServidor } = require('../util/ids');
 const { pontePorCanal, participanteDoCanal, definirPausaDoParticipante, removerParticipante } = require('./pontes');
-const { limparFalhasDestino } = require('./destinos');
+const { limparFalhasDestino, limparTopicosGlobais } = require('./destinos');
 
 async function conexaoDoCanal(message) {
   const guildId = idDoServidor(message);
@@ -35,8 +35,9 @@ async function desligar(conexao) {
   if (conexao.tipo === 'global') {
     await Guild.updateOne(
       { guildId: conexao.guildId, canalId: conexao.canalId },
-      { canalId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false }
+      { canalId: null, canalPaiId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false }
     );
+    await limparTopicosGlobais(conexao.guildId);
     limparFalhasDestino(conexao.guildId);
     return;
   }

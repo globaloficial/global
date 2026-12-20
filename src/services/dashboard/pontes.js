@@ -117,7 +117,7 @@ async function criar(usuario, plataforma, guildId, corpo) {
   const gId = String(guild.id);
 
   await exigirNaoBloqueado(gId);
-  await servidores.validarCanalDeTexto(plataforma, guild, corpo.canalId);
+  const canal = await servidores.validarCanalDeTexto(plataforma, guild, corpo.canalId);
 
   const resultado = await pontes.criarPonte({
     nome: nomeLimpo(corpo.nome) || `Ponte Privada de ${guild.name || 'Servidor'}`,
@@ -125,6 +125,7 @@ async function criar(usuario, plataforma, guildId, corpo) {
     guildId: gId,
     plataforma,
     canalId: String(corpo.canalId),
+    canalPaiId: canal.canalPaiId || null,
     nomeServidor: guild.name || null
   });
   if (resultado.erro) falhar(resultado.erro);
@@ -138,12 +139,13 @@ async function entrar(usuario, plataforma, guildId, corpo) {
   const gId = String(guild.id);
 
   await exigirNaoBloqueado(gId);
-  await servidores.validarCanalDeTexto(plataforma, guild, corpo.canalId);
+  const canal = await servidores.validarCanalDeTexto(plataforma, guild, corpo.canalId);
 
   const resultado = await pontes.entrarNaPonte(corpo.codigo, {
     guildId: gId,
     plataforma,
     canalId: String(corpo.canalId),
+    canalPaiId: canal.canalPaiId || null,
     nomeServidor: guild.name || null
   });
   if (resultado.erro) falhar(resultado.erro);

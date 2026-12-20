@@ -1,5 +1,6 @@
 const { MAX_FALHAS_CONSECUTIVAS } = require('../config');
 const Guild = require('../models/Guild');
+const Topico = require('../models/Topico');
 const Bloqueio = require('../models/Bloqueio');
 const { log, errMsg } = require('../util/logger');
 const { obterDestinos } = require('../lib/cacheDestinos');
@@ -52,7 +53,8 @@ async function tratarFalhaDestino(guildId, e) {
   falhasConsecutivas.set(gId, n);
   if (n >= MAX_FALHAS_CONSECUTIVAS) {
     try {
-      await Guild.updateOne({ guildId: gId }, { canalId: null, pausado: false });
+      await Guild.updateOne({ guildId: gId }, { canalId: null, canalPaiId: null, pausado: false });
+      await limparTopicosGlobais(gId);
       log.warn('LIMPEZA', `Servidor ${gId} removido da conexão global após ${n} falhas seguidas (canal/servidor inexistente).`);
       logErroServidor(gId, null, 'Conexão Removida', `Removido após ${n} falhas seguidas: canal ou servidor inexistente.`);
     } catch (err) {
@@ -90,12 +92,18 @@ function registrarSucessoDestino(guildId) {
   limparFalhasDestino(guildId);
 }
 
+async function limparTopicosGlobais(guildId, canalId = null) {
+  const filtro = canalId ? { $or: [{ ponteId: null }, { canalId }] } : { ponteId: null };
+  await Topico.deleteMany({ guildId, ...filtro });
+}
+
 async function removerConexaoDeGuild(guildId) {
   const gId = String(guildId);
   await removerGuildDasPontes(gId);
+  await Topico.deleteMany({ guildId: gId });
   const r = await Guild.updateOne(
     { guildId: gId, canalId: { $ne: null } },
-    { canalId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false }
+    { canalId: null, canalPaiId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false }
   );
   if (r.matchedCount === 0) return false;
   limparFalhasDestino(gId);
@@ -117,6 +125,7 @@ async function carregarDestinosAtivos() {
       guildId: g.guildId,
       plataforma: g.plataforma || 'fluxer',
       canalId: g.canalId,
+      canalPaiId: g.canalPaiId || null,
       filtrarPalavroes: g.filtrarPalavroes === true,
       filtrarLinks: !!g.filtrarLinks,
       webhookId: g.webhookId || null,
@@ -139,6 +148,7 @@ module.exports = {
   registrarSucessoPonte,
   registrarSucessoDestino,
   limparFalhasDestino,
+  limparTopicosGlobais,
   removerConexaoDeGuild,
   listarDestinosAtivos,
   destinoSuspenso

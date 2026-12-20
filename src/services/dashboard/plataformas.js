@@ -8,7 +8,7 @@ const stoatCompat = require('../../plataformas/stoat/compat');
 const { canalAdulto, servidorAdulto } = require('../filtros/adulto');
 
 const PLATAFORMAS = ['fluxer', 'discord', 'stoat'];
-const TIPOS_TEXTO = [0, 5];
+const TIPOS_TEXTO = [0, 5, 10, 11];
 const PERMISSAO_STOAT_GERENCIAR_SERVIDOR = 1n << 1n;
 
 function stoatPronto() {
@@ -91,7 +91,7 @@ async function listarCanais(plataforma, guild) {
     const servidor = await stoatDados.obterServidor(String(guild.id));
     return (await stoatDados.listarCanaisDoServidor(servidor))
       .filter((canal) => canal.channel_type === 'TextChannel')
-      .map((canal) => ({ id: String(canal._id), nome: canal.name, nsfw: canalAdulto(canal) }));
+      .map((canal) => ({ id: String(canal._id), nome: canal.name, canalPaiId: null, nsfw: canalAdulto(canal) }));
   }
 
   if (plataforma === 'fluxer') {
@@ -104,10 +104,21 @@ async function listarCanais(plataforma, guild) {
     canais = Array.from(guild.channels.cache.values());
   }
 
-  return canais
-    .filter(ehCanalDeTexto)
+  const porId = new Map();
+  for (const canal of canais) porId.set(canal.id, canal);
+  if (plataforma === 'fluxer') {
+    for (const canal of guild.channels?.values?.() || []) {
+      if ([10, 11].includes(canal.type)) porId.set(canal.id, canal);
+    }
+  }
+  return [...porId.values()]
+    .filter(c => ehCanalDeTexto(c) && !c.locked && !c.archived && (c.type < 10 || porId.has(c.parentId)))
     .sort((a, b) => Number(a.position ?? a.rawPosition ?? 0) - Number(b.position ?? b.rawPosition ?? 0))
-    .map((canal) => ({ id: String(canal.id), nome: canal.name, nsfw: canalAdulto(canal) }));
+    .map(canal => {
+      const pai = [10, 11].includes(canal.type) ? porId.get(canal.parentId) : null;
+      const nome = pai ? pai.name + ' / ' + canal.name : canal.name;
+      return { id: String(canal.id), nome, canalPaiId: pai?.id || null, nsfw: canalAdulto(canal) || canalAdulto(pai) };
+    });
 }
 
 module.exports = {

@@ -1,7 +1,8 @@
 const Guild = require('../models/Guild');
+const Topico = require('../models/Topico');
 const Ponte = require('../models/Ponte');
 const { log, errMsg } = require('../util/logger');
-const { pontePorCanal, removerParticipante } = require('./pontes');
+const { carregarPontes, removerParticipante } = require('./pontes');
 const { limparFalhasDestino } = require('./destinos');
 const { logErroServidor } = require('./logsGlobal');
 
@@ -16,11 +17,12 @@ async function desconectarCanalRemovido(canalId) {
   const id = String(canalId);
   let removidos = 0;
 
-  const globais = await Guild.find({ canalId: id }).lean();
+  await Topico.deleteMany({ $or: [{ canalId: id }, { canalPaiId: id }] });
+  const globais = await Guild.find({ $or: [{ canalId: id }, { canalPaiId: id }] }).lean();
   for (const g of globais) {
     await Guild.updateOne(
-      { guildId: g.guildId, canalId: id },
-      { canalId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false }
+      { guildId: g.guildId, canalId: g.canalId },
+      { canalId: null, canalPaiId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false }
     );
     limparFalhasDestino(g.guildId);
     removidos += 1;
@@ -28,13 +30,13 @@ async function desconectarCanalRemovido(canalId) {
     logErroServidor(g.guildId, null, 'Canal Deletado', 'O canal conectado ao Global foi deletado; a conexão foi removida automaticamente.');
   }
 
-  const ponte = await pontePorCanal(id);
-  const participante = ponte && ponte.participantes.find((p) => String(p.canalId) === id);
-  if (participante) {
+  for (const ponte of (await carregarPontes()).values()) {
+    const participante = ponte.participantes.find(p => p.canalId === id || p.canalPaiId === id);
+    if (!participante) continue;
     await removerParticipante(ponte, participante.guildId);
-    removidos += 1;
-    log.warn('LIMPEZA', `Canal ${id} deletado: servidor ${participante.guildId} removido da ponte ${ponte.codigo}.`);
-    logErroServidor(participante.guildId, null, 'Canal Deletado', `O canal da ponte ${ponte.codigo} foi deletado; o servidor foi removido da ponte.`);
+    removidos++;
+    log.warn('LIMPEZA', 'Canal removido da ponte ' + ponte.codigo + ': ' + participante.canalId);
+    logErroServidor(participante.guildId, null, 'Canal Deletado', 'O canal da ponte ' + ponte.codigo + ' foi deletado.');
   }
 
   return removidos;

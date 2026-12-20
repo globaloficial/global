@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const Ponte = require('../models/Ponte');
+const Topico = require('../models/Topico');
 const Guild = require('../models/Guild');
 const { log } = require('../util/logger');
 
@@ -75,20 +76,22 @@ async function salvar(ponte) {
 
 async function apagar(codigo) {
   await Ponte.deleteMany({ codigo });
+  await Topico.deleteMany({ ponteId: codigo });
   await recarregar();
 }
 
-function participanteDe({ guildId, plataforma, canalId, nomeServidor }) {
+function participanteDe({ guildId, plataforma, canalId, canalPaiId = null, nomeServidor }) {
   return {
     guildId: String(guildId),
     plataforma: plataforma || 'fluxer',
     canalId: String(canalId),
+    canalPaiId: canalPaiId || null,
     nomeServidor: nomeServidor || null,
     entrouEm: Date.now()
   };
 }
 
-async function criarPonte({ nome, donoId, guildId, plataforma, canalId, nomeServidor }) {
+async function criarPonte({ nome, donoId, guildId, plataforma, canalId, canalPaiId = null, nomeServidor }) {
   if (!(await canalEstaLivre(canalId))) return { erro: 'canal-ocupado' };
   if ((await pontesDoServidor(guildId)).length >= MAX_PONTES_POR_SERVIDOR) return { erro: 'limite-servidor' };
 
@@ -97,9 +100,10 @@ async function criarPonte({ nome, donoId, guildId, plataforma, canalId, nomeServ
     nome: nome ? String(nome).slice(0, 40) : null,
     donoId: String(donoId),
     donoGuildId: String(guildId),
-    participantes: [participanteDe({ guildId, plataforma, canalId, nomeServidor })],
+    participantes: [participanteDe({ guildId, plataforma, canalId, canalPaiId, nomeServidor })],
     criadoEm: Date.now()
   };
+  if (canalPaiId) await Topico.deleteMany({ canalId });
   await salvar(ponte);
   log.ok('PONTE', `Ponte ${ponte.codigo} criada por ${donoId} em ${guildId}`);
   return { ponte };
@@ -114,6 +118,7 @@ async function entrarNaPonte(codigo, dados) {
   if ((await pontesDoServidor(dados.guildId)).length >= MAX_PONTES_POR_SERVIDOR) return { erro: 'limite-servidor' };
 
   const atualizada = { ...ponte, participantes: [...ponte.participantes, participanteDe(dados)] };
+  if (dados.canalPaiId) await Topico.deleteMany({ canalId: dados.canalId });
   await salvar(atualizada);
   log.ok('PONTE', `Servidor ${dados.guildId} entrou na ponte ${ponte.codigo}`);
   return { ponte: atualizada };
@@ -134,6 +139,7 @@ async function removerParticipante(ponte, guildId) {
     return { encerrada: true };
   }
 
+  await Topico.deleteMany({ ponteId: ponte.codigo, guildId: id });
   const donoSaiu = ponte.donoGuildId === id;
   await salvar({
     ...ponte,
@@ -221,6 +227,7 @@ function destinosDaPonte(ponte, guildIdOrigem) {
       guildId: p.guildId,
       plataforma: p.plataforma || 'fluxer',
       canalId: p.canalId,
+      canalPaiId: p.canalPaiId || null,
       webhookId: p.webhookId || null,
       webhookToken: p.webhookToken || null,
       webhookCanalId: p.webhookCanalId || null,

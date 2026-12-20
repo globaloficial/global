@@ -122,6 +122,7 @@ function criarGerenciadorWebhooks({ montar, buscarCanal, plataforma = 'fluxer' }
   }
 
   async function obterWebhook(destino) {
+    if (destino.canalPaiId) destino = { ...destino, canalId: destino.canalPaiId };
     if (credencialValida(destino)) {
       return webhookDe(destino.guildId, destino.canalId, destino.webhookId, destino.webhookToken);
     }
@@ -151,6 +152,7 @@ function criarGerenciadorWebhooks({ montar, buscarCanal, plataforma = 'fluxer' }
   }
 
   async function verificarWebhook(destino) {
+    if (destino.canalPaiId) destino = { ...destino, canalId: destino.canalPaiId };
     const chave = `${destino.ponteId || 'global'}:${destino.guildId}:${destino.canalId}`;
     bloqueadosAte.delete(chave);
     if (credencialValida(destino)) return { ok: true };
@@ -170,7 +172,7 @@ function criarGerenciadorWebhooks({ montar, buscarCanal, plataforma = 'fluxer' }
   function webhookDaCopia(copia, credenciais) {
     const cred = credenciais.get(chaveCredencial(copia.guildId, copia.ponteId));
     if (!cred || !copia.webhookId || cred.webhookId !== String(copia.webhookId)) return null;
-    return webhookDe(copia.guildId, copia.canalId, cred.webhookId, cred.webhookToken);
+    return webhookDe(copia.guildId, copia.canalPaiId || copia.canalId, cred.webhookId, cred.webhookToken);
   }
 
   return { obterWebhook, esquecerWebhook, verificarWebhook, webhookDaCopia, motivoDaFalha: (canalId) => ultimosMotivos.get(String(canalId)) || null };

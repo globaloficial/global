@@ -9,7 +9,7 @@ const { desconectarCanalRemovido, varrerCanaisInexistentes } = require('../../se
 const { sincronizarEdicao } = require('../../services/chat/sincronizacao');
 const { retransmitirMensagemGlobal } = require('../../services/chat/retransmissao');
 const { aoApagarOriginal } = require('../../services/chat/exclusao');
-const { pontePorCanal } = require('../../services/pontes');
+const { espelharTopico, rotaDaMensagem } = require('../../services/chat/topicos');
 const { tratarComando } = require('../../handlers/commandHandler');
 const { log, errMsg, descreverContexto } = require('../../util/logger');
 const { reacaoDiscord } = require('../../services/comunidadesPonte');
@@ -39,17 +39,8 @@ async function aoCriarMensagem(raw) {
 
   if (await tratarComando(message, conteudo, CATEGORIAS)) return;
 
-  const ponte = await pontePorCanal(raw.channelId);
-  if (ponte) {
-    await retransmitirMensagemGlobal(message, ponte);
-    return;
-  }
-
-  const row = await Guild.findOne({ guildId: String(raw.guildId) }).lean();
-  if (!row || (row.plataforma || 'fluxer') !== 'discord') return;
-  if (String(raw.channelId) !== String(row.canalId) || row.pausado) return;
-
-  await retransmitirMensagemGlobal(message);
+  const rota = await rotaDaMensagem(message);
+  if (rota) await retransmitirMensagemGlobal(message, rota.ponte, { grupoTopico: rota.grupoTopico });
 }
 
 async function aoAtualizarMensagem(antiga, nova) {
@@ -92,6 +83,11 @@ function registrarEventosDiscord() {
     if (guild.available === false) return;
     await removerConexaoDeGuild(guild.id);
   }));
+
+  discordClient.on(Events.ThreadCreate, protegido('TOPICO', async (topico, novo) => {
+    if (novo) await espelharTopico('discord', topico);
+  }));
+  discordClient.on(Events.ThreadDelete, protegido('LIMPEZA', topico => desconectarCanalRemovido(topico.id)));
 
   discordClient.on(Events.ChannelDelete, protegido('LIMPEZA', async (canal) => {
     if (canal && canal.id) await desconectarCanalRemovido(canal.id);

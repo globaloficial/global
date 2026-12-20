@@ -61,7 +61,7 @@ function chave(ligado) {
 function estadoDoWebhook(config) {
   if (config.plataforma === 'stoat') return 'Não usado no Stoat (envio direto no canal)';
   if (modoDoServidor(config) !== 'webhook') return 'Desligado (modo embed)';
-  if (config.webhookId && config.webhookCanalId === config.canalId) return 'Ativo';
+  if (config.webhookId && config.webhookCanalId === (config.canalPaiId || config.canalId)) return 'Ativo';
   return 'Ainda não criado (criado na primeira mensagem, precisa da permissão **Gerenciar Webhooks**)';
 }
 
