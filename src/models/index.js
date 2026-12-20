@@ -4,6 +4,7 @@ module.exports = {
   Bloqueio: require('./Bloqueio'),
   Palavra: require('./Palavra'),
   MensagemGlobal: require('./MensagemGlobal'),
+  MensagemPainel: require('./MensagemPainel'),
   Anuncio: require('./Anuncio'),
   Migracao: require('./Migracao'),
   TotalMensagens: require('./TotalMensagens'),

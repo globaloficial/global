@@ -1,6 +1,6 @@
 # Política de Privacidade do Global
 
-Última atualização: 11 de novembro de 2026.
+Última atualização: 20 de dezembro de 2026.
 
 O Global é um bot do [Fluxer](https://fluxer.app) criado para o público brasileiro. Ele conecta comunidades em um chat global: o que alguém escreve no canal conectado de um servidor é retransmitido para os canais conectados dos outros servidores.
 
@@ -14,7 +14,7 @@ O Global é um bot do [Fluxer](https://fluxer.app) criado para o público brasil
 
 | Dado | Para que serve | Por quanto tempo |
 | --- | --- | --- |
-| Mensagens enviadas no canal global: texto, anexos, figurinhas, nome, avatar, ID do autor, nome e ícone do servidor | Retransmitir a mensagem para os outros servidores conectados | O bot não guarda o conteúdo. Ele só passa adiante, e as cópias ficam nos servidores de destino, onde seguem as regras de cada servidor e do Fluxer |
+| Mensagens enviadas no canal global: texto, anexos, figurinhas, nome, avatar, ID do autor, nome e ícone do servidor | Retransmitir mensagens e moderar o chat público | Para moderação, o Global guarda por até 7 dias o texto e os links das mensagens públicas, o horário, a plataforma, os dados do autor e do servidor e o tipo de anexo. Só a equipe acessa o histórico. Os arquivos e as mensagens de pontes privadas ficam de fora. As cópias nos canais seguem as regras de cada servidor e plataforma. |
 | Vínculo entre original e cópias: IDs da mensagem, do canal, do servidor e do autor, e a hora | Sincronizar edição, exclusão e resposta, e permitir denúncias | 7 dias, depois apagado automaticamente |
 | Perfil do usuário: ID, selos (badges), selo escolhido e se é da equipe | Mostrar selos e o perfil | Até o usuário pedir a exclusão |
 | Configuração do servidor: ID do servidor, ID do canal conectado, pausa, filtros, cor, ícone, modo de envio, dados do webhook e identificadores do painel de configuração | Fazer o chat global funcionar naquele servidor | Até a exclusão ser pedida pelo servidor |
@@ -26,7 +26,7 @@ O bot lê os comandos (prefixo `g.`) e as mensagens do canal conectado. Ele não
 
 ## Arquivos, imagens e figurinhas
 
-Como as mensagens são entregues por webhook, o bot baixa os anexos temporariamente na memória (até 4 arquivos de 8 MB) e os reenvia. Nada é gravado em disco nem no banco de dados. O que não couber nesse limite é enviado como link.
+Como as mensagens são entregues por webhook, o bot baixa os anexos temporariamente na memória (até 4 arquivos de 8 MB) e os reenvia. Os arquivos não são gravados em disco nem no banco de dados. O que não couber nesse limite é enviado como link.
 
 ## Verificação de conteúdo impróprio (NSFW)
 

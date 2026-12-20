@@ -111,7 +111,7 @@ async function rotaDeServidor(req, res, usuario, partes, corpo) {
   return json(res, 404, { erro: 'Não encontrado' });
 }
 
-async function rotaDaEquipe(req, res, usuario, partes, corpo) {
+async function rotaDaEquipe(req, res, usuario, partes, corpo, url) {
   const [, , recurso, tipo, id] = partes;
 
   if (!usuario.equipe) throw new ErroPainel(403, 'Área restrita à equipe');
@@ -123,7 +123,7 @@ async function rotaDaEquipe(req, res, usuario, partes, corpo) {
   }
   if (recurso === 'badges') return json(res, 200, await require('./badges').gerenciar(usuario, req.method, partes.slice(3), corpo));
   if (recurso === 'chat' && !tipo && req.method === 'GET') {
-    return json(res, 200, { mensagens: aoVivo.listar() });
+    return json(res, 200, await aoVivo.listar(url.searchParams.get('antes')));
   }
   if (recurso === 'chat' && tipo && id && req.method === 'POST') {
     return json(res, 200, await aoVivo.moderar(usuario, tipo, id, corpo));
@@ -232,7 +232,7 @@ async function tratarRotaDash(req, res, url) {
       }
     }
     if (partes[1] === 'servidores') return await rotaDeServidor(req, res, usuario, partes, corpo);
-    if (partes[1] === 'equipe') return await rotaDaEquipe(req, res, usuario, partes, corpo);
+    if (partes[1] === 'equipe') return await rotaDaEquipe(req, res, usuario, partes, corpo, url);
     if (partes[1] === 'atualizacoes') return await rotaDeAtualizacoes(req, res, usuario, partes, corpo);
 
     return json(res, 404, { erro: 'Não encontrado' });

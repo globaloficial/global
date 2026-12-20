@@ -20,7 +20,12 @@ function contar(nome, metodo) {
 
 function casa(doc, filtro = {}) {
   for (const [k, v] of Object.entries(filtro)) {
-    if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+    if (k === '$or') {
+      if (!v.some(opcao => casa(doc, opcao))) return false;
+    } else if (v instanceof Date) {
+      if (Number(doc[k]) !== Number(v)) return false;
+    } else if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+      if ('$gt' in v && !(doc[k] > v.$gt)) return false;
       if ('$ne' in v && doc[k] === v.$ne) return false;
       if ('$in' in v && !v.$in.includes(doc[k])) return false;
       if ('$lt' in v && !(doc[k] < v.$lt)) return false;
@@ -33,7 +38,22 @@ class Consulta {
   constructor(exec) { this.exec = exec; }
   lean() { return this; }
   select() { return this; }
-  sort() { return this; }
+  sort(ordem) {
+    const antes = this.exec;
+    this.exec = () => antes().sort((a, b) => {
+      for (const [campo, sentido] of Object.entries(ordem)) {
+        if (a[campo] < b[campo]) return -sentido;
+        if (a[campo] > b[campo]) return sentido;
+      }
+      return 0;
+    });
+    return this;
+  }
+  limit(n) {
+    const antes = this.exec;
+    this.exec = () => antes().slice(0, n);
+    return this;
+  }
   distinct(campo) {
     const antes = this.exec;
     this.exec = () => [...new Set(antes().map((d) => d[campo]))];
