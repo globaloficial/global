@@ -9,7 +9,8 @@ const { desconectarCanalRemovido, varrerCanaisInexistentes } = require('../../se
 const { sincronizarEdicao } = require('../../services/chat/sincronizacao');
 const { retransmitirMensagemGlobal } = require('../../services/chat/retransmissao');
 const { aoApagarOriginal } = require('../../services/chat/exclusao');
-const { espelharTopico, rotaDaMensagem } = require('../../services/chat/topicos');
+const { espelharTopico, atualizarTopico } = require('../../services/chat/espelhamento');
+const { rotaDaMensagem } = require('../../services/chat/topicos');
 const { tratarComando } = require('../../handlers/commandHandler');
 const { log, errMsg, descreverContexto } = require('../../util/logger');
 const { reacaoDiscord } = require('../../services/comunidadesPonte');
@@ -87,7 +88,14 @@ function registrarEventosDiscord() {
   discordClient.on(Events.ThreadCreate, protegido('TOPICO', async (topico, novo) => {
     if (novo) await espelharTopico('discord', topico);
   }));
-  discordClient.on(Events.ThreadDelete, protegido('LIMPEZA', topico => desconectarCanalRemovido(topico.id)));
+  discordClient.on(Events.Raw, protegido('TOPICO', async ({ t, d }) => {
+    if (t === 'THREAD_DELETE') return desconectarCanalRemovido(d.id, 'discord');
+    if (t !== 'THREAD_UPDATE') return;
+    await atualizarTopico('discord', {
+      id: d.id, guildId: d.guild_id, ownerId: d.owner_id, name: d.name, nsfw: d.nsfw,
+      archived: d.thread_metadata?.archived, locked: d.thread_metadata?.locked
+    });
+  }));
 
   discordClient.on(Events.ChannelDelete, protegido('LIMPEZA', async (canal) => {
     if (canal && canal.id) await desconectarCanalRemovido(canal.id);

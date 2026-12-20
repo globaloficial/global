@@ -4,6 +4,7 @@ const Ponte = require('../models/Ponte');
 const { log, errMsg } = require('../util/logger');
 const { carregarPontes, removerParticipante } = require('./pontes');
 const { limparFalhasDestino } = require('./destinos');
+const { apagarTopico } = require('./chat/espelhamento');
 const { logErroServidor } = require('./logsGlobal');
 
 function erroDeCanalInexistente(e) {
@@ -13,13 +14,17 @@ function erroDeCanalInexistente(e) {
   return /unknown channel|canal não encontrado|NotFound/i.test(errMsg(e));
 }
 
-async function desconectarCanalRemovido(canalId) {
+async function desconectarCanalRemovido(canalId, plataforma = null) {
   const id = String(canalId);
   let removidos = 0;
 
-  await Topico.deleteMany({ $or: [{ canalId: id }, { canalPaiId: id }] });
+  if (plataforma) await apagarTopico(plataforma, id);
+  const filtro = { $or: [{ canalId: id }, { canalPaiId: id }] };
+  if (plataforma) filtro.plataforma = plataforma;
+  await Topico.deleteMany(filtro);
   const globais = await Guild.find({ $or: [{ canalId: id }, { canalPaiId: id }] }).lean();
   for (const g of globais) {
+    if (plataforma && (g.plataforma || 'fluxer') !== plataforma) continue;
     await Guild.updateOne(
       { guildId: g.guildId, canalId: g.canalId },
       { canalId: null, canalPaiId: null, pausado: false, filtrarPalavroes: false, filtrarLinks: false }
@@ -32,7 +37,7 @@ async function desconectarCanalRemovido(canalId) {
 
   for (const ponte of (await carregarPontes()).values()) {
     const participante = ponte.participantes.find(p => p.canalId === id || p.canalPaiId === id);
-    if (!participante) continue;
+    if (!participante || (plataforma && (participante.plataforma || 'fluxer') !== plataforma)) continue;
     await removerParticipante(ponte, participante.guildId);
     removidos++;
     log.warn('LIMPEZA', 'Canal removido da ponte ' + ponte.codigo + ': ' + participante.canalId);

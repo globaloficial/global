@@ -6,6 +6,10 @@ const topico = new Schema({
   guildId: { type: String, required: true },
   canalId: { type: String, required: true },
   canalPaiId: { type: String, required: true },
+  nome: String,
+  apelido: String,
+  arquivado: Boolean,
+  bloqueado: Boolean,
   ponteId: { type: String, default: null }
 });
 
