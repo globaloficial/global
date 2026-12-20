@@ -136,13 +136,33 @@ test('chat e pontes exibem a plataforma somente ao atravessar redes', () => {
   }
 });
 
-test('chat mantém no máximo cem mensagens e exclui pontes privadas', async () => {
-  const msg = { author: { id: '1' }, content: 'Mensagem' };
-  for (let i = 0; i < 105; i++) aoVivo.registrar({ ...msg, id: i }, { plataforma: 'fluxer' });
-  aoVivo.registrar({ ...msg, id: 'interna' }, { ponteId: 'ponte' });
-  assert.equal(aoVivo.listar().length, 100);
-  assert.equal(aoVivo.listar()[0].id, '104');
+test('chat pagina sete dias de mensagens públicas e não salva arquivos ou pontes', async () => {
+  const msg = { author: { id: '1' }, content: 'https://globalbot.site', attachments: [
+    { contentType: 'image/jpeg', url: 'https://example.org/img' }, { filename: 'teste.MP4' }
+  ] };
+  for (let i = 100; i < 205; i++) await aoVivo.registrar({ ...msg, id: i }, { plataforma: 'fluxer' });
+  await aoVivo.registrar({ ...msg, id: 'interna' }, { ponteId: 'ponte' });
+  const docs = H.dados.get('MensagemPainel');
+  assert.equal(docs.length, 105);
+  for (const doc of docs) doc.em = new Date(Date.now() - 86400000);
+  docs[0].em = new Date(Date.now() - 7 * 86400000);
+  const primeira = await aoVivo.listar();
+  assert.equal(primeira.mensagens.length, 100);
+  const m = primeira.mensagens[0];
+  assert.equal(m.id, '204');
+  assert.deepEqual(m.midias, ['[imagem]', '[video]']);
+  assert.equal(m.texto, msg.content);
+  assert.ok(!JSON.stringify(m).includes('example.org'));
+  const segunda = await aoVivo.listar(primeira.proxima);
+  assert.deepEqual(segunda.mensagens.map(x => x.id), ['104', '103', '102', '101']);
+  assert.equal(segunda.proxima, null);
+  await assert.rejects(aoVivo.listar('invalido'), { status: 400 });
   await assert.rejects(aoVivo.moderar(pessoa, '104', 'banir', {}), { status: 403 });
+  await assert.rejects(aoVivo.moderar({ equipe: true }, '100', 'apagar', {}), { status: 404 });
+  await aoVivo.atualizar('204', 'editada');
+  assert.equal((await aoVivo.listar()).mensagens[0].texto, 'editada');
+  await aoVivo.remover('204');
+  assert.equal((await aoVivo.listar()).mensagens[0].id, '203');
 });
 
 test('a capa da atualização é recebida como arquivo PNG somente de autores', async t => {

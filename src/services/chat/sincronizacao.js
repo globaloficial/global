@@ -16,11 +16,14 @@ async function ehMensagemOriginal(id) {
   return !!r && r.grupoId === String(id);
 }
 
-async function apagarCopiasDoGrupo(grupoId) {
+async function apagarCopiasDoGrupo(grupoId, { preservarOriginal = false } = {}) {
   const gId = String(grupoId);
   const copias = await MensagemGlobal.find({ grupoId: gId, msgId: { $ne: gId } }).lean();
   const credenciais = await carregarCredenciais(copias.filter((c) => c.webhookId));
-  const resultados = await Promise.allSettled(copias.map((c) => apagarCopia(c, credenciais)));
+  const resultados = await Promise.allSettled(copias.map(async c => {
+    if (preservarOriginal && !obterPlataforma(c.plataforma)) throw new Error('Plataforma indisponível');
+    return apagarCopia(c, credenciais);
+  }));
 
   const resolvidas = [];
   let apagadas = 0;
@@ -30,7 +33,7 @@ async function apagarCopiasDoGrupo(grupoId) {
     if (r.status === 'fulfilled') {
       resolvidas.push(c.msgId);
       if (r.value === 'apagada') apagadas++;
-    } else if (erroPermanente(r.reason)) {
+    } else if (!preservarOriginal && erroPermanente(r.reason)) {
       resolvidas.push(c.msgId);
       log.warn('SYNC', `Não foi possível apagar a cópia ${c.msgId} no servidor ${c.guildId} (${errMsg(r.reason)}); vínculo removido.`);
     } else {
@@ -39,12 +42,12 @@ async function apagarCopiasDoGrupo(grupoId) {
     }
   });
 
-  if (pendentes === 0) {
+  if (!preservarOriginal && pendentes === 0) {
     await MensagemGlobal.deleteMany({ grupoId: gId });
   } else if (resolvidas.length > 0) {
     await MensagemGlobal.deleteMany({ msgId: { $in: resolvidas } });
   }
-  require('../dashboard/aoVivo').remover(gId);
+  await require('../dashboard/aoVivo').remover(gId);
   return apagadas;
 }
 
@@ -80,7 +83,7 @@ async function sincronizarEdicao(antiga, nova) {
 
   logMensagemEditada(completa, antiga && antiga.content != null ? antiga.content : null);
 
-  require('../dashboard/aoVivo').atualizar(id, completa.content);
+  if (!ehPonte) await require('../dashboard/aoVivo').atualizar(id, completa.content, completa);
   return editarCopias(id, completa, origem, ponteId, info, analise, copias);
 }
 

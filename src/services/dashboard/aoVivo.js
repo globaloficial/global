@@ -1,41 +1,66 @@
-const mensagens = new Map();
+const MensagemPainel = require('../../models/MensagemPainel');
+const { RETENCAO_MENSAGENS_MS } = require('../../config');
+const { ErroPainel } = require('./erros');
+
 const ocupadas = new Set();
-const prazo = 10 * 60 * 1000;
+const porPagina = 100;
 
-function remover(id) {
-  mensagens.delete(String(id));
+function midiasDaMensagem(message) {
+  const midias = [];
+  for (const item of message.attachments?.values?.() || []) {
+    const tipo = String(item.contentType || item.content_type || '').toLowerCase();
+    const nome = String(item.filename || item.name || item.url || '').split(/[?#]/)[0];
+    if (tipo.startsWith('video/') || /\.(mp4|mov|webm|m4v|avi|mkv|ogv|3gp)$/i.test(nome)) midias.push('[video]');
+    else if (tipo.startsWith('image/') || /\.(png|jpe?g|gif|webp|avif|bmp|heic|svg)$/i.test(nome)) midias.push('[imagem]');
+    else midias.push('[arquivo]');
+  }
+  if (message.stickers?.size || message.stickers?.length) midias.push('[imagem]');
+  return midias;
 }
 
-function limpar() {
-  for (const [id, m] of mensagens) if (Date.now() - m.em >= prazo) remover(id);
-}
-
-setInterval(limpar, 60000).unref();
-
-function registrar(message, info) {
-  const id = String(message.id);
-  const autor = message.author;
+async function registrar(message, info) {
   if (info.ponteId) return;
-  mensagens.set(id, {
-    id, em: Date.now(), plataforma: info.plataforma, texto: String(message.content || '').slice(0, 4000),
+  const autor = message.author;
+  await MensagemPainel.updateOne({ _id: String(message.id) }, { $setOnInsert: {
+    em: new Date(), plataforma: info.plataforma, texto: String(message.content || '').slice(0, 4000),
+    midias: midiasDaMensagem(message),
     usuario: { id: String(autor.id), nome: info.nickname, username: info.username, avatar: info.avatarUrl, criado: autor.createdTimestamp || null },
     servidor: { id: info.guildId, nome: info.nomeServidor, icone: info.iconeServidor || require('../chat/mensagem').obterIconeServidor(message.guild) }
-  });
-  if (mensagens.size > 100) remover(mensagens.keys().next().value);
+  } }, { upsert: true });
 }
 
-function atualizar(id, texto) {
-  const m = mensagens.get(id);
-  if (m) m.texto = String(texto || '').slice(0, 4000);
+async function atualizar(id, texto, message = null) {
+  const dados = {
+    texto: String(texto || '').slice(0, 4000),
+    ...(message ? { midias: midiasDaMensagem(message) } : {})
+  };
+  await MensagemPainel.updateOne({ _id: String(id) }, { $set: dados });
 }
 
-function listar() {
-  limpar();
-  return [...mensagens.values()].reverse();
+async function remover(id) {
+  await MensagemPainel.deleteMany({ _id: String(id) });
+}
+
+function recente() {
+  return { em: { $gt: new Date(Date.now() - RETENCAO_MENSAGENS_MS) } };
+}
+
+async function listar(antes = null) {
+  const filtro = recente();
+  if (antes) {
+    const partes = /^(\d{13}):([A-Z0-9]{1,26})$/.exec(antes);
+    if (!partes) throw new ErroPainel(400, 'Página inválida.');
+    const em = new Date(Number(partes[1]));
+    Object.assign(filtro, { $or: [{ em: { $lt: em } }, { em, _id: { $lt: partes[2] } }] });
+  }
+  const docs = await MensagemPainel.find(filtro).sort({ em: -1, _id: -1 }).limit(porPagina + 1).lean();
+  const mensagens = docs.slice(0, porPagina).map(({ _id, em, ...m }) => ({ ...m, id: _id, em: em.getTime() }));
+  const ultima = mensagens.at(-1);
+  const proxima = docs.length > porPagina ? ultima.em + ':' + ultima.id : null;
+  return { mensagens, proxima };
 }
 
 async function moderar(usuario, id, acao, corpo) {
-  const { ErroPainel } = require('./erros');
   if (!usuario.equipe) throw new ErroPainel(403, 'Área restrita');
   const Mensagem = require('../../models/MensagemGlobal');
   const Auditoria = require('../../models/AlteracaoPainel');
@@ -43,8 +68,7 @@ async function moderar(usuario, id, acao, corpo) {
   const { editarCopias, apagarCopiasDoGrupo } = require('../chat/sincronizacao');
   const { analisarConteudo, configDaGuild, motivoFiltroGuild } = require('../filtros/moderacao');
   const { infoMensagem } = require('../chat/mensagem');
-  limpar();
-  const m = mensagens.get(id);
+  const m = await MensagemPainel.findOne({ _id: id, ...recente() }).lean();
   if (!m || !['editar', 'apagar', 'banir'].includes(acao)) throw new ErroPainel(404, 'Mensagem indisponível');
   if (ocupadas.has(id)) throw new ErroPainel(409, 'Moderação em andamento');
   const motivo = String(corpo.motivo || '').trim().slice(0, 200);
@@ -67,7 +91,6 @@ async function moderar(usuario, id, acao, corpo) {
     if (acao === 'apagar') {
       await msg.delete();
       await apagarCopiasDoGrupo(id);
-      remover(id);
       const pendente = await Mensagem.exists({ grupoId: id, msgId: { $ne: id } });
       return { resultado: pendente ? 'Original removida. Há cópias pendentes.' : 'Mensagem removida.' };
     }
@@ -81,7 +104,7 @@ async function moderar(usuario, id, acao, corpo) {
     const nova = Object.create(msg, { content: { value: texto }, contentBruto: { value: texto } });
     const info = await infoMensagem(msg);
     const r = await editarCopias(id, nova, m.plataforma, null, info, analise, copias);
-    if (r.editadas) atualizar(id, texto);
+    if (r.editadas) await atualizar(id, texto);
     return { resultado: `${r.editadas} de ${r.total} cópias editadas. O original permanece no canal de origem.` };
   } finally {
     ocupadas.delete(id);

@@ -136,7 +136,28 @@ function cancelarRetransmissao(grupoId) {
   return true;
 }
 
-async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
+const registrosPendentes = new Map();
+
+async function aguardarRegistro(id) {
+  await registrosPendentes.get(String(id));
+}
+
+function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
+  const atrasadas = [];
+  const ids = new Set();
+  function acompanhar(id) {
+    ids.add(String(id));
+    registrosPendentes.set(String(id), registro);
+  }
+  const envio = transmitir(message, ponte, opcoes, acompanhar, atrasadas);
+  const registro = envio.catch(() => {}).then(() => Promise.allSettled(atrasadas)).finally(() => {
+    for (const id of ids) if (registrosPendentes.get(id) === registro) registrosPendentes.delete(id);
+  });
+  if (plataformaDaMensagem(message) === 'fluxer') acompanhar(message.id);
+  return envio;
+}
+
+async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
   const reenvio = Boolean(opcoes && opcoes.reenvio);
   const autor = message.author;
   const origem = plataformaDaMensagem(message);
@@ -262,7 +283,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
     return adaptador.enfileirar(destino.canalId, async () => {
       if (estado.cancelado) return null;
 
-      return adaptador.entregar(destino, {
+      const enviada = await adaptador.entregar(destino, {
         message,
         ...preparoDe(adaptador.nome, Boolean(destino.ocultarInfoRecebida), destino.layout),
         mencao,
@@ -271,6 +292,8 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
         previaReply,
         nomeReply
       });
+      if (enviada?.msgId && adaptador.nome === 'fluxer') acompanhar(enviada.msgId);
+      return enviada;
     });
   });
 
@@ -284,7 +307,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   const linhas = [];
 
   const acompanharAtrasada = (entrega, destino) => {
-    entrega.then(async (valor) => {
+    return entrega.then(async (valor) => {
       if (!valor || !valor.msgId) return;
       const linha = {
         grupoId,
@@ -327,7 +350,7 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   resultados.forEach((r, i) => {
     if (r.status === 'fulfilled' && r.value === ATRASADO) {
       atrasados++;
-      acompanharAtrasada(entregas[i], destinos[i]);
+      atrasadas.push(acompanharAtrasada(entregas[i], destinos[i]));
     } else if (r.status === 'fulfilled' && r.value === null) {
       cancelados++;
     } else if (r.status === 'fulfilled' && r.value.msgId) {
@@ -385,7 +408,10 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
 
     const origemLinha = linhas.find((l) => l.msgId === grupoId);
     if (origemLinha) await registrarMensagem(origemLinha);
-    if (origemLinha && !ponte) require('../dashboard/aoVivo').registrar(message, info);
+    if (origemLinha && !ponte) {
+      await require('../dashboard/aoVivo').registrar(message, info)
+        .catch(e => log.error('DB', 'Erro ao salvar mensagem do painel', e));
+    }
   }
 
   await Promise.allSettled(tratamentos);
@@ -407,4 +433,4 @@ async function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   if (!ponte) await contarMensagemParaAnuncio();
 }
 
-module.exports = { retransmitirMensagemGlobal, cancelarRetransmissao, limparPrevia, encurtarPrevia, previaDaMensagem, aguardarEntregas, ATRASADO };
+module.exports = { retransmitirMensagemGlobal, aguardarRegistro, cancelarRetransmissao, limparPrevia, encurtarPrevia, previaDaMensagem, aguardarEntregas, ATRASADO };
