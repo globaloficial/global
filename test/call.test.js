@@ -54,26 +54,24 @@ test('Discord separa a atividade dos botões secundários, alterna pausa e bloqu
   const call = conexao(Array(18).fill(2));
   const pagina = organizar(call.servidores);
   call.status = 'Pausada';
-  const { components } = painelDiscord(call, pagina, Buffer.alloc(1), { playfill: '123' });
+  const { components } = painelDiscord(call, pagina, Buffer.alloc(1));
   assert.deepEqual(components.map(c => c.type), [12, 10, 14, 1, 1]);
   assert.equal(components[3].components.length, 5);
   assert.ok(components[3].components.every(b => b.style === 2));
-  assert.equal(components[3].components[2].emoji.id, '123');
+  assert.equal(components[3].components[2].emoji.id, '1584679206829301920');
   assert.equal(components[4].components[0].disabled, true);
   assert.equal(components[4].components[1].disabled, false);
   call.status = 'Encerrada';
-  assert.equal(painelDiscord(call, pagina, null, {}).components.length, 1);
+  assert.equal(painelDiscord(call, pagina, null).components.length, 1);
 });
 
 test('Fluxer mantém a mensagem de atividade separada da imagem e exige os IDs locais', () => {
   const call = conexao([4, 4]);
   const pagina = organizar(call.servidores);
-  const ids = { volumeupfill: '1', music2fill: '2', pausefill: '3', logoutboxrfill: '4', stopfill: '5' };
-  assert.throws(() => painelFluxer(call, pagina, null, {}), /volumeupfill/);
-  const painel = painelFluxer(call, pagina, null, ids);
+  const painel = painelFluxer(call, pagina, null);
   assert.equal(painel.imagem.content, undefined);
   assert.match(painel.mensagem.content, /Fluxer/);
-  assert.equal(painel.reacoes[2].emoji, 'pausefill:3');
+  assert.equal(painel.reacoes[2].emoji, 'pausefill:1584680188640231431');
 });
 
 test('painel gera PNG nos quatro tamanhos, inclusive sem fotos', async () => {
@@ -110,4 +108,35 @@ test('controles validam proprietário, plataforma, painel atual, limites e confi
   assert.equal(aplicarControle(call, autor, 'encerrar', 'confirmar').status, 'Encerrada');
   assert.equal(aplicarControle(call, { ...outro, administrador: true }, 'sair').servidores.length, 1);
   assert.equal(call.servidores.length, 2);
+});
+
+test('os oito controles usam os emojis da plataforma em chamadas ativas e pausadas', () => {
+  const call = conexao([4, 4, 2]);
+  const pagina = organizar(call.servidores);
+  const esperados = [
+    ['volume', 'volumeupfill', '1584679223875084328', '1584680188640231428'],
+    ['musica', 'music2fill', '1584679212198002738', '1584680188640231432'],
+    ['pausar', 'pausefill', '1584679209320587424', '1584680188640231431'],
+    ['retomar', 'playfill', '1584679206829301920', '1584680188640231430'],
+    ['sair', 'logoutboxrfill', '1584679214727168100', '1584680188640231425'],
+    ['encerrar', 'stopfill', '1584679226232016967', '1584680188640231429'],
+    ['anterior', 'arrowleftsfill', '1584679221521940602', '1584680188640231427'],
+    ['proxima', 'arrowrightsfill', '1584679218275418162', '1584680188640231426']
+  ];
+  for (const status of ['Conectada', 'Pausada']) {
+    call.status = status;
+    const ativos = esperados.filter(([acao]) => acao !== (status === 'Pausada' ? 'pausar' : 'retomar'));
+    const discord = painelDiscord(call, pagina, null);
+    const botoes = discord.components.filter(c => c.type === 1).flatMap(c => c.components);
+    const { reacoes } = painelFluxer(call, pagina, null);
+    assert.equal(botoes.length, ativos.length);
+    assert.equal(reacoes.length, ativos.length);
+    ativos.forEach(([acao, nome, idDiscord, idFluxer], i) => {
+      assert.equal(botoes[i].custom_id, `call:${call.codigo}:${acao}`);
+      assert.deepEqual(botoes[i].emoji, { name: nome, id: idDiscord });
+      assert.deepEqual(reacoes[i], { acao, emoji: nome + ':' + idFluxer });
+    });
+  }
+  call.status = 'Encerrada';
+  assert.deepEqual(painelFluxer(call, pagina, null).reacoes, []);
 });

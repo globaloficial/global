@@ -1,14 +1,14 @@
 const { FLAG_COMPONENTES_V2, separador } = require('../../plataformas/discord/componentes');
 
 const controles = {
-  volume: ['volumeupfill', 'Volume'],
-  musica: ['music2fill', 'Música'],
-  pausar: ['pausefill', 'Pausar'],
-  retomar: ['playfill', 'Retomar'],
-  sair: ['logoutboxrfill', 'Sair'],
-  encerrar: ['stopfill', 'Encerrar'],
-  anterior: ['arrowleftsfill', 'Anterior'],
-  proxima: ['arrowrightsfill', 'Próxima']
+  volume:   { nome: 'volumeupfill',    discord: '1584679223875084328', fluxer: '1584680188640231428' },
+  musica:   { nome: 'music2fill',      discord: '1584679212198002738', fluxer: '1584680188640231432' },
+  pausar:   { nome: 'pausefill',       discord: '1584679209320587424', fluxer: '1584680188640231431' },
+  retomar:  { nome: 'playfill',        discord: '1584679206829301920', fluxer: '1584680188640231430' },
+  sair:     { nome: 'logoutboxrfill',  discord: '1584679214727168100', fluxer: '1584680188640231425' },
+  encerrar: { nome: 'stopfill',        discord: '1584679226232016967', fluxer: '1584680188640231429' },
+  anterior: { nome: 'arrowleftsfill',  discord: '1584679221521940602', fluxer: '1584680188640231427' },
+  proxima:  { nome: 'arrowrightsfill', discord: '1584679218275418162', fluxer: '1584680188640231426' }
 };
 
 function organizar(servidores, pagina = 1) {
@@ -55,13 +55,12 @@ function acoes(status, paginas) {
   return lista;
 }
 
-function painelDiscord(call, pagina, arquivo, ids) {
+function painelDiscord(call, pagina, arquivo) {
   const botoes = acoes(call.status, pagina.paginas).map(acao => {
-    const [name, label] = controles[acao];
-    const id = ids[name];
+    const { nome, discord } = controles[acao];
     return {
       type: 2, style: 2, custom_id: `call:${call.codigo}:${acao}`,
-      ...(id ? { emoji: { name, id } } : { label }),
+      emoji: { name: nome, id: discord },
       disabled: (acao === 'anterior' && pagina.atual === 1) || (acao === 'proxima' && pagina.atual === pagina.paginas)
     };
   });
@@ -74,11 +73,10 @@ function painelDiscord(call, pagina, arquivo, ids) {
   return { flags: FLAG_COMPONENTES_V2, files: [{ attachment: arquivo, name: 'call.png' }], components, allowedMentions: { parse: [] } };
 }
 
-function painelFluxer(call, pagina, data, ids) {
+function painelFluxer(call, pagina, data) {
   const reacoes = acoes(call.status, pagina.paginas).map(acao => {
-    const [nome] = controles[acao];
-    if (!ids[nome]) throw new Error('Falta o emoji do Fluxer: ' + nome);
-    return { acao, emoji: nome + ':' + ids[nome] };
+    const { nome, fluxer } = controles[acao];
+    return { acao, emoji: nome + ':' + fluxer };
   });
   return {
     imagem: { files: [{ name: 'call.png', data }] },
