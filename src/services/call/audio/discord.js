@@ -10,6 +10,7 @@ function conectarDiscord(local, mixer, emitir) {
   const { guildId, canalId, chave } = local;
   const player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Play } });
   const encoder = new Opus(48000, 1, Opus.Application.AUDIO);
+  encoder.setBitrate(64000);
   const entradas = new Map();
   let adaptador;
   let saida;
@@ -47,7 +48,7 @@ function conectarDiscord(local, mixer, emitir) {
         const dados = decoder.decode(pacote);
         mixer.receber(chave, id, new Int16Array(dados.buffer, dados.byteOffset, dados.length / 2));
       } catch {
-        entrada.destroy();
+        return;
       }
     });
     entrada.on('error', () => entrada.destroy());
@@ -75,7 +76,8 @@ function conectarDiscord(local, mixer, emitir) {
         saida = new Readable({ objectMode: true, highWaterMark: 4, read() {} });
         player.play(createAudioResource(saida, { inputType: StreamType.Opus, silencePaddingFrames: 0 }));
       }
-      if (saida.readableLength < 5) saida.push(Buffer.from(encoder.encode(Buffer.from(pcm.buffer), AMOSTRAS)));
+      if (saida.readableLength >= 6) saida.read();
+      saida.push(encoder.encode(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength), AMOSTRAS));
     },
     fechar() {
       encerrada = true;

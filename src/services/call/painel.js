@@ -1,15 +1,11 @@
 const { FLAG_COMPONENTES_V2, separador } = require('../../plataformas/discord/componentes');
 
-const { aviso } = require('./autorizacoes');
-
 const controles = {
-  permitir: { nome: 'checkboxcirclefill', discord: '1571357853590229042', fluxer: '1562606683371339777' },
-  revogar:  { nome: 'closecirclefill',    discord: '1571357854995189881', fluxer: '1562606683371339786' },
+  gerenciar: { nome: 'infocardfill1', discord: '1583660020749574214', fluxer: '1583194225292349440' },
   volume:   { nome: 'volumeupfill',    discord: '1584679223875084328', fluxer: '1584680188640231428' },
   musica:   { nome: 'music2fill',      discord: '1584679212198002738', fluxer: '1584680188640231432' },
   pausar:   { nome: 'pausefill',       discord: '1584679209320587424', fluxer: '1584680188640231431' },
   retomar:  { nome: 'playfill',        discord: '1584679206829301920', fluxer: '1584680188640231430' },
-  sair:     { nome: 'logoutboxrfill',  discord: '1584679214727168100', fluxer: '1584680188640231425' },
   encerrar: { nome: 'stopfill',        discord: '1584679226232016967', fluxer: '1584680188640231429' },
   anterior: { nome: 'arrowleftsfill',  discord: '1584679221521940602', fluxer: '1584680188640231427' },
   proxima:  { nome: 'arrowrightsfill', discord: '1584679218275418162', fluxer: '1584680188640231426' }
@@ -54,9 +50,21 @@ function atividade(servidores) {
 
 function acoes(status, paginas) {
   if (status === 'Encerrada') return [];
-  const lista = ['volume', 'musica', status === 'Pausada' ? 'retomar' : 'pausar', 'sair', 'encerrar'];
+  const lista = ['volume', 'musica', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'encerrar'];
   if (paginas > 1) lista.push('anterior', 'proxima');
-  return [...lista, 'permitir', 'revogar'];
+  return lista;
+}
+
+const rotulos = {
+  volume: 'Voz', musica: 'Bots', pausar: 'Pausar', retomar: 'Retomar',
+  gerenciar: 'Gerenciar', encerrar: 'Encerrar', anterior: 'Anterior', proxima: 'Próxima'
+};
+
+function textoPainel(call) {
+  const n = call.servidores.length;
+  const estado = n === 1 ? 'Compartilhe o código para conectar outro servidor.' :
+    call.status === 'Conectada' ? 'Voz compartilhada entre ' + n + ' servidores.' : call.status;
+  return '-# ' + estado + ' Código `' + call.codigo + '`\n' + atividade(call.servidores);
 }
 
 function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
@@ -65,14 +73,14 @@ function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
     return {
       type: 2, style: 2, custom_id: `call:${call.codigo}:${acao}`,
       emoji: { name: nome, id: discord },
-      ...(acao === 'permitir' ? { label: 'Permitir em todas' } : acao === 'revogar' ? { label: 'Revogar' } : {}),
-      disabled: (acao === 'anterior' && pagina.atual === 1) || (acao === 'proxima' && pagina.atual === pagina.paginas)
+      label: rotulos[acao],
+      disabled: !!call.leitura || (acao === 'anterior' && pagina.atual === 1) || (acao === 'proxima' && pagina.atual === pagina.paginas)
     };
   });
   const components = [];
   components.push({ type: 12, items: [{ media: { url } }] });
   if (botoes.length) {
-    components.push({ type: 10, content: atividade(call.servidores) + '\n-# ' + aviso }, separador());
+    components.push({ type: 10, content: textoPainel(call) }, separador());
     while (botoes.length) components.push({ type: 1, components: botoes.splice(0, 5) });
   }
   return { flags: FLAG_COMPONENTES_V2, files: [{ attachment: arquivo, name: 'call.png' }], components, allowedMentions: { parse: [] } };
@@ -83,11 +91,8 @@ function painelFluxer(call, pagina, data) {
     const { nome, fluxer } = controles[acao];
     return { acao, emoji: nome + ':' + fluxer };
   });
-  const icone = acao => '<:' + controles[acao].nome + ':' + controles[acao].fluxer + '>';
-  const content = [
-    atividade(call.servidores), '-# ' + aviso,
-    '-# ' + icone('permitir') + ' Permitir em todas · ' + icone('revogar') + ' Revogar'
-  ].join('\n');
+  const legenda = reacoes.slice(0, 5).map(r => '<:' + r.emoji + '> ' + rotulos[r.acao]).join(' · ');
+  const content = textoPainel(call) + '\n-# ' + (call.leitura ? 'Somente leitura' : legenda);
   return {
     imagem: { files: [{ name: 'call.png', data }] },
     mensagem: reacoes.length ? { content, allowedMentions: { parse: [] } } : null,

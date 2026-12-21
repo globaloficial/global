@@ -53,14 +53,14 @@ function cabecalho(ctx, dados, logo) {
   caixa(ctx, 42, 42, 60, 60, 30, COR.azul);
   if (logo) ctx.drawImage(logo, 50, 50, 44, 44);
   escrever(ctx, 'Conexão de voz', 120, 76, 46, FONTE_TITULO);
-  escrever(ctx, codigo, 121, 107, 21, FONTE_MEDIA, COR.mudo);
+  escrever(ctx, status === 'Encerrada' ? codigo : 'Código da sala   ' + codigo, 121, 107, 21, FONTE_MEDIA, COR.mudo);
   const ativa = ['Conectada', 'Reconectando'].includes(status);
   const cor = ativa ? COR.azul : COR.mudo;
   caixa(ctx, 820, 48, 218, 48, 24, ativa ? '#edf1ff' : COR.fundo2);
   caixa(ctx, 841, 67, 10, 10, 5, cor);
   escrever(ctx, status, 862, 80, 22, FONTE_SEMI, cor, 162);
   const colunas = [42, 324, 560, 825];
-  ['Proprietário', 'Duração', 'Volume', 'Música'].forEach((nome, i) =>
+  ['Proprietário', 'Duração', 'Voz', 'Bots'].forEach((nome, i) =>
     escrever(ctx, nome, colunas[i], 163, 21, FONTE_MEDIA, COR.mudo));
   foto(ctx, dono, 42, 179, 35);
   escrever(ctx, dono.nome, 88, 206, 28, FONTE_TITULO, COR.tinta, 215);
@@ -158,7 +158,7 @@ async function desenhar(dados) {
 async function gerarPainelCall(call, numero = 1) {
   const { codigo, dono, status, duracao, volume, musica } = call;
   const pagina = organizar(call.servidores, numero);
-  const dados = { codigo, dono, status, duracao, volume, musica, pagina };
+  const dados = { codigo, dono, status, duracao, volume, musica: call.botsAtivos === false ? 0 : musica, pagina };
   const arquivo = await imagem('call', dados, 30000, () => desenhar(dados));
   return { pagina, arquivo };
 }

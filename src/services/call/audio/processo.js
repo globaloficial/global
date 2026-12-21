@@ -36,7 +36,8 @@ process.on('message', mensagem => {
   }
 });
 
-setInterval(() => {
+let proximo = performance.now();
+function processar() {
   if (Date.now() - pulso > 6000) process.exit(1);
   const ativos = mixer.ciclo(Date.now(), (chave, pcm) => {
     try { canais.get(chave)?.enviar(pcm); } catch { avisar(chave, 'falha'); }
@@ -46,5 +47,9 @@ setInterval(() => {
     anteriores = assinatura;
     avisar('', 'fala', ativos);
   }
-}, 20);
+  const agora = performance.now();
+  proximo = Math.max(proximo + 20, agora + 1);
+  setTimeout(processar, Math.round(proximo - agora));
+}
+processar();
 process.on('disconnect', () => process.exit(0));

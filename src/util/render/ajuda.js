@@ -3,7 +3,7 @@ const {
   LARGURA, ALTURA, ESCALA, COR, FONTE_REGULAR, FONTE_SEMI, FONTE_TITULO, texto
 } = require('./painelConfig');
 
-function gerarAjuda(grupos) {
+function gerarAjuda(grupos, chamadas = false) {
   const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');
   ctx.scale(ESCALA, ESCALA);
@@ -11,11 +11,9 @@ function gerarAjuda(grupos) {
   ctx.fillRect(0, 0, LARGURA, ALTURA);
 
   const titulo = { fonte: `64px ${FONTE_TITULO}`, cor: COR.tinta, espaco: '-2px' };
-  texto(ctx, 'Comandos de ', 48, 84, titulo);
-  ctx.letterSpacing = titulo.espaco;
-  const inicio = 48 + ctx.measureText('Comandos de ').width;
-  texto(ctx, 'Introdução', inicio, 84, { ...titulo, cor: COR.azul });
-  texto(ctx, 'Confira todos os comandos em globalbot.site/comandos', 48, 128, { fonte: `25px ${FONTE_REGULAR}`, cor: COR.mudo });
+  texto(ctx, chamadas ? 'Salas de voz' : 'Comandos do Global', 48, 84, titulo);
+  const dica = chamadas ? 'Entre em um canal de voz. O Global encontra seu canal automaticamente.' : 'Confira todos os comandos em globalbot.site/comandos';
+  texto(ctx, dica, 48, 128, { fonte: '25px ' + FONTE_REGULAR, cor: COR.mudo });
 
   grupos.forEach(({ titulo, itens }, coluna) => {
     const x = 48 + coluna * 628;

@@ -3,9 +3,15 @@ const AMOSTRAS = 960;
 class Mixer {
   fontes = new Map();
   destinos = new Map();
+  ultimasSaidas = new Map();
+
+  constructor(espera = 2) {
+    this.espera = espera;
+  }
 
   configurar(canais, volume, musica) {
     this.destinos.clear();
+    if (!canais.length) this.ultimasSaidas.clear();
     for (const { chave, usuarios } of canais) {
       const ganhos = new Map();
       for (const { id, bot } of usuarios) ganhos.set(id, (bot ? musica : volume) / 100);
@@ -25,7 +31,7 @@ class Mixer {
     const id = origem + '/' + usuario;
     let fonte = this.fontes.get(id);
     if (!fonte) {
-      fonte = { origem, usuario, fila: [], parcial: new Int16Array(AMOSTRAS), pos: 0, ultimo: 0 };
+      fonte = { origem, usuario, fila: [], parcial: new Int16Array(AMOSTRAS), pos: 0, ultimo: 0, espera: this.espera };
       this.fontes.set(id, fonte);
     }
     let i = 0;
@@ -47,18 +53,22 @@ class Mixer {
     const entradas = [];
     const falando = [];
     for (const [id, f] of this.fontes) {
-      const pcm = f.fila.shift();
-      if (pcm && pcm.some(x => Math.abs(x) > 110)) {
-        f.ultimo = agora;
-        entradas.push({ origem: f.origem, ganho: this.destinos.get(f.origem).get(f.usuario), pcm });
+      if (!f.fila.length) f.espera = this.espera;
+      else if (f.espera > 0) f.espera--;
+      else {
+        const pcm = f.fila.shift();
+        const audivel = pcm.some(x => Math.abs(x) > 110);
+        if (audivel) f.ultimo = agora;
+        entradas.push({ origem: f.origem, ganho: this.destinos.get(f.origem).get(f.usuario), pcm, audivel });
       }
       if (f.ultimo && agora - f.ultimo < 450) falando.push(id);
     }
     for (const destino of this.destinos.keys()) {
       const outras = entradas.filter(e => e.origem !== destino);
-      if (!outras.length) continue;
+      if (outras.length) this.ultimasSaidas.set(destino, agora);
+      else if (!this.ultimasSaidas.has(destino) || agora - this.ultimasSaidas.get(destino) > 200) continue;
       const saida = new Int16Array(AMOSTRAS);
-      const escala = 1 / Math.sqrt(outras.length);
+      const escala = 1 / Math.sqrt(Math.max(1, outras.filter(e => e.audivel).length));
       for (let i = 0; i < AMOSTRAS; i++) {
         let soma = 0;
         for (const e of outras) soma += e.pcm[i] * e.ganho;

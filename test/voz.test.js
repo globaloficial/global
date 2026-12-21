@@ -14,7 +14,7 @@ const canais = [
 const amostras = n => new Int16Array(AMOSTRAS).fill(n);
 
 test('mistura falas simultâneas sem retornar a voz local e separa o volume musical', () => {
-  const mixer = new Mixer();
+  const mixer = new Mixer(0);
   mixer.configurar(canais, 75, 40);
   mixer.receber(a.chave, '1', amostras(1000));
   mixer.receber(b.chave, '2', amostras(2000));
@@ -29,7 +29,7 @@ test('mistura falas simultâneas sem retornar a voz local e separa o volume musi
 });
 
 test('recompõe blocos de 10 ms, limita atrasos e limpa voz ao pausar', () => {
-  const m = new Mixer();
+  const m = new Mixer(0);
   m.configurar(canais, 100, 40);
   m.receber(a.chave, '1', amostras(800).subarray(0, 480));
   m.ciclo(100, assert.fail);
@@ -49,35 +49,44 @@ test('recompõe blocos de 10 ms, limita atrasos e limpa voz ao pausar', () => {
   assert.deepEqual(m.ciclo(160, assert.fail), []);
 });
 
-test('bots entram automaticamente e a preferência de voz acompanha a conta na mesma plataforma', async t => {
-  const Registro = require('../src/models/AutorizacaoVoz');
-  const { permitir, revogar } = require('../src/services/call/autorizacoes');
-  t.mock.method(Registro, 'updateOne', async () => ({}));
-  t.mock.method(Registro, 'deleteOne', async () => ({}));
-  const autor = { plataforma: 'discord', id: '1', mensagemId: '10' };
+test('voz automática respeita microfones silenciados e bots desligados', () => {
   const sala = novaSala({});
   adicionar(sala, a);
   adicionar(sala, b);
   const listar = s => new Map([
-    ['1', { membro: { username: 'Ana' }, mudo: s === c }],
-    ['2', { membro: { username: 'Rádio', bot: true } }],
-    ['3', { membro: { username: 'Piano', bot: true } }]
+    ['1', { membro: { username: 'Ana' }, mudo: s === b }],
+    ['2', { membro: { username: 'Rádio', bot: true } }]
   ]);
   const ler = () => participantes(sala, new Set(['discord:1/1']), listar);
-  assert.equal(ler().servidores[0].participantes[0].nome, 'Ouvinte');
-  assert.deepEqual(ler().canais[1].usuarios.map(u => u.id), ['2', '3']);
-  await permitir(autor);
-  adicionar(sala, c);
   assert.equal(ler().servidores[0].participantes[0].falando, true);
-  assert.equal(ler().servidores[1].participantes[0].nome, 'Ouvinte');
-  assert.equal(ler().servidores[2].participantes[0].nome, 'Ana');
+  assert.deepEqual(ler().canais[1].usuarios.map(u => u.id), ['2']);
   sala.botsAtivos = false;
   assert.deepEqual(ler().canais.flatMap(canal => canal.usuarios), [{ id: '1', bot: false }]);
-  const outra = novaSala({});
-  adicionar(outra, a);
-  assert.equal(participantes(outra, new Set(), listar).servidores[0].participantes[0].nome, 'Ana');
-  await revogar(autor);
-  assert.equal(ler().canais[0].usuarios.length, 0);
+});
+
+test('mantém fala baixa e absorve pacotes que chegam em rajadas', () => {
+  const m = new Mixer();
+  m.configurar(canais, 100, 100);
+  const sinal = [];
+  for (let i = 0; i < 32; i++) {
+    if (i < 30 && i % 3 === 0) for (let j = 0; j < 3; j++) m.receber(a.chave, '1', amostras(i + j + 1));
+    const ativos = m.ciclo(1000 + i * 20, (destino, som) => {
+      if (destino === b.chave) sinal.push(som[0]);
+    });
+    assert.deepEqual(ativos, []);
+  }
+  assert.deepEqual(sinal, Array.from({ length: 30 }, (_, i) => i + 1));
+});
+
+test('Fluxer mantém a ordem quando o envio anterior ainda está pendente', async () => {
+  const { FilaAudio } = require('../src/services/call/audio/fluxer');
+  const enviados = [];
+  const fila = new FilaAudio(async valor => {
+    await new Promise(resolve => setImmediate(resolve));
+    enviados.push(valor);
+  }, assert.fail);
+  await Promise.all([1, 2, 3, 4].map(valor => fila.enviar(valor)));
+  assert.deepEqual(enviados, [1, 2, 3, 4]);
 });
 
 test('não aceita o mesmo servidor, bloqueados nem um sexto destino', () => {
@@ -93,7 +102,7 @@ test('não aceita o mesmo servidor, bloqueados nem um sexto destino', () => {
 test('ciclo de voz transfere dados Opus reais, sem gravar áudio', () => {
   const Opus = require('opusscript');
   const codec = new Opus(48000, 1, Opus.Application.AUDIO);
-  const mixer = new Mixer();
+  const mixer = new Mixer(0);
   mixer.configurar(canais, 100, 40);
   const tom = Int16Array.from(amostras(0), (_, i) => Math.round(12000 * Math.sin(i * Math.PI / 48)));
   const comprimido = codec.encode(Buffer.from(tom.buffer), AMOSTRAS);
