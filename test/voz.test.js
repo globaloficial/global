@@ -68,7 +68,7 @@ test('mantém fala baixa e absorve pacotes que chegam em rajadas', () => {
   const m = new Mixer();
   m.configurar(canais, 100, 100);
   const sinal = [];
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < 34; i++) {
     if (i < 30 && i % 3 === 0) for (let j = 0; j < 3; j++) m.receber(a.chave, '1', amostras(i + j + 1));
     const ativos = m.ciclo(1000 + i * 20, (destino, som) => {
       if (destino === b.chave) sinal.push(som[0]);
@@ -115,4 +115,19 @@ test('ciclo de voz transfere dados Opus reais, sem gravar áudio', () => {
   codec.delete();
   assert.deepEqual(pacotes.map(([destino]) => destino), [b.chave, c.chave]);
   assert.ok(pacotes.every(([, dados]) => dados.length > 10));
+});
+
+test('reproduz 15 segundos em rajadas de cinco pacotes sem perder blocos', () => {
+  const mixer = new Mixer();
+  mixer.configurar(canais, 100, 100);
+  const blocos = [];
+  for (let tick = 0; tick < 754; tick++) {
+    if (tick < 750 && tick % 5 === 0) {
+      for (let i = 1; i <= 5; i++) mixer.receber(a.chave, '1', amostras(tick + i));
+    }
+    mixer.ciclo(1000 + tick * 20, (destino, som) => {
+      if (destino === b.chave) blocos.push(som[480]);
+    });
+  }
+  assert.deepEqual(blocos, Array.from({ length: 750 }, (_, i) => i + 1));
 });

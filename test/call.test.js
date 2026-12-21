@@ -39,7 +39,7 @@ test('atividade inclui bots de outras páginas e limita o texto sem menções', 
   const bot = servidores[1].participantes[0];
   bot.bot = true;
   bot.nome = 'Música';
-  assert.equal(atividade(servidores), '-# [Discord | BOT] Música está falando...');
+  assert.equal(atividade(servidores), '-# [BOT] Música está falando...');
   bot.falando = false;
   assert.match(atividade(servidores), /Ninguém/);
   bot.falando = true;
@@ -50,30 +50,33 @@ test('atividade inclui bots de outras páginas e limita o texto sem menções', 
   assert.match(texto, /\+28 falando/);
 });
 
-test('Discord separa a atividade dos botões secundários, alterna pausa e bloqueia a primeira seta', () => {
-  const call = conexao(Array(18).fill(2));
-  const pagina = organizar(call.servidores);
-  call.status = 'Pausada';
-  const { components } = painelDiscord(call, pagina, Buffer.alloc(1));
-  assert.deepEqual(components.map(c => c.type), [12, 10, 14, 1, 1]);
-  assert.equal(components[3].components.length, 5);
-  assert.ok(components[3].components.every(b => b.style === 2));
-  assert.equal(components[3].components[2].emoji.id, '1584679206829301920');
-  assert.equal(components[4].components[0].disabled, true);
-  assert.equal(components[4].components[1].disabled, false);
-  call.status = 'Encerrada';
-  assert.equal(painelDiscord(call, pagina, null).components.length, 1);
-});
-
-test('Fluxer mantém a mensagem de atividade separada da imagem e exige os IDs locais', () => {
+test('Discord e Fluxer mostram servidores e código antes da imagem e atividade depois', () => {
   const call = conexao([4, 4]);
   const pagina = organizar(call.servidores);
+  const { components } = painelDiscord(call, pagina, Buffer.alloc(1));
+  assert.deepEqual(components.map(c => c.type), [10, 12, 10, 14, 1]);
+  assert.ok(components[4].components.every(b => b.style === 2));
   const painel = painelFluxer(call, pagina, null);
-  assert.equal(painel.imagem.content, undefined);
-  assert.match(painel.mensagem.content, /Gerenciar/);
-  assert.doesNotMatch(painel.mensagem.content, /Permitir|Revogar/);
-  assert.match(painel.mensagem.content, /Fluxer/);
-  assert.equal(painel.reacoes[2].emoji, 'pausefill:1584680188640231431');
+  assert.equal(painel.imagem.content, components[0].content);
+  assert.match(painel.imagem.content, /compartilhado com \*\*2\*\* servidores/);
+  assert.ok(painel.imagem.content.includes(call.codigo));
+  assert.match(painel.mensagem.content, /está falando/);
+  assert.equal(painel.mensagem.content, components[2].content);
+  assert.doesNotMatch(painel.mensagem.content, /Sala|Permitir|Revogar/);
+  call.status = 'Encerrada';
+  assert.equal(painelDiscord(call, pagina, null).components.length, 1);
+  assert.deepEqual(painelFluxer(call, pagina, null).reacoes, []);
+});
+
+test('erros e instruções no Discord usam texto sem embed nem contêiner', () => {
+  const { normalizarResposta } = require('../src/plataformas/discord/compat');
+  const { erro, info } = require('../src/util/respostas');
+  for (const texto of [erro('Sem acesso.'), info('Escolha uma opção.'), 'Digite confirmar.']) {
+    const resposta = normalizarResposta(texto);
+    assert.ok(resposta.content);
+    assert.equal(resposta.components, undefined);
+    assert.equal(resposta.embeds, undefined);
+  }
 });
 
 test('painel gera PNG nos quatro tamanhos, inclusive sem fotos', async () => {
@@ -115,32 +118,15 @@ test('controles validam proprietário, plataforma, painel atual, limites e confi
 test('os controles de sala e de voz usam os emojis da plataforma em chamadas ativas e pausadas', () => {
   const call = conexao([4, 4, 2]);
   const pagina = organizar(call.servidores);
-  const esperados = [
-    ['volume', 'volumeupfill', '1584679223875084328', '1584680188640231428'],
-    ['musica', 'music2fill', '1584679212198002738', '1584680188640231432'],
-    ['pausar', 'pausefill', '1584679209320587424', '1584680188640231431'],
-    ['retomar', 'playfill', '1584679206829301920', '1584680188640231430'],
-    ['gerenciar', 'infocardfill1', '1583660020749574214', '1583194225292349440'],
-    ['encerrar', 'stopfill', '1584679226232016967', '1584680188640231429'],
-    ['anterior', 'arrowleftsfill', '1584679221521940602', '1584680188640231427'],
-    ['proxima', 'arrowrightsfill', '1584679218275418162', '1584680188640231426'],
-  ];
   for (const status of ['Conectada', 'Pausada']) {
     call.status = status;
-    const ativos = esperados.filter(([acao]) => acao !== (status === 'Pausada' ? 'pausar' : 'retomar'));
-    const discord = painelDiscord(call, pagina, null);
-    const botoes = discord.components.filter(c => c.type === 1).flatMap(c => c.components);
+    const botoes = painelDiscord(call, pagina, null).components.at(-1).components;
     const { reacoes } = painelFluxer(call, pagina, null);
-    assert.equal(botoes.length, ativos.length);
-    assert.equal(reacoes.length, ativos.length);
-    ativos.forEach(([acao, nome, idDiscord, idFluxer], i) => {
-      assert.equal(botoes[i].custom_id, `call:${call.codigo}:${acao}`);
-      assert.deepEqual(botoes[i].emoji, { name: nome, id: idDiscord });
-      assert.deepEqual(reacoes[i], { acao, emoji: nome + ':' + idFluxer });
-    });
+    assert.deepEqual(reacoes.map(r => r.acao), ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda']);
+    assert.deepEqual(botoes.map(b => b.custom_id.split(':')[2]), reacoes.map(r => r.acao));
+    assert.equal(botoes[2].emoji.id, '1584679218275418162');
+    assert.equal(reacoes[2].emoji, 'arrowrightsfill:1584680188640231426');
   }
-  call.status = 'Encerrada';
-  assert.deepEqual(painelFluxer(call, pagina, null).reacoes, []);
 });
 
 test('Discord mostra subcomandos de voz e pede código só para entrar', () => {

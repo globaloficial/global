@@ -13,13 +13,13 @@ function ajuda(plataforma) {
     { titulo: 'Como começar', itens: [
       [prefixo + 'call iniciar', 'Abra uma sala e compartilhe o código.'],
       [prefixo + 'call entrar <código>', 'Conecte seu canal à sala de outro servidor.'],
-      [prefixo + 'painel', 'Mostre o painel no chat da chamada.'],
+      [prefixo + 'painel', 'Mostre o painel no canal em que ele foi criado.'],
       [prefixo + 'call ajuda', 'Veja este guia.']
     ] },
     { titulo: 'No painel do dono', itens: [
-      ['Voz e bots', 'Ajuste os volumes separadamente.'],
+      ['Ajuda', 'Veja para que serve cada controle.'],
       ['Pausar ou retomar', 'Interrompa ou continue a transmissão.'],
-      ['Gerenciar', 'Transfira, remova, bloqueie ou ajuste bots.'],
+      ['Gerenciar', 'Ajuste o áudio, os servidores e o dono.'],
       ['Encerrar', 'Confirme para desconectar todos.']
     ] }
   ];
@@ -44,7 +44,7 @@ async function conectar(msg, ctx, acao, codigo) {
   const { chave, guildId, plataforma, id } = ctx;
   const guild = guildLocal(ctx);
   if (!guild || !disponivel()) return msg.reply(erroSimples('Servidor indisponível.'));
-  const local = { chave, guildId, plataforma, canalId, nome: guild.name, iconeUrl: guild.iconURL?.({ size: 128 }), pagina: 1 };
+  const local = { chave, guildId, plataforma, canalId, painelId: ctx.canalId, nome: guild.name, iconeUrl: guild.iconURL?.({ size: 128 }), pagina: 1 };
   if (!await validarCanal(local, id).catch(() => false)) {
     return msg.reply(erroSimples('Canal indisponível.', 'Confira as permissões de voz, mensagens, anexos e reações do Global.'));
   }
@@ -68,7 +68,7 @@ async function conectar(msg, ctx, acao, codigo) {
     return null;
   });
   if (resultado) return msg.reply(erroSimples(resultado));
-  return msg.reply(sucesso('Conectando em <#' + canalId + '>.', 'O código e os controles ficam no chat do canal de voz.'));
+  return msg.reply(sucesso('Conectando em <#' + canalId + '>.', 'O painel aparecerá aqui.'));
 }
 
 async function exibir(sala, ctx) {

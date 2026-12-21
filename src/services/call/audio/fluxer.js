@@ -18,7 +18,7 @@ class FilaAudio {
   }
 
   async enviar(pcm) {
-    if (this.pendentes.length >= 5) this.pendentes.shift();
+    if (this.pendentes.length >= 8) this.pendentes.shift();
     this.pendentes.push(pcm);
     if (this.enviando) return;
     this.enviando = true;
@@ -36,7 +36,7 @@ class FilaAudio {
 function conectarFluxer(local, mixer, emitir) {
   const { chave } = local;
   const sala = new Room();
-  const fonte = new AudioSource(48000, 1, 80);
+  const fonte = new AudioSource(48000, 1, 160);
   const trilha = LocalAudioTrack.createAudioTrack('Global', fonte);
   const leitores = new Map();
   const pedidos = new Set();
@@ -112,7 +112,9 @@ function conectarFluxer(local, mixer, emitir) {
     const caminho = url.pathname.replace(/\/rtc\/?$/, '');
     await sala.connect('wss://' + url.host + caminho, token, { autoSubscribe: false, dynacast: false });
     if (encerrada) return sala.disconnect();
-    await sala.localParticipant.publishTrack(trilha, new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
+    await sala.localParticipant.publishTrack(trilha, new TrackPublishOptions({
+      source: TrackSource.SOURCE_MICROPHONE, dtx: false, red: true, audioEncoding: { maxBitrate: 64000n }
+    }));
     atualizar();
     emitir('pronto');
   }

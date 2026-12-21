@@ -22,7 +22,7 @@ function servidor(plataforma, guildId, canalId, usuarioId) {
     async send(payload) {
       const id = canalId + '-' + (++sequencia);
       const msg = {
-        payload, id, react: async () => {}, removeReaction: async () => {},
+        payload, id, reply: async dados => canal.send({ ...dados, respostaA: id }), react: async () => {}, removeReaction: async () => {},
         delete: async () => mensagens.delete(id),
         async edit(novo) { this.payload = novo; return this; }
       };
@@ -67,11 +67,19 @@ test('detecta o canal, avisa antes do áudio, troca painéis e preserva a sala a
   t.after(() => sessoes.parar());
   const d = servidor('discord', '111', '1000000000000001', '1000000000000004');
   const f = servidor('fluxer', '222', '1000000000000002', '1000000000000005');
+  const voz = d.channel;
+  d.channel = { ...voz, id: '1000000000000008', type: 0, isTextBased: () => true };
+  discordClient.channels.cache.set(d.channel.id, d.channel);
+  const vozF = f.channel;
+  f.channel = { ...vozF, id: '1000000000000009', type: 0, isTextBased: () => true };
+  client.channels.cache.set(f.channel.id, f.channel);
   await sessoes.iniciar();
   const fora = { ...d, author: { id: '999' } };
   assert.match(await comando(fora, ['iniciar']), /Entre em um canal/);
   assert.match(await comando(d, ['iniciar']), /Conectando/);
   const sala = sessoes.porServidor('discord:111');
+  assert.equal(sala.dados.servidores[0].canalId, voz.id);
+  assert.equal(sala.dados.servidores[0].painelId, d.channel.id);
   assert.match(await comando(f, ['entrar', 'INVALIDO']), /inválido/);
   assert.match(await comando(f, ['entrar', registro.codigo]), /Conectando/);
   assert.equal(sala.voz.saidas.flatMap(s => s.usuarios).length, 0);
@@ -83,7 +91,7 @@ test('detecta o canal, avisa antes do áudio, troca painéis e preserva a sala a
   const painel = sala.paineis.get('discord:111').mensagem;
   assert.match(await abrirPainel(d), /Aguarde/);
   const outro = { ...d, author: { id: '555' } };
-  d.guild.voiceStates.cache.set('555', { id: '555', channelId: d.channel.id, member: { user: outro.author } });
+  d.guild.voiceStates.cache.set('555', { id: '555', channelId: voz.id, member: { user: outro.author } });
   assert.match(await abrirPainel(outro), /Somente leitura/);
   const copia = [...d.mensagens.values()].at(-1);
   assert.ok(copia.payload.components.filter(c => c.type === 1).every(c => c.components.every(b => b.disabled)));
@@ -118,11 +126,23 @@ test('detecta o canal, avisa antes do áudio, troca painéis e preserva a sala a
   assert.equal(registro.botsAtivos, false);
   await gerenciar(registro.codigo, autor, lista.find(item => item.id === f.author.id));
   assert.equal(registro.dono.plataforma, 'fluxer');
-  volta.dados.servidores[1].mensagemId = 'painel-f';
-  await reacao({ msgId: 'painel-f', usuarioId: f.author.id, emoji: { id: '1584680188640231428' } });
+  assert.match(await abrirPainel(f), /Abrir painel/);
+  const painelF = volta.paineis.get('fluxer:222').mensagem;
+  const clicar = (msgId, id) => reacao({ msgId, usuarioId: f.author.id, emoji: { id } });
+  await clicar(painelF.id, '1584680188640231426');
+  const menu = [...f.mensagens.values()].at(-1);
+  assert.equal(menu.payload.respostaA, painelF.id);
+  assert.equal(menu.payload.files[0].name, 'gerenciar.png');
+  await clicar(menu.id, '1577430772397125633');
+  const ajustes = [...f.mensagens.values()].at(-1);
+  await clicar(ajustes.id, '1577430327280795648');
+  const pedido = [...f.mensagens.values()].at(-1);
+  assert.equal(pedido.payload.respostaA, painelF.id);
+  assert.match(pedido.payload.content, /volumeupfill.*\*\*Teste\*\*/);
   await resposta({ ...f, content: '62%' });
   assert.equal(registro.volume, 62);
   await sessoes.encerrar(volta);
+  assert.match([...f.mensagens.values()].at(-1).payload.content, /stopfill.*Sala encerrada/);
   assert.equal(registro, null);
   assert.equal(sessoes.salas.size, 0);
 });

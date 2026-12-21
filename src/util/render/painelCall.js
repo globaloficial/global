@@ -49,11 +49,11 @@ function indicador(ctx, x, y, falando, mudo) {
 }
 
 function cabecalho(ctx, dados, logo) {
-  const { dono, codigo, status, duracao, volume, musica, pagina } = dados;
+  const { dono, status, duracao, volume, musica, pagina } = dados;
   caixa(ctx, 42, 42, 60, 60, 30, COR.azul);
   if (logo) ctx.drawImage(logo, 50, 50, 44, 44);
   escrever(ctx, 'Conexão de voz', 120, 76, 46, FONTE_TITULO);
-  escrever(ctx, status === 'Encerrada' ? codigo : 'Código da sala   ' + codigo, 121, 107, 21, FONTE_MEDIA, COR.mudo);
+  escrever(ctx, status === 'Encerrada' ? 'Sala encerrada' : 'Discord e Fluxer', 121, 107, 21, FONTE_MEDIA, COR.mudo);
   const ativa = ['Conectada', 'Reconectando'].includes(status);
   const cor = ativa ? COR.azul : COR.mudo;
   caixa(ctx, 820, 48, 218, 48, 24, ativa ? '#edf1ff' : COR.fundo2);
@@ -163,4 +163,49 @@ async function gerarPainelCall(call, numero = 1) {
   return { pagina, arquivo };
 }
 
-module.exports = { gerarPainelCall };
+
+function simbolo(ctx, tipo, x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = COR.azul;
+  if (tipo === 'encerrar') caixa(ctx, -15, -15, 30, 30, 3, COR.azul);
+  else if (tipo === 'pausar') {
+    for (const dx of [-14, 4]) caixa(ctx, dx, -16, 10, 32, 2, COR.azul);
+  } else if (tipo === 'retomar' || tipo === 'gerenciar') {
+    ctx.beginPath();
+    ctx.moveTo(-9, -17);
+    ctx.lineTo(12, 0);
+    ctx.lineTo(-9, 17);
+    if (tipo === 'retomar') ctx.fill();
+    else {
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = COR.azul;
+      ctx.stroke();
+    }
+  } else {
+    caixa(ctx, -21, -21, 42, 42, 21, COR.azul);
+    escrever(ctx, tipo === 'ajuda' ? '?' : tipo, 0, 9, 26, FONTE_TITULO, COR.fundo, 0, 'center');
+  }
+  ctx.restore();
+}
+
+function gerarMenuCall(titulo, linhas) {
+  return imagem('call-menu', { titulo, linhas }, 60000, async () => {
+    const altura = 146 + linhas.length * 96;
+    const canvas = createCanvas(960 * ESCALA, altura * ESCALA);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(ESCALA, ESCALA);
+    caixa(ctx, 0, 0, 960, altura, 0, COR.fundo);
+    escrever(ctx, titulo, 42, 76, 46, FONTE_TITULO, COR.tinta, 870);
+    linhas.forEach(({ icone, nome, descricao }, i) => {
+      const y = 106 + i * 96;
+      caixa(ctx, 42, y, 876, 1, 0, COR.linha);
+      simbolo(ctx, icone, 72, y + 49);
+      escrever(ctx, nome, 122, y + 42, 27, FONTE_SEMI, COR.tinta, 790);
+      escrever(ctx, descricao, 122, y + 74, 22, FONTE_MEDIA, COR.mudo, 790);
+    });
+    return canvas.encode('png');
+  });
+}
+
+module.exports = { gerarPainelCall, gerarMenuCall };

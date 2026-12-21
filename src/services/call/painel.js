@@ -1,7 +1,8 @@
 const { FLAG_COMPONENTES_V2, separador } = require('../../plataformas/discord/componentes');
 
 const controles = {
-  gerenciar: { nome: 'infocardfill1', discord: '1583660020749574214', fluxer: '1583194225292349440' },
+  gerenciar: { nome: 'arrowrightsfill', discord: '1584679218275418162', fluxer: '1584680188640231426' },
+  ajuda: { nome: 'questionfill', discord: process.env.CALL_AJUDA_DISCORD, fluxer: process.env.CALL_AJUDA_FLUXER },
   volume:   { nome: 'volumeupfill',    discord: '1584679223875084328', fluxer: '1584680188640231428' },
   musica:   { nome: 'music2fill',      discord: '1584679212198002738', fluxer: '1584680188640231432' },
   pausar:   { nome: 'pausefill',       discord: '1584679209320587424', fluxer: '1584680188640231431' },
@@ -40,64 +41,69 @@ function atividade(servidores) {
         continue;
       }
       const nome = pessoa.nome.slice(0, 48).replace(/[\r\n@*_~<>\\`|[\]]/g, ' ');
-      const origem = servidor.plataforma === 'discord' ? 'Discord' : 'Fluxer';
-      linhas.push(`-# [${origem}${pessoa.bot ? ' | BOT' : ''}] ${nome} está falando...`);
+      linhas.push(`-# ${pessoa.bot ? '[BOT] ' : ''}${nome} está falando...`);
     }
   }
   if (omitidos) linhas.push(`-# +${omitidos} falando...`);
   return linhas.join('\n') || '-# Ninguém está falando, tem alguém aí...?';
 }
 
-function acoes(status, paginas) {
-  if (status === 'Encerrada') return [];
-  const lista = ['volume', 'musica', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'encerrar'];
-  if (paginas > 1) lista.push('anterior', 'proxima');
-  return lista;
-}
-
 const rotulos = {
-  volume: 'Voz', musica: 'Bots', pausar: 'Pausar', retomar: 'Retomar',
-  gerenciar: 'Gerenciar', encerrar: 'Encerrar', anterior: 'Anterior', proxima: 'Próxima'
+  encerrar: 'Encerrar', pausar: 'Pausar', retomar: 'Retomar', gerenciar: 'Gerenciar', ajuda: 'Ajuda'
 };
 
-function textoPainel(call) {
+function acoes(status) {
+  return status === 'Encerrada' ? [] : ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda'];
+}
+
+function icone(acao, plataforma) {
+  const c = controles[acao];
+  return c[plataforma] ? '<:' + c.nome + ':' + c[plataforma] + '>' : '❓';
+}
+
+function reacaoDe(acao) {
+  const c = controles[acao];
+  return c.fluxer ? c.nome + ':' + c.fluxer : '❓';
+}
+
+function cabecalho(call) {
   const n = call.servidores.length;
-  const estado = n === 1 ? 'Compartilhe o código para conectar outro servidor.' :
-    call.status === 'Conectada' ? 'Voz compartilhada entre ' + n + ' servidores.' : call.status;
-  return '-# ' + estado + ' Código `' + call.codigo + '`\n' + atividade(call.servidores);
+  if (call.status === 'Encerrada') return '-# Sala encerrada.';
+  const estado = n === 1 ? 'Aguardando outro servidor.' : call.status === 'Conectada'
+    ? 'O áudio desta sala está sendo compartilhado com **' + n + '** servidores.'
+    : 'Transmissão interrompida · ' + call.status + ' · **' + n + '** servidores.';
+  return '-# ' + estado + '\n-# Sala `' + call.codigo + '`';
+}
+
+function fala(call) {
+  if (call.status === 'Pausada') return '-# Áudio pausado.';
+  return atividade(call.servidores);
 }
 
 function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
-  const botoes = acoes(call.status, pagina.paginas).map(acao => {
+  const botoes = acoes(call.status).map(acao => {
     const { nome, discord } = controles[acao];
     return {
       type: 2, style: 2, custom_id: `call:${call.codigo}:${acao}`,
-      emoji: { name: nome, id: discord },
-      label: rotulos[acao],
-      disabled: !!call.leitura || (acao === 'anterior' && pagina.atual === 1) || (acao === 'proxima' && pagina.atual === pagina.paginas)
+      emoji: discord ? { name: nome, id: discord } : { name: '❓' },
+      label: rotulos[acao], disabled: !!call.leitura
     };
   });
   const components = [];
+  if (botoes.length) components.push({ type: 10, content: cabecalho(call) });
   components.push({ type: 12, items: [{ media: { url } }] });
-  if (botoes.length) {
-    components.push({ type: 10, content: textoPainel(call) }, separador());
-    while (botoes.length) components.push({ type: 1, components: botoes.splice(0, 5) });
-  }
+  if (botoes.length) components.push({ type: 10, content: fala(call) }, separador(), { type: 1, components: botoes });
   return { flags: FLAG_COMPONENTES_V2, files: [{ attachment: arquivo, name: 'call.png' }], components, allowedMentions: { parse: [] } };
 }
 
 function painelFluxer(call, pagina, data) {
-  const reacoes = acoes(call.status, pagina.paginas).map(acao => {
-    const { nome, fluxer } = controles[acao];
-    return { acao, emoji: nome + ':' + fluxer };
-  });
-  const legenda = reacoes.slice(0, 5).map(r => '<:' + r.emoji + '> ' + rotulos[r.acao]).join(' · ');
-  const content = textoPainel(call) + '\n-# ' + (call.leitura ? 'Somente leitura' : legenda);
+  const reacoes = acoes(call.status).map(acao => ({ acao, emoji: reacaoDe(acao) }));
+  const content = fala(call) + (call.leitura ? '\n-# Somente leitura' : '');
   return {
-    imagem: { files: [{ name: 'call.png', data }] },
+    imagem: { content: cabecalho(call), allowedMentions: { parse: [] }, files: [{ name: 'call.png', data }] },
     mensagem: reacoes.length ? { content, allowedMentions: { parse: [] } } : null,
     reacoes
   };
 }
 
-module.exports = { controles, organizar, atividade, painelDiscord, painelFluxer };
+module.exports = { controles, organizar, atividade, painelDiscord, painelFluxer, icone, reacaoDe, acoes, rotulos };
