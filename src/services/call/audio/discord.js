@@ -1,5 +1,6 @@
 const Opus = require('opusscript');
 const { joinVoiceChannel, VoiceConnectionStatus, EndBehaviorType } = require('@discordjs/voice');
+const { CabecalhoRtp, RecepcaoMusical, metricasDiscord } = require('./recepcao');
 const { AMOSTRAS } = require('./mixer');
 
 function conectarDiscord(local, mixer, emitir) {
@@ -23,17 +24,30 @@ function conectarDiscord(local, mixer, emitir) {
     if (!encerrada) emitir('falha');
   }
   conexao.on('error', falha);
-  conexao.on(VoiceConnectionStatus.Ready, () => emitir('pronto'));
+  const cabecalho = new CabecalhoRtp(conexao.receiver.ssrcMap);
+  const metricas = metricasDiscord();
+  conexao.on(VoiceConnectionStatus.Ready, (_, estado) => {
+    const rede = estado.networking.state;
+    cabecalho.conectar('udp' in rede ? rede.udp : null);
+    emitir('pronto');
+  });
   conexao.on(VoiceConnectionStatus.Disconnected, falha);
   conexao.on(VoiceConnectionStatus.Destroyed, falha);
 
   function ouvir(id) {
     if (encerrada || entradas.has(id) || !mixer.permite(chave, id)) return;
-    const decoder = new Opus(48000, 1, Opus.Application.VOIP);
+    const bot = mixer.destinos.get(chave).get(id).bot;
+    const decoder = new Opus(48000, 1, bot ? Opus.Application.AUDIO : Opus.Application.VOIP);
+    const musica = bot ? new RecepcaoMusical(decoder, pcm => mixer.receber(chave, id, pcm), metricas) : null;
     const entrada = conexao.receiver.subscribe(id, { end: { behavior: EndBehaviorType.Manual } });
     entradas.set(id, entrada);
     entrada.on('data', pacote => {
       if (!mixer.permite(chave, id)) return;
+      if (musica) {
+        const rtp = cabecalho.atual;
+        musica.receber(pacote, rtp?.id === id ? rtp : null);
+        return;
+      }
       try {
         const dados = decoder.decode(pacote);
         mixer.receber(chave, id, new Int16Array(dados.buffer, dados.byteOffset, dados.length / 2));
@@ -41,15 +55,21 @@ function conectarDiscord(local, mixer, emitir) {
         return;
       }
     });
-    entrada.on('error', () => entrada.destroy());
+    entrada.on('error', () => {
+      if (bot) metricas.erros++;
+      entrada.destroy();
+    });
     entrada.once('close', () => {
       if (entradas.get(id) === entrada) entradas.delete(id);
+      musica?.limpar();
       decoder.delete();
+      if (!encerrada && mixer.permite(chave, id)) setTimeout(() => ouvir(id), 100).unref();
     });
   }
 
   conexao.receiver.speaking.on('start', ouvir);
   return {
+    metricas,
     sinal(tipo, dados) {
       if (tipo === 'estado') adaptador.onVoiceStateUpdate(dados);
       if (tipo === 'servidor') adaptador.onVoiceServerUpdate(dados);
@@ -69,6 +89,7 @@ function conectarDiscord(local, mixer, emitir) {
     },
     fechar() {
       encerrada = true;
+      cabecalho.conectar(null);
       for (const entrada of entradas.values()) entrada.destroy();
       encoder.delete();
       if (conexao.state.status !== VoiceConnectionStatus.Destroyed) conexao.destroy();

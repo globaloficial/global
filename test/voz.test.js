@@ -246,3 +246,85 @@ test('o Fluxer preserva a sequência de música mesmo com envio preso por um seg
   await Promise.all(tarefas);
   assert.deepEqual(enviados, blocos);
 });
+
+test('ajusta o ritmo da música quando só chegam cinco de cada seis blocos', () => {
+  const mixer = new Mixer();
+  mixer.configurar(canais, 100, 100);
+  const tom = Int16Array.from(amostras(0), (_, i) => Math.round(9000 * Math.sin(i * Math.PI / 48)));
+  let tocados = 0;
+  for (let t = 0; t < 3000; t++) {
+    if (t % 6 !== 5) mixer.receber(b.chave, '2', tom);
+    mixer.ciclo(1000 + t * 20, (destino, pcm) => {
+      if (destino !== a.chave) return;
+      assert.equal(t, tocados++ + 100);
+      assert.equal(pcm[480], 0);
+      assert.ok(pcm[504] > 8900);
+    });
+  }
+  assert.equal(tocados, 2900);
+});
+
+test('ordena a música do Discord na virada da sequência RTP e ignora duplicatas', () => {
+  const { EventEmitter } = require('node:events');
+  const { CabecalhoRtp, RecepcaoMusical, metricasDiscord } = require('../src/services/call/audio/recepcao');
+  const udp = new EventEmitter();
+  const cabecalho = new CabecalhoRtp(new Map([[42, { userId: '2' }]]));
+  const ordem = [];
+  const metricas = metricasDiscord();
+  const decoder = { decode: pacote => Buffer.from(amostras(pacote[0]).buffer) };
+  const entrada = new RecepcaoMusical(decoder, pcm => ordem.push(pcm[0]), metricas);
+  udp.on('message', pacote => {
+    assert.equal(cabecalho.atual.id, '2');
+    entrada.receber(pacote.subarray(12), cabecalho.atual);
+  });
+  cabecalho.conectar(udp);
+  for (const i of [0, 2, 2, 1, 3, 1]) {
+    const pacote = Buffer.alloc(13);
+    pacote[0] = 128;
+    pacote[1] = 120;
+    pacote.writeUInt16BE((65535 + i) & 65535, 2);
+    pacote.writeUInt32BE(((i - 1) * AMOSTRAS) >>> 0, 4);
+    pacote.writeUInt32BE(42, 8);
+    pacote[12] = i;
+    udp.emit('message', pacote);
+    assert.equal(cabecalho.atual, null);
+  }
+  cabecalho.conectar(null);
+  assert.equal(udp.listenerCount('message'), 1);
+  assert.deepEqual(ordem, [0, 1, 2, 3]);
+  assert.equal(metricas.perdidos, 0);
+  assert.equal(metricas.compensadas, 0);
+});
+
+test('compensa perdas recorrentes de pacotes Opus estéreo sem esvaziar a fila', () => {
+  const Opus = require('opusscript');
+  const { RecepcaoMusical, metricasDiscord } = require('../src/services/call/audio/recepcao');
+  const encoder = new Opus(48000, 2, Opus.Application.AUDIO);
+  const decoder = new Opus(48000, 1, Opus.Application.AUDIO);
+  const mixer = new Mixer();
+  mixer.configurar(canais, 100, 100);
+  const metricas = metricasDiscord();
+  const entrada = new RecepcaoMusical(decoder, pcm => mixer.receber(b.chave, '2', pcm), metricas);
+  const tom = Int16Array.from({ length: 1920 }, (_, i) => Math.round(9000 * Math.sin((i >> 1) * Math.PI / 48)));
+  const pacote = encoder.encode(Buffer.from(tom.buffer), AMOSTRAS);
+  let blocos = 0;
+  try {
+    for (let t = 0; t < 3100; t++) {
+      if (t < 3000 && t % 6 !== 4) entrada.receber(pacote, { ssrc: 1, sequencia: t, tempo: t * AMOSTRAS });
+      if (t === 3000) entrada.drenar(true);
+      mixer.ciclo(1000 + t * 20, (destino, pcm) => {
+        if (destino !== a.chave) return;
+        assert.equal(t, 100 + blocos++);
+        assert.ok(pcm.some(x => Math.abs(x) > 100));
+      });
+    }
+    assert.equal(metricas.perdidos, 500);
+    assert.equal(metricas.compensadas, 500 * AMOSTRAS);
+    assert.equal(metricas.erros, 0);
+    assert.equal(blocos, 3000);
+  } finally {
+    entrada.limpar();
+    encoder.delete();
+    decoder.delete();
+  }
+});
