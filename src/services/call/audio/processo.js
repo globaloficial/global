@@ -41,15 +41,15 @@ function processar() {
   if (Date.now() - pulso > 6000) process.exit(1);
   const ativos = mixer.ciclo(Date.now(), (chave, pcm) => {
     try { canais.get(chave)?.enviar(pcm); } catch { avisar(chave, 'falha'); }
-  });
+  }, chave => canais.get(chave)?.silenciar?.());
   const assinatura = ativos.join(',');
   if (anteriores !== assinatura) {
     anteriores = assinatura;
     avisar('', 'fala', ativos);
   }
   const agora = performance.now();
-  proximo = Math.max(proximo + 20, agora + 1);
-  setTimeout(processar, Math.round(proximo - agora));
+  proximo = Math.max(proximo + 20, agora - 40);
+  setTimeout(processar, Math.max(10, Math.round(proximo - agora)));
 }
 processar();
 process.on('disconnect', () => process.exit(0));

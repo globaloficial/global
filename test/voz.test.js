@@ -24,7 +24,7 @@ test('mistura falas simultâneas sem retornar a voz local e separa o volume musi
   assert.deepEqual(falando, ['discord:1/1', 'fluxer:2/2']);
   assert.deepEqual(recebidos.get(a.chave), amostras(800));
   assert.deepEqual(recebidos.get(b.chave), amostras(750));
-  assert.deepEqual(recebidos.get(c.chave), amostras(Math.round(1550 / Math.sqrt(2))));
+  assert.deepEqual(recebidos.get(c.chave), amostras(1550));
   assert.deepEqual(mixer.ciclo(1500, assert.fail), []);
 });
 
@@ -130,4 +130,51 @@ test('reproduz 15 segundos em rajadas de cinco pacotes sem perder blocos', () =>
     });
   }
   assert.deepEqual(blocos, Array.from({ length: 750 }, (_, i) => i + 1));
+});
+
+test('mantém 30 segundos de música em rajadas de 12 blocos sem atrasar a fala', () => {
+  const mixer = new Mixer();
+  mixer.configurar(canais, 100, 100);
+  const musica = [];
+  const voz = [];
+  for (let t = 0; t < 1512; t++) {
+    if (t < 1500 && t % 12 === 0) {
+      for (let j = 0; j < 12; j++) mixer.receber(b.chave, '2', amostras(1000 + t + j));
+    }
+    if (t < 1500) mixer.receber(a.chave, '1', amostras(4000));
+    mixer.ciclo(1000 + t * 20, (destino, som) => {
+      if (destino === a.chave) musica.push(som[480]);
+      if (destino === b.chave && som[480]) voz.push(t);
+      if (destino === c.chave && t >= 12 && t < 1504) assert.equal(som[480], 5000 + t - 12);
+    });
+  }
+  assert.deepEqual(musica, Array.from({ length: 1500 }, (_, i) => 1000 + i));
+  assert.deepEqual(voz, Array.from({ length: 1500 }, (_, i) => 4 + i));
+});
+
+test('limita picos só no destino com sobrecarga e recupera o ganho aos poucos', () => {
+  const mixer = new Mixer(0);
+  mixer.configurar(canais, 100, 100);
+  mixer.receber(a.chave, '1', amostras(30000));
+  mixer.receber(b.chave, '2', amostras(30000));
+  const saidas = new Map();
+  const receber = (destino, som) => saidas.set(destino, som);
+  mixer.ciclo(1000, receber);
+  assert.equal(saidas.get(c.chave)[0], 31000);
+  assert.equal(saidas.get(b.chave)[0], 30000);
+  mixer.receber(a.chave, '1', amostras(10000));
+  mixer.ciclo(1020, receber);
+  const som = saidas.get(c.chave);
+  assert.ok(som[0] < som[959] && som[959] < 10000);
+});
+
+test('sinaliza o fim da transmissão uma única vez após o silêncio', () => {
+  const mixer = new Mixer(0);
+  mixer.configurar(canais, 100, 100);
+  mixer.receber(a.chave, '1', amostras(1200));
+  const encerrados = [];
+  for (let t = 0; t < 20; t++) {
+    mixer.ciclo(1000 + t * 20, () => {}, destino => encerrados.push([destino, t]));
+  }
+  assert.deepEqual(encerrados, [[b.chave, 11], [c.chave, 11]]);
 });
