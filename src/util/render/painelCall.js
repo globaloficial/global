@@ -49,11 +49,11 @@ function indicador(ctx, x, y, falando, mudo) {
 }
 
 function cabecalho(ctx, dados, logo) {
-  const { dono, status, duracao, volume, musica, pagina } = dados;
+  const { codigo, dono, status, duracao, volume, musica, pagina } = dados;
   caixa(ctx, 42, 42, 60, 60, 30, COR.azul);
   if (logo) ctx.drawImage(logo, 50, 50, 44, 44);
   escrever(ctx, 'Conexão de voz', 120, 76, 46, FONTE_TITULO);
-  escrever(ctx, status === 'Encerrada' ? 'Sala encerrada' : 'Discord e Fluxer', 121, 107, 21, FONTE_MEDIA, COR.mudo);
+  escrever(ctx, status === 'Encerrada' ? 'Sala encerrada' : 'Sala ' + codigo, 121, 107, 21, FONTE_MEDIA, COR.mudo);
   const ativa = ['Conectada', 'Reconectando'].includes(status);
   const cor = ativa ? COR.azul : COR.mudo;
   caixa(ctx, 820, 48, 218, 48, 24, ativa ? '#edf1ff' : COR.fundo2);

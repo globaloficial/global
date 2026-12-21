@@ -1,26 +1,118 @@
 const AMOSTRAS = 960;
+const PICO = 31000;
+
+class Fonte {
+  fila = [];
+  parcial = new Int16Array(AMOSTRAS);
+  pos = 0;
+  ultimo = 0;
+  faltas = 0;
+  cauda = 0;
+
+  constructor(origem, usuario, bot, espera) {
+    this.origem = origem;
+    this.usuario = usuario;
+    this.bot = bot;
+    this.reserva = bot ? espera * 3 : espera;
+    this.espera = this.reserva;
+    this.limite = Math.max(6, espera * 3, this.reserva * 2 + 2);
+  }
+
+  receber(pcm) {
+    let i = 0;
+    while (i < pcm.length) {
+      const n = Math.min(AMOSTRAS - this.pos, pcm.length - i);
+      this.parcial.set(pcm.subarray(i, i + n), this.pos);
+      i += n;
+      this.pos += n;
+      if (this.pos === AMOSTRAS) {
+        if (this.fila.length >= this.limite) this.fila.shift();
+        this.fila.push(this.parcial);
+        this.parcial = new Int16Array(AMOSTRAS);
+        this.pos = 0;
+      }
+    }
+  }
+
+  ler(agora) {
+    if (!this.fila.length) {
+      this.faltas++;
+      if (this.faltas === 5) {
+        this.espera = this.reserva;
+        this.pos = 0;
+      }
+      if (this.faltas !== 1 || !this.cauda || !this.reserva) return null;
+      const fim = new Int16Array(AMOSTRAS);
+      for (let i = 0; i < 240; i++) fim[i] = this.cauda * (1 - i / 240);
+      return fim;
+    }
+    if (this.espera > 0) {
+      this.espera--;
+      return null;
+    }
+    const pcm = this.fila.shift();
+    if (this.faltas && this.reserva) {
+      for (let i = 0; i < 120; i++) pcm[i] *= i / 120;
+    }
+    this.faltas = 0;
+    this.cauda = pcm[AMOSTRAS - 1];
+    let pico = 0;
+    for (let i = 0; i < pcm.length && pico <= 110; i++) pico = Math.max(pico, Math.abs(pcm[i]));
+    if (pico > 110) this.ultimo = agora;
+    return pico ? pcm : null;
+  }
+}
+
+class Saida {
+  soma = new Float32Array(AMOSTRAS);
+  ganho = 1;
+  ultima = 0;
+
+  misturar(entradas, destino, agora) {
+    const soma = this.soma;
+    soma.fill(0);
+    let recebeu = false;
+    for (const e of entradas) {
+      if (e.origem === destino) continue;
+      recebeu = true;
+      for (let i = 0; i < AMOSTRAS; i++) soma[i] += e.pcm[i] * e.ganho;
+    }
+    if (recebeu) this.ultima = agora;
+    else if (!this.ultima || agora - this.ultima > 200) return null;
+
+    let pico = 0;
+    for (let i = 0; i < AMOSTRAS; i++) pico = Math.max(pico, Math.abs(soma[i]));
+    const alvo = pico > PICO ? PICO / pico : 1;
+    const inicio = Math.min(this.ganho, alvo);
+    this.ganho = inicio + (alvo - inicio) * 0.12;
+    const passo = (this.ganho - inicio) / AMOSTRAS;
+    const pcm = new Int16Array(AMOSTRAS);
+    for (let i = 0; i < AMOSTRAS; i++) pcm[i] = Math.round(soma[i] * (inicio + passo * i));
+    return pcm;
+  }
+}
 
 class Mixer {
   fontes = new Map();
   destinos = new Map();
-  ultimasSaidas = new Map();
+  saidas = new Map();
 
   constructor(espera = 4) {
     this.espera = espera;
-    this.limite = Math.max(6, espera * 3);
   }
 
   configurar(canais, volume, musica) {
     this.destinos.clear();
-    if (!canais.length) this.ultimasSaidas.clear();
     for (const { chave, usuarios } of canais) {
-      const ganhos = new Map();
-      for (const { id, bot } of usuarios) ganhos.set(id, (bot ? musica : volume) / 100);
-      this.destinos.set(chave, ganhos);
+      const entradas = new Map();
+      for (const { id, bot } of usuarios) entradas.set(id, { bot: !!bot, ganho: (bot ? musica : volume) / 100 });
+      this.destinos.set(chave, entradas);
     }
     for (const [id, fonte] of this.fontes) {
-      if (!this.permite(fonte.origem, fonte.usuario)) this.fontes.delete(id);
+      const entrada = this.destinos.get(fonte.origem)?.get(fonte.usuario);
+      if (!entrada || entrada.bot !== fonte.bot) this.fontes.delete(id);
     }
+    for (const chave of this.saidas.keys()) if (!this.destinos.has(chave)) this.saidas.delete(chave);
   }
 
   permite(origem, usuario) {
@@ -28,68 +120,38 @@ class Mixer {
   }
 
   receber(origem, usuario, pcm) {
-    if (!this.permite(origem, usuario)) return;
+    const entrada = this.destinos.get(origem)?.get(usuario);
+    if (!entrada) return;
     const id = origem + '/' + usuario;
     let fonte = this.fontes.get(id);
     if (!fonte) {
-      fonte = { origem, usuario, fila: [], parcial: new Int16Array(AMOSTRAS), pos: 0, ultimo: 0, espera: this.espera, faltas: 0, cauda: 0 };
+      fonte = new Fonte(origem, usuario, entrada.bot, this.espera);
       this.fontes.set(id, fonte);
     }
-    let i = 0;
-    while (i < pcm.length) {
-      const n = Math.min(AMOSTRAS - fonte.pos, pcm.length - i);
-      fonte.parcial.set(pcm.subarray(i, i + n), fonte.pos);
-      i += n;
-      fonte.pos += n;
-      if (fonte.pos === AMOSTRAS) {
-        if (fonte.fila.length >= this.limite) fonte.fila.shift();
-        fonte.fila.push(fonte.parcial);
-        fonte.parcial = new Int16Array(AMOSTRAS);
-        fonte.pos = 0;
-      }
-    }
+    fonte.receber(pcm);
   }
 
-  ciclo(agora, enviar) {
+  ciclo(agora, enviar, silenciar = null) {
     const entradas = [];
     const falando = [];
     for (const [id, f] of this.fontes) {
-      const ganho = this.destinos.get(f.origem).get(f.usuario);
-      if (!f.fila.length) {
-        f.faltas++;
-        if (f.faltas === 1 && f.cauda && this.espera) {
-          const pcm = new Int16Array(AMOSTRAS);
-          for (let i = 0; i < 240; i++) pcm[i] = f.cauda * (1 - i / 240);
-          entradas.push({ origem: f.origem, ganho, pcm, audivel: false });
-        }
-        if (f.faltas >= 5) f.espera = this.espera;
-      } else if (f.espera > 0) f.espera--;
-      else {
-        const pcm = f.fila.shift();
-        const audivel = pcm.some(x => Math.abs(x) > 110);
-        if (audivel) f.ultimo = agora;
-        if (f.faltas && this.espera) {
-          for (let i = 0; i < 120; i++) pcm[i] *= i / 120;
-        }
-        f.faltas = 0;
-        f.cauda = pcm[AMOSTRAS - 1];
-        entradas.push({ origem: f.origem, ganho, pcm, audivel });
-      }
+      const pcm = f.ler(agora);
+      if (pcm) entradas.push({ origem: f.origem, ganho: this.destinos.get(f.origem).get(f.usuario).ganho, pcm });
       if (f.ultimo && agora - f.ultimo < 450) falando.push(id);
     }
     for (const destino of this.destinos.keys()) {
-      const outras = entradas.filter(e => e.origem !== destino);
-      if (outras.length) this.ultimasSaidas.set(destino, agora);
-      else if (!this.ultimasSaidas.has(destino) || agora - this.ultimasSaidas.get(destino) > 200) continue;
-      const saida = new Int16Array(AMOSTRAS);
-      const escala = 1 / Math.sqrt(Math.max(1, outras.filter(e => e.audivel).length));
-      for (const e of outras) e.ganhoFinal = e.ganho * escala;
-      for (let i = 0; i < AMOSTRAS; i++) {
-        let soma = 0;
-        for (const e of outras) soma += e.pcm[i] * e.ganhoFinal;
-        saida[i] = Math.max(-32768, Math.min(32767, Math.round(soma)));
+      let saida = this.saidas.get(destino);
+      if (!saida) {
+        if (!entradas.some(e => e.origem !== destino)) continue;
+        saida = new Saida();
+        this.saidas.set(destino, saida);
       }
-      enviar(destino, saida);
+      const pcm = saida.misturar(entradas, destino, agora);
+      if (pcm) enviar(destino, pcm);
+      else {
+        this.saidas.delete(destino);
+        silenciar?.(destino);
+      }
     }
     return falando;
   }
