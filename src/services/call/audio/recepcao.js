@@ -1,3 +1,5 @@
+const { HistoricoMusical, quadroPerdido } = require('./compensacao');
+
 class CabecalhoRtp {
   atual = null;
   udp = null;
@@ -30,18 +32,20 @@ class CabecalhoRtp {
 }
 
 function metricasDiscord() {
-  return { amostras: 0, compensadas: 0, erros: 0, perdidos: 0, semRtp: 0 };
+  return { pacotes: 0, amostras: 0, cadencia: 0, compensadas: 0, erros: 0, perdidos: 0, semRtp: 0 };
 }
 
 const distancia = (a, b) => (a - b) & 65535;
 
 class RecepcaoMusical {
+  historico = new HistoricoMusical();
   pendentes = new Map();
   proximo = null;
   tempo = null;
   ssrc = null;
   timer = null;
   ultimo = 0;
+  erroAnterior = false;
 
   constructor(decoder, entregar, metricas) {
     this.decoder = decoder;
@@ -53,11 +57,12 @@ class RecepcaoMusical {
     clearTimeout(this.timer);
     this.timer = null;
     this.pendentes.clear();
+    this.historico.limpar();
     this.proximo = this.tempo = null;
+    this.erroAnterior = false;
   }
 
-  receber(pacote, rtp) {
-    const agora = performance.now();
+  receber(pacote, rtp, agora = performance.now()) {
     if (!rtp || rtp.ssrc !== this.ssrc || agora - this.ultimo > 1000) {
       if (!rtp) this.drenar(true);
       this.limpar();
@@ -78,8 +83,9 @@ class RecepcaoMusical {
 
   drenar(forcar) {
     while (this.pendentes.size) {
-      if (!this.pendentes.has(this.proximo)) {
-        if (!forcar && this.pendentes.size < 6) break;
+      const perda = !this.pendentes.has(this.proximo);
+      if (perda) {
+        if (!forcar && this.pendentes.size < 16) break;
         let salto = Infinity;
         for (const seq of this.pendentes.keys()) salto = Math.min(salto, distancia(seq, this.proximo));
         this.metricas.perdidos += salto;
@@ -88,7 +94,7 @@ class RecepcaoMusical {
       const { pacote, tempo } = this.pendentes.get(this.proximo);
       this.pendentes.delete(this.proximo);
       this.proximo = (this.proximo + 1) & 65535;
-      this.decodificar(pacote, tempo);
+      this.decodificar(pacote, tempo, perda);
     }
     if (!this.pendentes.size) {
       clearTimeout(this.timer);
@@ -97,32 +103,47 @@ class RecepcaoMusical {
       this.timer = setTimeout(() => {
         this.timer = null;
         this.drenar(true);
-      }, 100);
+      }, 320);
     }
   }
 
-  decodificar(pacote, tempo) {
+  decodificar(pacote, tempo, perda = false) {
     const falta = this.tempo == null || tempo == null ? 0 : (tempo - this.tempo) >>> 0;
-    if (falta > 0 && falta <= 2880 && falta % 120 === 0) {
+    let trecho;
+    if ((perda || this.erroAnterior) && falta > 0 && falta <= 2880 && falta % 120 === 0) {
       try {
-        const plc = this.decoder.decode(Buffer.alloc(0));
-        const n = Math.min(falta, plc.byteLength / 2);
-        this.entregar(new Int16Array(plc.buffer, plc.byteOffset, n));
-        this.metricas.compensadas += n;
+        const plc = this.decoder.decode(quadroPerdido(falta));
+        trecho = new Int16Array(plc.buffer, plc.byteOffset, plc.length / 2);
+        this.metricas.compensadas += trecho.length;
       } catch {
         this.metricas.erros++;
       }
-    }
+    } else if (falta > 2880) this.historico.limpar();
+    let dados;
     try {
-      const dados = this.decoder.decode(pacote);
-      const pcm = new Int16Array(dados.buffer, dados.byteOffset, dados.length / 2);
-      this.tempo = tempo == null ? null : (tempo + pcm.length) >>> 0;
-      this.metricas.amostras += pcm.length;
-      this.entregar(pcm);
+      dados = this.decoder.decode(pacote);
     } catch {
       this.metricas.erros++;
       this.tempo = tempo;
+      this.erroAnterior = true;
+      if (trecho) this.entregar(trecho);
+      this.historico.limpar();
+      return;
     }
+    const pcm = new Int16Array(dados.buffer, dados.byteOffset, dados.length / 2);
+    this.tempo = tempo == null ? null : (tempo + pcm.length) >>> 0;
+    this.erroAnterior = false;
+    this.metricas.pacotes++;
+    this.metricas.amostras += pcm.length;
+    if (trecho) {
+      this.historico.reparar(trecho, pcm);
+      this.entregar(trecho);
+      this.historico.guardar(trecho);
+      this.historico.saldo -= trecho.length;
+    }
+    const saida = this.historico.ajustar(pcm, trecho || perda ? 0 : falta, this.ultimo);
+    this.metricas.cadencia += saida.length - pcm.length;
+    this.entregar(saida);
   }
 }
 

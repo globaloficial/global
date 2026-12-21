@@ -30,7 +30,7 @@ class FilaAudio {
       this.descartados++;
     }
     this.pendentes.push(pcm);
-    if (this.iniciando && musica && this.pendentes.length < 11) return;
+    if (this.iniciando && musica && this.pendentes.length < 21) return;
     this.iniciando = false;
     if (this.enviando) return;
     this.enviando = true;
@@ -48,7 +48,7 @@ class FilaAudio {
 function conectarFluxer(local, mixer, emitir) {
   const { chave } = local;
   const sala = new Room();
-  const fonte = new AudioSource(48000, 1, 600);
+  const fonte = new AudioSource(48000, 1, 1000);
   const trilha = LocalAudioTrack.createAudioTrack('Global', fonte);
   const leitores = new Map();
   const pedidos = new Set();

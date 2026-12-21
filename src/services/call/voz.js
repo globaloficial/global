@@ -35,7 +35,8 @@ class Voz {
         log.warn('CALL', 'Último minuto de áudio | interrupções de bots=' + dados.interrupcoes +
           ' | descartes de bots=' + dados.entrada + ' | descartes no Fluxer=' + dados.saida +
           ' | atraso máximo do processo=' + dados.maiorAtraso + 'ms | Discord recebido=' +
-          Math.round(dados.discord.amostras / 48) + 'ms | lacunas RTP=' + dados.discord.perdidos +
+          Math.round(dados.discord.amostras / 48) + 'ms | pacotes=' + dados.discord.pacotes +
+          ' | cadência=' + Math.round(dados.discord.cadencia / 48) + 'ms | lacunas RTP=' + dados.discord.perdidos +
           ' | sem sequência=' + dados.discord.semRtp +
           ' | erros de recepção=' + dados.discord.erros + ' | compensação Opus=' +
           Math.round(dados.discord.compensadas / 48) + 'ms | ajuste de ritmo=' + Math.round(dados.estendidas / 48) + 'ms');
