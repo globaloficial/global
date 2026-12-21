@@ -1,6 +1,6 @@
 # Política de Privacidade do Global
 
-Última atualização: 20 de dezembro de 2026.
+Última atualização: 21 de dezembro de 2026.
 
 O Global é um bot do [Fluxer](https://fluxer.app) criado para o público brasileiro. Ele conecta comunidades em um chat global: o que alguém escreve no canal conectado de um servidor é retransmitido para os canais conectados dos outros servidores.
 
@@ -19,10 +19,20 @@ O Global é um bot do [Fluxer](https://fluxer.app) criado para o público brasil
 | Perfil do usuário: ID, selos (badges), selo escolhido e se é da equipe | Mostrar selos e o perfil | Até o usuário pedir a exclusão |
 | Configuração do servidor: ID do servidor, ID do canal conectado, pausa, filtros, cor, ícone, modo de envio, dados do webhook e identificadores do painel de configuração | Fazer o chat global funcionar naquele servidor | Até a exclusão ser pedida pelo servidor |
 | Bloqueios: ID do usuário ou do servidor, motivo, quem bloqueou e quando | Moderação do chat global | Até o bloqueio ser removido ou a exclusão ser pedida |
+| Salas de voz, código, início, canais, servidores, IDs de painéis, dados do dono, volumes, bloqueios e opção de áudio dos bots | Manter a sala e recuperar a conexão após reinícios | Até o encerramento da sala |
+| Autorização de voz, plataforma, ID da conta, texto do aviso, data, hora e ID da mensagem do painel | Aplicar a escolha da conta em todas as salas e registrar a autorização | Até a revogação |
 | Registros (logs) do bot: nome de usuário, ID, nome e ID do servidor, IDs de canal, comandos usados, erros e horários. Os logs não guardam o texto das mensagens | Corrigir erros e investigar abusos | 30 dias, depois apagados automaticamente |
 | Denúncias feitas com `g.report`: conteúdo da mensagem denunciada, link da mídia, motivo, ID de quem denunciou e do denunciado | Moderação | Ficam no canal privado da equipe e são apagadas em até 90 dias |
 
-O bot lê os comandos (prefixo `g.`) e as mensagens do canal conectado. Ele não lê mensagens privadas e não processa as mensagens dos outros canais além de verificar se são comandos.
+O bot lê os comandos (prefixo `g.`) e as mensagens do canal conectado. Ele não lê mensagens privadas e não processa as mensagens dos outros canais além de verificar se são comandos ou respostas a uma seleção de canal ou a um controle da sala de voz.
+
+## Salas de voz
+
+Quem estiver no canal pode ouvir o áudio dos outros servidores conectados. O Global anuncia os destinos no chat do canal. O painel mostra o dono, os servidores e a quantidade de participantes. Quem não compartilha o perfil aparece como ouvinte na lista.
+
+Ao clicar em **Permitir em todas** no Discord ou reagir com o ícone de confirmação no Fluxer, você autoriza o Global a transmitir sua voz, nome, avatar e indicação de fala a todos os servidores do Discord e do Fluxer conectados às salas em que participar. Isso inclui novas chamadas e servidores que entrarem depois. A escolha vale apenas para a conta da plataforma em que você autorizou. Para interromper o compartilhamento e apagar a autorização, use **Revogar** no Discord, a reação de fechar no Fluxer ou `g.call revogar` mesmo fora da chamada. O dono continua identificado enquanto estiver nessa função.
+
+O Global processa o áudio em memória para retransmissão em tempo real, sem gravar as conversas. O áudio de todos os outros bots no canal, inclusive de bots que não tocam música, é retransmitido automaticamente. O dono pode desligá-lo para a sala com `g.call musica off`. Avisos, mensagens e imagens do painel ficam sujeitos às regras das plataformas e dos servidores.
 
 ## Arquivos, imagens e figurinhas
 
@@ -44,7 +54,8 @@ O chat global é compartilhado entre comunidades que podem ter menores de idade.
 
 ## Com quem compartilhamos
 
-- Com os outros servidores conectados, no Fluxer, no Discord ou no Stoat: apenas as mensagens do chat global, com nome, avatar e nome/ícone do servidor de origem, como o próprio chat já exige.
+- Nas salas de voz do Discord e do Fluxer, compartilhamos os dados descritos acima com os servidores da sala.
+- No chat global do Fluxer, Discord ou Stoat, compartilhamos as mensagens do chat global, com nome, avatar e nome/ícone do servidor de origem, como o próprio chat já exige.
 - Com o serviço de verificação NSFW descrito acima.
 - Não vendemos dados e não os usamos para publicidade.
 - O banco de dados do bot fica em um servidor controlado pelo operador.

@@ -43,6 +43,7 @@ async function tratarComandoSlash(interacao) {
 
 async function tratarInteracao(interacao) {
   try {
+    if (interacao.customId?.startsWith('call:')) return await require('../../services/call/interacoes').interacaoDiscord(interacao);
     if (interacao.isChatInputCommand()) return await tratarComandoSlash(interacao);
     if (interacao.isButton() || interacao.isModalSubmit()) return await tratarComponente(interacao);
   } catch (e) {

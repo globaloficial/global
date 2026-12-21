@@ -36,6 +36,7 @@ async function aoCriarMensagem(raw) {
     return;
   }
 
+  if (await require('../../services/call/interacoes').resposta(message)) return;
   if (await tratarRespostaEnquete(message)) return;
 
   if (await tratarComando(message, conteudo, CATEGORIAS)) return;
@@ -65,6 +66,7 @@ function protegido(tag, funcao) {
 }
 
 function registrarEventosDiscord() {
+  const calls = require('../../services/call/sessoes');
   discordClient.once(Events.ClientReady, protegido('DISCORD', async (cliente) => {
     const conectados = await Guild.countDocuments({ canalId: { $ne: null }, plataforma: 'discord' });
     log.ok('DISCORD', `Conectado como ${cliente.user.tag} (${cliente.user.id}) | ${cliente.guilds.cache.size} servidor(es) | ${conectados} conectado(s) ao global`);
@@ -81,6 +83,7 @@ function registrarEventosDiscord() {
   }));
 
   discordClient.on(Events.GuildDelete, protegido('LIMPEZA', async (guild) => {
+    if (guild?.id && !guild.unavailable) calls.canalRemovido('discord', null, guild.id);
     if (guild.available === false) return;
     await removerConexaoDeGuild(guild.id);
   }));
@@ -98,16 +101,21 @@ function registrarEventosDiscord() {
   }));
 
   discordClient.on(Events.ChannelDelete, protegido('LIMPEZA', async (canal) => {
+    if (canal?.id) calls.canalRemovido('discord', canal.id);
     if (canal && canal.id) await desconectarCanalRemovido(canal.id);
   }));
 
   discordClient.on(Events.MessageCreate, protegido('MSG', aoCriarMensagem));
   discordClient.on(Events.MessageUpdate, protegido('SYNC', aoAtualizarMensagem));
   discordClient.on(Events.MessageDelete, protegido('SYNC', async (msg) => {
+    if (msg?.id) calls.mensagemRemovida('discord', msg.id);
     if (msg && msg.id) await aoApagarOriginal(msg.id);
   }));
   discordClient.on(Events.MessageBulkDelete, protegido('SYNC', async (mensagens) => {
-    for (const id of mensagens.keys()) await aoApagarOriginal(id);
+    for (const id of mensagens.keys()) {
+      calls.mensagemRemovida('discord', id);
+      await aoApagarOriginal(id);
+    }
   }));
   const dadosDaReacao = (reacao, usuario) => ({
     msgId: reacao.message.id,

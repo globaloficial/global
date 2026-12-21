@@ -50,6 +50,7 @@ module.exports = {
       ].join('\n')).join('\n\n');
       await message.reply(texto);
     }
-    await enviarDica(message, 'Acesse o [site](<https://globalbot.site>) do Global para acessar todos os comandos.');
+    const voz = message.plataforma === 'stoat' ? '' : 'Use `g.call ajuda` para conhecer as salas de voz. ';
+    await enviarDica(message, voz + 'Veja os comandos no [site do Global](<https://globalbot.site/comandos>).');
   }
 };

@@ -6,7 +6,7 @@
 <br>
 
 [![Site](https://img.shields.io/badge/site-globalbot.site-0330ef?style=flat-square&labelColor=0B0B0B)](https://globalbot.site)
-[![Node.js](https://img.shields.io/badge/Node.js-20%2B-0330ef?style=flat-square&labelColor=0B0B0B&logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/Node.js-22.12%2B-0330ef?style=flat-square&labelColor=0B0B0B&logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![MongoDB](https://img.shields.io/badge/MongoDB-0330ef?style=flat-square&labelColor=0B0B0B&logo=mongodb&logoColor=white)](https://www.mongodb.com)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-PolyForm%20Noncommercial-0330ef?style=flat-square&labelColor=0B0B0B)](LICENSE)
 
@@ -75,6 +75,21 @@ As mensagens ficam só dentro da ponte.
 
 <sub>Até 10 servidores por ponte. Um canal não pode estar no chat global e em uma ponte ao mesmo tempo.</sub>
 
+## Salas de voz em beta
+
+Entre em um canal de voz do Discord ou do Fluxer, use `g.call criar` e indique o canal. Passe o código do painel a quem vai conectar o outro servidor com `g.call entrar <código>`. Qualquer membro com acesso ao canal pode conectar o servidor. Quem está nele pode ouvir a sala.
+
+Para compartilhar voz, nome e avatar, clique em **Permitir em todas** no Discord ou use a reação de confirmação no Fluxer. A escolha fica salva por conta de cada plataforma e inclui chamadas futuras e novos servidores, mesmo depois de reiniciar o Global. Sem essa escolha, você pode ouvir. Para parar em todas as salas, use **Revogar**, a reação de fechar ou `g.call revogar` mesmo fora da call.
+
+- `g.call info` abre o painel. O dono controla a pausa, os volumes e o encerramento por botões e formulários no Discord ou por reações e respostas no Fluxer.
+- `g.call listar` mostra os servidores. Veja como transferir a sala, remover ou bloquear servidores em `g.call gerenciar`. Administradores podem desconectar o próprio servidor com `g.call sair`.
+- O Global retransmite o áudio de todos os outros bots de voz, inclusive bots que não tocam música. O dono pode desligar esse áudio na sala com `g.call musica off` e religar com `g.call musica on`. O volume dos bots é independente do volume das pessoas.
+- O beta aceita três salas simultâneas, uma por servidor, até cinco servidores por sala e 20 pessoas. Acima disso o áudio pausa. Após cinco minutos sem pessoas, a sala é encerrada.
+
+O Global precisa ver o canal, conectar, falar, enviar mensagens e anexos e ler o histórico. No Fluxer, permita adicionar reações e gerenciar mensagens para limpar os controles. Use uma instância do bot com MongoDB, suporte a processos filhos, módulos nativos e tráfego de voz. A reinicialização tenta recuperar os painéis e as configurações. A ponte transmite áudio, sem vídeo ou compartilhamento de tela. Canais do Fluxer que exigem chave E2EE são incompatíveis.
+
+Antes de liberar, teste em dois servidores privados o áudio nos dois sentidos, a revogação, a pausa, a exclusão do painel e a recuperação após reiniciar o bot.
+
 </div>
 
 ---
@@ -110,7 +125,7 @@ No Discord os comandos também existem como slash. É preciso ter a permissão <
 
 <br>
 
-Requer Node.js 20+ ou Bun, um MongoDB em execução e o token de um bot do Fluxer.
+Requer Node.js 22.12+ ou Bun, um MongoDB em execução e o token de um bot do Fluxer.
 
 </div>
 

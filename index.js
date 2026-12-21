@@ -71,6 +71,7 @@ async function main(token) {
   iniciarApiPublica();
   await iniciarDiscord();
   await iniciarStoat();
+  await require('./src/services/call/sessoes').iniciar().catch(() => log.warn('CALL', 'Salas indisponíveis. Verifique a coleção de chamadas.'));
 }
 
 process.on('unhandledRejection', (e) => log.error('PROCESSO', 'Promise rejeitada sem tratamento', e));
@@ -78,6 +79,7 @@ process.on('uncaughtException', (e) => log.error('PROCESSO', 'Exceção não cap
 
 async function encerrar(sinal) {
   log.info('BOT', `Recebido ${sinal}, encerrando...`);
+  await require('./src/services/call/sessoes').parar();
   if (pararDiscord) await pararDiscord();
   if (pararStoat) await pararStoat();
   try {
