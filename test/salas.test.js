@@ -50,6 +50,15 @@ function servidor(plataforma, guildId, canalId, usuarioId) {
 
 test('criação, entrada, autorização, controles e recuperação sem duplicar a sala', async t => {
   t.mock.method(client.rest, 'patch', async () => ({}));
+  const Registro = require('../src/models/AutorizacaoVoz');
+  const { aviso, autorizado } = require('../src/services/call/autorizacoes');
+  const contas = new Map();
+  t.mock.method(Registro, 'find', () => ({ lean: async () => [...contas.values()] }));
+  t.mock.method(Registro, 'updateOne', async ({ _id }, { $set }) => {
+    await new Registro({ _id, ...$set }).validate();
+    contas.set(_id, { _id, ...$set });
+  });
+  t.mock.method(Registro, 'deleteOne', async ({ _id }) => contas.delete(_id));
   let registro;
   t.mock.method(Call, 'init', async () => {});
   t.mock.method(Call, 'find', () => ({ lean: async () => registro ? [structuredClone(registro)] : [] }));
@@ -74,18 +83,35 @@ test('criação, entrada, autorização, controles e recuperação sem duplicar 
   assert.match(await comando(f, ['entrar', 'INVALIDO', f.channel.id]), /inválido/);
   assert.match(await comando(f, ['entrar', registro.codigo, f.channel.id]), /Conectando/);
   assert.equal(registro.servidores.length, 2);
-  await comando(d, ['permitir']);
-  await comando(f, ['permitir']);
-  assert.equal(sala.voz.saidas.flatMap(s => s.usuarios).length, 2);
-  await comando(f, ['revogar']);
-  assert.equal(sala.voz.saidas[1].usuarios.length, 0);
-  assert.match(await comando(f, ['remover', '111']), /proprietário/);
-  const local = sala.dados.servidores[0];
-  local.mensagemId = 'painel';
+  sala.dados.servidores[0].mensagemId = 'painel';
+  sala.dados.servidores[1].mensagemId = 'painel-f';
   const i = {
     message: { id: 'painel' }, guildId: d.guildId, channelId: d.channel.id, user: d.author,
-    customId: 'call:' + registro.codigo + ':pausar', isModalSubmit: () => false, deferUpdate: async () => {}
+    customId: 'call:' + registro.codigo + ':pausar', isModalSubmit: () => false, deferUpdate: async () => {},
+    deferReply: async () => {}, editReply: async texto => texto, reply: async resposta => resposta.content
   };
+  const aceitar = { ...i, customId: 'call:' + registro.codigo + ':permitir' };
+  assert.match(await interacaoDiscord({ ...aceitar, message: { id: 'antigo' } }), /expirado/);
+  assert.match(await interacaoDiscord({ ...aceitar, user: { id: '999' } }), /Entre/);
+  assert.equal(contas.size, 0);
+  assert.match(await interacaoDiscord(aceitar), /ativado/);
+  const reagir = id => reacao({ msgId: 'painel-f', usuarioId: f.author.id, emoji: { id } });
+  await reagir('1562606683371339777');
+  assert.equal(contas.size, 1);
+  sala.paineis.set('fluxer:222', { mensagem: { content: aviso, removeReaction: async () => {} } });
+  await reagir('1562606683371339777');
+  assert.equal(sala.voz.saidas.flatMap(s => s.usuarios).length, 2);
+  assert.equal(contas.size, 2);
+  await reagir('1562606683371339786');
+  assert.equal(sala.voz.saidas[1].usuarios.length, 0);
+  await reagir('1562606683371339777');
+  sala.paineis.delete('fluxer:222');
+  assert.match(await comando(f, ['musica', 'off']), /proprietário/);
+  await comando(d, ['musica', 'off']);
+  assert.equal(registro.botsAtivos, false);
+  await comando(d, ['musica', 'on']);
+  assert.equal(registro.botsAtivos, true);
+  assert.match(await comando(f, ['remover', '111']), /proprietário/);
   await interacaoDiscord(i);
   assert.equal(registro.pausada, true);
   assert.equal(sala.voz.saidas.length, 0);
@@ -95,7 +121,7 @@ test('criação, entrada, autorização, controles e recuperação sem duplicar 
   assert.equal(volta.status, 'Pausada');
   assert.equal(volta.dados.servidores[0].mensagemId, 'painel');
   assert.equal(sessoes.salas.size, 1);
-  await comando(f, ['permitir']);
+  assert.equal(autorizado('fluxer', f.author.id), true);
   await comando(d, ['transferir', f.author.id]);
   assert.equal(registro.dono.plataforma, 'fluxer');
   volta.dados.servidores[1].mensagemId = 'painel-f';
@@ -107,6 +133,10 @@ test('criação, entrada, autorização, controles e recuperação sem duplicar 
   await comando(f, ['sair', 'confirmar']);
   assert.equal(registro, null);
   assert.equal(sessoes.salas.size, 0);
+  assert.equal(contas.size, 2);
+  await comando(f, ['revogar']);
+  assert.equal(autorizado('fluxer', f.author.id), false);
+  assert.equal(contas.size, 1);
 });
 
 test('painel apagado é reposto e o encerramento remove os controles', async () => {

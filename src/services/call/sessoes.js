@@ -1,8 +1,9 @@
+const autorizacoes = require('./autorizacoes');
 const Call = require('../../models/Call');
 const { log } = require('../../util/logger');
 const { Publicacao, mensagemSegura } = require('./publicacao');
 const { participantes, duracao, MAX_PESSOAS } = require('./sala');
-const { canalLocal } = require('./presenca');
+const { canalLocal, presentes } = require('./presenca');
 const { Voz } = require('./voz');
 
 const salas = new Map();
@@ -40,7 +41,7 @@ function silenciar(sala) {
 async function salvar(sala, dados) {
   const anterior = sala.dados;
   sala.gravando = dados.pausada || dados.servidores.length !== anterior.servidores.length ||
-    dados.botMusica !== anterior.botMusica || anterior.permissoes.some(p => !dados.permissoes.some(n => n.pessoa === p.pessoa));
+    dados.botsAtivos !== anterior.botsAtivos;
   if (sala.gravando) silenciar(sala);
   try {
     const resultado = await Call.replaceOne({ codigo: anterior.codigo }, dados, { runValidators: true });
@@ -68,12 +69,41 @@ function atualizarVoz(sala) {
   sala.humanos = humanos;
 }
 
+function compartilhar(autor, codigo, permitir) {
+  return executar(async () => {
+    if (!permitir) {
+      try {
+        const remocao = autorizacoes.revogar(autor);
+        for (const sala of salas.values()) {
+          const presente = sala.dados.servidores.some(s => s.plataforma === autor.plataforma && sala.humanos.has(s.chave + '/' + autor.id));
+          if (presente) {
+            try { atualizarVoz(sala); } catch { silenciar(sala); }
+          }
+        }
+        await remocao;
+      } catch {
+        return 'A voz foi desativada nesta execução, mas não consegui salvar. Use `g.call revogar` novamente antes do reinício.';
+      }
+      return 'Compartilhamento desativado em todas as calls desta conta.';
+    }
+    const sala = salas.get(codigo);
+    const local = sala?.dados.servidores.find(s => s.chave === autor.plataforma + ':' + autor.guildId);
+    if (!local || local.mensagemId !== autor.mensagemId || !autor.mensagemId) return 'Painel expirado.';
+    const membro = presentes(local).get(autor.id)?.membro;
+    if (!membro || (membro.user || membro).bot) return 'Entre neste canal de voz para autorizar.';
+    await autorizacoes.permitir(autor);
+    atualizarVoz(sala);
+    return 'Compartilhamento ativado em todas as calls desta conta. Use `g.call revogar` para parar.';
+  });
+}
+
 async function avisarEntrada(sala) {
   const { dados, humanos } = sala;
   const nomes = dados.servidores.map(s => s.nome.replace(/[\r\n@*_~<>`]/g, '').slice(0, 55)).join(', ');
   const aviso = [
     `Esta sala conecta **${dados.servidores.length} servidor(es)** e **${humanos.size} participante(s)**. Destinos: ${nomes}.`,
-    '-# Para compartilhar sua voz, nome e avatar com esses servidores, use `g.call permitir` no chat da call. Para parar, use `g.call revogar`.'
+    '-# Quem permitiu compartilha voz, nome e avatar automaticamente com os servidores conectados. Use o painel ou `g.call revogar` para parar.',
+    dados.botsAtivos === false ? '-# Áudio de bots desativado.' : '-# O áudio dos outros bots também é retransmitido.'
   ].join('\n');
   await Promise.all(dados.servidores.map(async local => {
     const canal = await canalLocal(local);
@@ -149,8 +179,6 @@ async function retirar(sala, local, bloquear = false) {
   if (local.chave === dono.plataforma + ':' + dono.guildId || sala.dados.servidores.length === 1) return encerrar(sala);
   const dados = structuredClone(sala.dados);
   dados.servidores = dados.servidores.filter(s => s.chave !== local.chave);
-  dados.permissoes = dados.permissoes.filter(p => !p.pessoa.startsWith(local.chave + '/'));
-  if (dados.botMusica?.startsWith(local.chave + '/')) dados.botMusica = null;
   if (bloquear) dados.bloqueados.push(local.chave);
   await salvar(sala, dados);
   await finalizarPainel(sala, local);
@@ -191,11 +219,11 @@ function ciclo() {
 async function iniciar() {
   if (iniciado) return;
   await Call.init();
-  for (const dados of await Call.find().lean()) {
+  await autorizacoes.carregar();
+  for (const dados of await Call.find({}, { permissoes: 0, botMusica: 0 }).lean()) {
     if (!dados.servidores.length) continue;
     const estado = { ...dados };
-    const bots = (process.env.CALL_BOTS_MUSICA || '').split(',').map(s => s.trim());
-    if (estado.botMusica && !bots.includes(estado.botMusica.replace(/:[^/]+\//, ':'))) estado.botMusica = null;
+    estado.botsAtivos ??= true;
     delete estado._id;
     salas.set(dados.codigo, preparar(estado));
   }
@@ -217,6 +245,6 @@ async function parar() {
 }
 
 module.exports = {
-  salas, porServidor, executar, salvar, preparar, retirar, encerrar, iniciar, parar,
+  salas, compartilhar, porServidor, executar, salvar, preparar, retirar, encerrar, iniciar, parar,
   atualizarVoz, mensagemRemovida, canalRemovido, disponivel: () => iniciado
 };

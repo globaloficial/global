@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Mixer, AMOSTRAS } = require('../src/services/call/audio/mixer');
-const { participantes, autorizar, adicionar, novaSala } = require('../src/services/call/sala');
+const { participantes, adicionar, novaSala } = require('../src/services/call/sala');
 
 const a = { chave: 'discord:1', plataforma: 'discord', guildId: '1', canalId: '10', nome: 'Café' };
 const b = { chave: 'fluxer:2', plataforma: 'fluxer', guildId: '2', canalId: '20', nome: 'Lua' };
@@ -49,28 +49,35 @@ test('recompõe blocos de 10 ms, limita atrasos e limpa voz ao pausar', () => {
   assert.deepEqual(m.ciclo(160, assert.fail), []);
 });
 
-test('somente participantes autorizados e o bot de música escolhido entram no áudio', () => {
-  const sala = novaSala({ id: '1', plataforma: 'discord' });
+test('bots entram automaticamente e a preferência de voz acompanha a conta na mesma plataforma', async t => {
+  const Registro = require('../src/models/AutorizacaoVoz');
+  const { permitir, revogar } = require('../src/services/call/autorizacoes');
+  t.mock.method(Registro, 'updateOne', async () => ({}));
+  t.mock.method(Registro, 'deleteOne', async () => ({}));
+  const autor = { plataforma: 'discord', id: '1', mensagemId: '10' };
+  const sala = novaSala({});
   adicionar(sala, a);
   adicionar(sala, b);
-  const listar = s => new Map(s === a ? [
-    ['1', { membro: { username: 'Ana' } }],
-    ['3', { membro: { username: 'Bia' }, mudo: true }]
-  ] : [['2', { membro: { username: 'Música', bot: true } }]]);
+  const listar = s => new Map([
+    ['1', { membro: { username: 'Ana' }, mudo: s === c }],
+    ['2', { membro: { username: 'Rádio', bot: true } }],
+    ['3', { membro: { username: 'Piano', bot: true } }]
+  ]);
   const ler = () => participantes(sala, new Set(['discord:1/1']), listar);
   assert.equal(ler().servidores[0].participantes[0].nome, 'Ouvinte');
-  assert.equal(ler().servidores[1].participantes.length, 0);
-  autorizar(sala, 'discord:1/1', true);
-  autorizar(sala, 'discord:1/3', true);
-  sala.botMusica = 'fluxer:2/2';
-  assert.deepEqual(ler().canais[0].usuarios, [{ id: '1', bot: false }]);
-  assert.equal(ler().servidores[0].participantes[0].falando, true);
-  assert.equal(ler().canais[1].usuarios[0].bot, true);
-  autorizar(sala, 'discord:1/1', false);
-  assert.equal(ler().canais[0].usuarios.length, 0);
+  assert.deepEqual(ler().canais[1].usuarios.map(u => u.id), ['2', '3']);
+  await permitir(autor);
   adicionar(sala, c);
-  assert.deepEqual(sala.permissoes, []);
-  assert.equal(sala.botMusica, null);
+  assert.equal(ler().servidores[0].participantes[0].falando, true);
+  assert.equal(ler().servidores[1].participantes[0].nome, 'Ouvinte');
+  assert.equal(ler().servidores[2].participantes[0].nome, 'Ana');
+  sala.botsAtivos = false;
+  assert.deepEqual(ler().canais.flatMap(canal => canal.usuarios), [{ id: '1', bot: false }]);
+  const outra = novaSala({});
+  adicionar(outra, a);
+  assert.equal(participantes(outra, new Set(), listar).servidores[0].participantes[0].nome, 'Ana');
+  await revogar(autor);
+  assert.equal(ler().canais[0].usuarios.length, 0);
 });
 
 test('não aceita o mesmo servidor, bloqueados nem um sexto destino', () => {

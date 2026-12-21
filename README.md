@@ -79,11 +79,11 @@ As mensagens ficam só dentro da ponte.
 
 Entre em um canal de voz do Discord ou do Fluxer, use `g.call criar` e indique o canal. Passe o código do painel a quem vai conectar o outro servidor com `g.call entrar <código>`. Qualquer membro com acesso ao canal pode conectar o servidor. Quem está nele pode ouvir a sala.
 
-Quando o segundo servidor entrar, use `g.call permitir` no chat da call para compartilhar sua voz, nome e avatar. Use `g.call revogar` para parar. A autorização continua valendo ao voltar para a mesma sala e é apagada quando outro servidor entra.
+Para compartilhar voz, nome e avatar, clique em **Permitir em todas** no Discord ou use a reação de confirmação no Fluxer. A escolha fica salva por conta de cada plataforma e inclui chamadas futuras e novos servidores, mesmo depois de reiniciar o Global. Sem essa escolha, você pode ouvir. Para parar em todas as salas, use **Revogar**, a reação de fechar ou `g.call revogar` mesmo fora da call.
 
 - `g.call info` abre o painel. O dono controla a pausa, os volumes e o encerramento por botões e formulários no Discord ou por reações e respostas no Fluxer.
 - `g.call listar` mostra os servidores. Veja como transferir a sala, remover ou bloquear servidores em `g.call gerenciar`. Administradores podem desconectar o próprio servidor com `g.call sair`.
-- Para compartilhar um bot de música, configure apenas bots com autorização para retransmissão em `CALL_BOTS_MUSICA=discord:ID,fluxer:ID`. O dono seleciona um com `g.call musica <id>` ou desliga com `g.call musica off`.
+- O Global retransmite o áudio de todos os outros bots de voz, inclusive bots que não tocam música. O dono pode desligar esse áudio na sala com `g.call musica off` e religar com `g.call musica on`. O volume dos bots é independente do volume das pessoas.
 - O beta aceita três salas simultâneas, uma por servidor, até cinco servidores por sala e 20 pessoas. Acima disso o áudio pausa. Após cinco minutos sem pessoas, a sala é encerrada.
 
 O Global precisa ver o canal, conectar, falar, enviar mensagens e anexos e ler o histórico. No Fluxer, permita adicionar reações e gerenciar mensagens para limpar os controles. Use uma instância do bot com MongoDB, suporte a processos filhos, módulos nativos e tráfego de voz. A reinicialização tenta recuperar os painéis e as configurações. A ponte transmite áudio, sem vídeo ou compartilhamento de tela. Canais do Fluxer que exigem chave E2EE são incompatíveis.

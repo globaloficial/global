@@ -70,6 +70,9 @@ test('Fluxer mantém a mensagem de atividade separada da imagem e exige os IDs l
   const pagina = organizar(call.servidores);
   const painel = painelFluxer(call, pagina, null);
   assert.equal(painel.imagem.content, undefined);
+  assert.match(painel.mensagem.content, /atuais e futuros/);
+  assert.match(painel.mensagem.content, /Permitir em todas/);
+  assert.match(painel.mensagem.content, /Revogar/);
   assert.match(painel.mensagem.content, /Fluxer/);
   assert.equal(painel.reacoes[2].emoji, 'pausefill:1584680188640231431');
 });
@@ -110,7 +113,7 @@ test('controles validam proprietário, plataforma, painel atual, limites e confi
   assert.equal(call.servidores.length, 2);
 });
 
-test('os oito controles usam os emojis da plataforma em chamadas ativas e pausadas', () => {
+test('os controles de sala e de voz usam os emojis da plataforma em chamadas ativas e pausadas', () => {
   const call = conexao([4, 4, 2]);
   const pagina = organizar(call.servidores);
   const esperados = [
@@ -121,7 +124,9 @@ test('os oito controles usam os emojis da plataforma em chamadas ativas e pausad
     ['sair', 'logoutboxrfill', '1584679214727168100', '1584680188640231425'],
     ['encerrar', 'stopfill', '1584679226232016967', '1584680188640231429'],
     ['anterior', 'arrowleftsfill', '1584679221521940602', '1584680188640231427'],
-    ['proxima', 'arrowrightsfill', '1584679218275418162', '1584680188640231426']
+    ['proxima', 'arrowrightsfill', '1584679218275418162', '1584680188640231426'],
+    ['permitir', 'checkboxcirclefill', '1571357853590229042', '1562606683371339777'],
+    ['revogar', 'closecirclefill', '1571357854995189881', '1562606683371339786']
   ];
   for (const status of ['Conectada', 'Pausada']) {
     call.status = status;

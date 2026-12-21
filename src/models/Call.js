@@ -13,8 +13,7 @@ const schema = new Schema({
   dono: { id: String, guildId: String, plataforma: String, nome: String, avatarUrl: String },
   volume: { type: Number, min: 1, max: 100 },
   musica: { type: Number, min: 1, max: 100 },
-  botMusica: String, bloqueados: [String], servidores: [servidor],
-  permissoes: [{ _id: false, pessoa: String, data: Number, destinos: [String] }]
+  botsAtivos: { type: Boolean, default: true }, bloqueados: [String], servidores: [servidor]
 }, { versionKey: false });
 
 schema.index({ 'servidores.chave': 1 }, { unique: true });

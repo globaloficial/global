@@ -1,4 +1,5 @@
 const { randomInt } = require('node:crypto');
+const { autorizado } = require('./autorizacoes');
 const { perfil, presentes } = require('./presenca');
 
 const MAX_SALAS = 3;
@@ -16,19 +17,7 @@ function duracao(inicio) {
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
 }
 
-function destinos(sala) {
-  return sala.servidores.map(s => s.chave + '/' + s.canalId).sort();
-}
-
-function autorizar(sala, pessoa, habilitar) {
-  sala.permissoes = sala.permissoes.filter(p => p.pessoa !== pessoa);
-  if (habilitar) sala.permissoes.push({ pessoa, data: Date.now(), destinos: destinos(sala) });
-}
-
 function participantes(sala, falando, listar = presentes) {
-  const atuais = destinos(sala);
-  const autorizados = new Set(sala.permissoes.filter(p =>
-    atuais.every(d => p.destinos.includes(d))).map(p => p.pessoa));
   const humanos = new Set();
   const canais = [];
   const servidores = sala.servidores.map(s => {
@@ -37,10 +26,9 @@ function participantes(sala, falando, listar = presentes) {
     for (const [id, { membro, mudo }] of listar(s)) {
       const pessoa = s.chave + '/' + id;
       const dados = perfil(membro, id);
-      const musica = dados.bot && pessoa === sala.botMusica;
-      if (dados.bot && !musica) continue;
+      if (dados.bot && sala.botsAtivos === false) continue;
       if (!dados.bot) humanos.add(pessoa);
-      if (musica || (!dados.bot && autorizados.has(pessoa))) {
+      if (dados.bot || autorizado(s.plataforma, id)) {
         if (!mudo && membro) usuarios.push({ id, bot: dados.bot });
         membros.push({ ...dados, mudo, falando: !mudo && falando.has(pessoa) });
       } else membros.push({ nome: 'Ouvinte', mudo: true, falando: false });
@@ -54,7 +42,7 @@ function participantes(sala, falando, listar = presentes) {
 function novaSala(dono) {
   return {
     codigo: codigoNovo(), inicio: Date.now(), dono, volume: 75, musica: 40,
-    botMusica: null, pausada: false, bloqueados: [], permissoes: [], servidores: [], vaziaDesde: null
+    botsAtivos: true, pausada: false, bloqueados: [], servidores: [], vaziaDesde: null
   };
 }
 
@@ -63,8 +51,6 @@ function adicionar(sala, local) {
   if (sala.servidores.length >= MAX_SERVIDORES) throw new Error('A sala já tem cinco servidores.');
   if (sala.servidores.some(s => s.chave === local.chave)) throw new Error('Servidor já conectado.');
   sala.servidores.push(local);
-  sala.permissoes = [];
-  sala.botMusica = null;
 }
 
-module.exports = { adicionar, autorizar, participantes, duracao, novaSala, MAX_SALAS, MAX_PESSOAS };
+module.exports = { adicionar, participantes, duracao, novaSala, MAX_SALAS, MAX_PESSOAS };

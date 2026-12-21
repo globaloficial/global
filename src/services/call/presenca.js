@@ -47,6 +47,16 @@ async function canalLocal(local) {
   throw new Error('Canal de voz indisponível.');
 }
 
+const consultas = new Set();
+
+function buscarMembro(guild, id) {
+  const chave = guild.id + '/' + id;
+  if (consultas.has(chave)) return;
+  consultas.add(chave);
+  const busca = 'voiceStates' in guild ? guild.members.fetch(id) : guild.fetchMember(id);
+  busca.catch(() => {}).finally(() => setTimeout(() => consultas.delete(chave), 30000).unref());
+}
+
 function presentes(local) {
   const guild = guildLocal(local);
   const eu = cliente(local.plataforma).user?.id;
@@ -62,6 +72,9 @@ function presentes(local) {
         membro: guild.members.get(v.user_id) || v.member, mudo: v.self_mute || v.mute || v.suppress
       });
     }
+  }
+  for (const [id, estado] of lista) {
+    if (!estado.membro) buscarMembro(guild, id);
   }
   return lista;
 }

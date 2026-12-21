@@ -5,7 +5,8 @@ const { aplicarControle } = require('./controles');
 const { participantes } = require('./sala');
 const { contexto, proprietario, responderCanal } = require('./comandos');
 const { guildLocal, canalLocal } = require('./presenca');
-const { salas, executar, salvar, retirar, encerrar } = require('./sessoes');
+const { aviso: avisoVoz } = require('./autorizacoes');
+const { salas, compartilhar, executar, salvar, retirar, encerrar } = require('./sessoes');
 const { mensagemSegura } = require('./publicacao');
 const { log } = require('../../util/logger');
 
@@ -61,6 +62,11 @@ async function interacaoDiscord(i) {
   const local = sala?.dados.servidores.find(s => s.chave === 'discord:' + i.guildId);
   const negar = content => i.reply({ content, flags: 64 });
   if (!local || local.mensagemId !== autor.mensagemId || local.canalId !== i.channelId) return negar('Painel expirado.');
+  if (!modal && (acao === 'permitir' || acao === 'revogar')) {
+    await i.deferReply({ flags: 64 });
+    const texto = await compartilhar(autor, codigo, acao === 'permitir').catch(() => 'Não consegui salvar a escolha. Tente novamente.');
+    return i.editReply(texto);
+  }
   if (!modal && limitar(autor)) return negar('Aguarde três segundos.');
   if (!modal && requerValor.has(acao)) {
     if (!proprietario(sala.dados, autor)) return negar('Só o proprietário pode alterar a sala.');
@@ -92,7 +98,15 @@ async function reacaoFluxer(payload) {
     const { codigo } = sala.dados;
     const { nome, fluxer } = controles[acao];
     const msg = sala.paineis.get(local.chave)?.mensagem;
-    if (msg) await msg.removeReaction(nome + ':' + fluxer, id).catch(() => {});
+    if (msg) msg.removeReaction(nome + ':' + fluxer, id).catch(() => {});
+    if (acao === 'permitir' || acao === 'revogar') {
+      if (acao === 'permitir' && !msg?.content?.includes(avisoVoz)) return true;
+      const texto = await compartilhar(autor, codigo, acao === 'permitir').catch(() => 'Não consegui salvar a escolha. Tente novamente.');
+      const canal = await canalLocal(local);
+      const retorno = await canal.send(mensagemSegura('-# ' + texto));
+      setTimeout(() => retorno.delete().catch(() => {}), 10000).unref();
+      return true;
+    }
     if (limitar(autor)) return true;
     if (!proprietario(sala.dados, autor) && !['anterior', 'proxima'].includes(acao)) {
       if (acao !== 'sair') return true;
