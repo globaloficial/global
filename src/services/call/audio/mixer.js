@@ -13,7 +13,7 @@ class Fonte {
     this.origem = origem;
     this.usuario = usuario;
     this.bot = bot;
-    this.reserva = bot ? espera * 3 : espera;
+    this.reserva = bot ? espera * 5 : espera;
     this.espera = this.reserva;
     this.limite = Math.max(6, espera * 3, this.reserva * 2 + 2);
   }
@@ -67,14 +67,17 @@ class Saida {
   soma = new Float32Array(AMOSTRAS);
   ganho = 1;
   ultima = 0;
+  musica = false;
 
   misturar(entradas, destino, agora) {
     const soma = this.soma;
     soma.fill(0);
+    this.musica = false;
     let recebeu = false;
     for (const e of entradas) {
       if (e.origem === destino) continue;
       recebeu = true;
+      if (e.bot && e.ganho > 0) this.musica = true;
       for (let i = 0; i < AMOSTRAS; i++) soma[i] += e.pcm[i] * e.ganho;
     }
     if (recebeu) this.ultima = agora;
@@ -136,7 +139,7 @@ class Mixer {
     const falando = [];
     for (const [id, f] of this.fontes) {
       const pcm = f.ler(agora);
-      if (pcm) entradas.push({ origem: f.origem, ganho: this.destinos.get(f.origem).get(f.usuario).ganho, pcm });
+      if (pcm) entradas.push({ origem: f.origem, bot: f.bot, ganho: this.destinos.get(f.origem).get(f.usuario).ganho, pcm });
       if (f.ultimo && agora - f.ultimo < 450) falando.push(id);
     }
     for (const destino of this.destinos.keys()) {
@@ -147,7 +150,7 @@ class Mixer {
         this.saidas.set(destino, saida);
       }
       const pcm = saida.misturar(entradas, destino, agora);
-      if (pcm) enviar(destino, pcm);
+      if (pcm) enviar(destino, pcm, saida.musica);
       else {
         this.saidas.delete(destino);
         silenciar?.(destino);

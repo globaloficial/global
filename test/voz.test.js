@@ -137,7 +137,7 @@ test('mantém 30 segundos de música em rajadas de 12 blocos sem atrasar a fala'
   mixer.configurar(canais, 100, 100);
   const musica = [];
   const voz = [];
-  for (let t = 0; t < 1512; t++) {
+  for (let t = 0; t < 1520; t++) {
     if (t < 1500 && t % 12 === 0) {
       for (let j = 0; j < 12; j++) mixer.receber(b.chave, '2', amostras(1000 + t + j));
     }
@@ -145,7 +145,7 @@ test('mantém 30 segundos de música em rajadas de 12 blocos sem atrasar a fala'
     mixer.ciclo(1000 + t * 20, (destino, som) => {
       if (destino === a.chave) musica.push(som[480]);
       if (destino === b.chave && som[480]) voz.push(t);
-      if (destino === c.chave && t >= 12 && t < 1504) assert.equal(som[480], 5000 + t - 12);
+      if (destino === c.chave && t >= 20 && t < 1504) assert.equal(som[480], 5000 + t - 20);
     });
   }
   assert.deepEqual(musica, Array.from({ length: 1500 }, (_, i) => 1000 + i));
@@ -177,4 +177,39 @@ test('sinaliza o fim da transmissão uma única vez após o silêncio', () => {
     mixer.ciclo(1000 + t * 20, () => {}, destino => encerrados.push([destino, t]));
   }
   assert.deepEqual(encerrados, [[b.chave, 11], [c.chave, 11]]);
+});
+
+test('Discord para Fluxer mantém a música contínua com atrasos variáveis de até 360 ms', async () => {
+  const { FilaAudio } = require('../src/services/call/audio/fluxer');
+  const mixer = new Mixer();
+  mixer.configurar([{ chave: a.chave, usuarios: [{ id: '2', bot: true }] }, canais[1]], 100, 100);
+  const capturados = [];
+  const fila = new FilaAudio(async pcm => capturados.push(pcm[480]), assert.fail);
+  let proximo = 0;
+  for (let t = 0; t < 3020; t++) {
+    const atraso = [14, 17, 15, 18][Math.floor(t / 250) % 4];
+    if (t < 3000 && (t % 250 < 100 || t % 250 >= 100 + atraso)) {
+      while (proximo <= t) mixer.receber(a.chave, '2', amostras(1000 + proximo++));
+    }
+    let envio;
+    mixer.ciclo(1000 + t * 20, (destino, pcm, musica) => {
+      assert.equal(destino, b.chave);
+      assert.equal(musica, true);
+      envio = fila.enviar(pcm, musica);
+    });
+    await envio;
+    assert.equal(capturados.length, t < 23 ? 0 : t - 19);
+  }
+  assert.deepEqual(capturados, Array.from({ length: 3000 }, (_, i) => 1000 + i));
+});
+
+test('pausa descarta a música pendente e o Fluxer envia a voz sem espera extra', async () => {
+  const { FilaAudio } = require('../src/services/call/audio/fluxer');
+  const enviados = [];
+  const fila = new FilaAudio(async valor => enviados.push(valor), assert.fail);
+  await fila.enviar(1, true);
+  await fila.enviar(2, true);
+  fila.limpar();
+  await fila.enviar(3, false);
+  assert.deepEqual(enviados, [3]);
 });

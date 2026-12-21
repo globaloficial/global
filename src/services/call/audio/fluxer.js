@@ -11,21 +11,29 @@ function idUsuario(identity) {
 class FilaAudio {
   pendentes = [];
   enviando = false;
+  iniciando = true;
 
   constructor(capturar, falha) {
     this.capturar = capturar;
     this.falha = falha;
   }
 
-  async enviar(pcm) {
-    if (this.pendentes.length >= 8) this.pendentes.shift();
+  limpar() {
+    this.pendentes.length = 0;
+    this.iniciando = true;
+  }
+
+  async enviar(pcm, musica = false) {
+    if (this.pendentes.length >= 12) this.pendentes.shift();
     this.pendentes.push(pcm);
+    if (this.iniciando && musica && this.pendentes.length < 4) return;
+    this.iniciando = false;
     if (this.enviando) return;
     this.enviando = true;
     try {
       while (this.pendentes.length) await this.capturar(this.pendentes.shift());
     } catch {
-      this.pendentes.length = 0;
+      this.limpar();
       this.falha();
     } finally {
       this.enviando = false;
@@ -75,7 +83,7 @@ function conectarFluxer(local, mixer, emitir) {
   function atualizar() {
     if (encerrada || !sala.isConnected) return;
     if (!mixer.destinos.size) {
-      fila.pendentes.length = 0;
+      fila.limpar();
       fonte.clearQueue();
     }
     for (const p of sala.remoteParticipants.values()) {
@@ -124,12 +132,15 @@ function conectarFluxer(local, mixer, emitir) {
     sinal(tipo, dados) {
       if (tipo === 'servidor') conectar(dados).catch(falha);
     },
-    enviar(pcm) {
-      if (!encerrada && sala.isConnected) fila.enviar(pcm);
+    enviar(pcm, musica) {
+      if (!encerrada && sala.isConnected) fila.enviar(pcm, musica);
+    },
+    silenciar() {
+      fila.iniciando = true;
     },
     async fechar() {
       encerrada = true;
-      fila.pendentes.length = 0;
+      fila.limpar();
       for (const sid of leitores.keys()) cancelar(sid);
       await sala.disconnect().catch(() => {});
       await trilha.close(false);

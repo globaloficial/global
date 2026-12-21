@@ -39,8 +39,8 @@ process.on('message', mensagem => {
 let proximo = performance.now();
 function processar() {
   if (Date.now() - pulso > 6000) process.exit(1);
-  const ativos = mixer.ciclo(Date.now(), (chave, pcm) => {
-    try { canais.get(chave)?.enviar(pcm); } catch { avisar(chave, 'falha'); }
+  const ativos = mixer.ciclo(Date.now(), (chave, pcm, musica) => {
+    try { canais.get(chave)?.enviar(pcm, musica); } catch { avisar(chave, 'falha'); }
   }, chave => canais.get(chave)?.silenciar?.());
   const assinatura = ativos.join(',');
   if (anteriores !== assinatura) {
