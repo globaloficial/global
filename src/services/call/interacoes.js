@@ -180,7 +180,7 @@ async function reacaoFluxer({ msgId, usuarioId: id, bot, emoji }) {
     const painel = registro?.painel || sala.paineis.get(local.chave)?.mensagem;
     if (!painel || (registro && (registro.autor.id !== id || registro.codigo !== sala.dados.codigo))) return true;
     const opcao = registro?.opcoes.find(o => o.fluxer.split(':')[1] === valor);
-    const tecla = acoes(sala.status).find(a => (controles[a].fluxer || '❓') === valor);
+    const tecla = acoes(sala.status).find(a => controles[a].fluxer === valor);
     const item = registro ? opcao?.item : tecla && { acao: tecla };
     if (!item) return true;
     if (opcao && !controles[item.acao]) item.reacao = '<:' + opcao.fluxer + '>';

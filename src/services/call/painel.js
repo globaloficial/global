@@ -1,8 +1,9 @@
+const { EMOJIS } = require('../../plataformas/discord/emojis');
 const { FLAG_COMPONENTES_V2, separador } = require('../../plataformas/discord/componentes');
 
 const controles = {
   gerenciar: { nome: 'arrowrightsfill', discord: '1584679218275418162', fluxer: '1584680188640231426' },
-  ajuda: { nome: 'questionfill', discord: process.env.CALL_AJUDA_DISCORD, fluxer: process.env.CALL_AJUDA_FLUXER },
+  ajuda: { nome: 'information2fill', discord: EMOJIS.information2fill[1], fluxer: '1562606683371339784' },
   volume:   { nome: 'volumeupfill',    discord: '1584679223875084328', fluxer: '1584680188640231428' },
   musica:   { nome: 'music2fill',      discord: '1584679212198002738', fluxer: '1584680188640231432' },
   pausar:   { nome: 'pausefill',       discord: '1584679209320587424', fluxer: '1584680188640231431' },
@@ -58,12 +59,12 @@ function acoes(status) {
 
 function icone(acao, plataforma) {
   const c = controles[acao];
-  return c[plataforma] ? '<:' + c.nome + ':' + c[plataforma] + '>' : '❓';
+  return '<:' + c.nome + ':' + c[plataforma] + '>';
 }
 
 function reacaoDe(acao) {
   const c = controles[acao];
-  return c.fluxer ? c.nome + ':' + c.fluxer : '❓';
+  return c.nome + ':' + c.fluxer;
 }
 
 function cabecalho(call) {
@@ -85,7 +86,7 @@ function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
     const { nome, discord } = controles[acao];
     return {
       type: 2, style: 2, custom_id: `call:${call.codigo}:${acao}`,
-      emoji: discord ? { name: nome, id: discord } : { name: '❓' },
+      emoji: { name: nome, id: discord },
       label: rotulos[acao], disabled: !!call.leitura
     };
   });

@@ -124,6 +124,8 @@ test('os controles de sala e de voz usam os emojis da plataforma em chamadas ati
     const { reacoes } = painelFluxer(call, pagina, null);
     assert.deepEqual(reacoes.map(r => r.acao), ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda']);
     assert.deepEqual(botoes.map(b => b.custom_id.split(':')[2]), reacoes.map(r => r.acao));
+    assert.deepEqual(botoes[3].emoji, { name: 'information2fill', id: '1571357856509333524' });
+    assert.equal(reacoes[3].emoji, 'information2fill:1562606683371339784');
     assert.equal(botoes[2].emoji.id, '1584679218275418162');
     assert.equal(reacoes[2].emoji, 'arrowrightsfill:1584680188640231426');
   }

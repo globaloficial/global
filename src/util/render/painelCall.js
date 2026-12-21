@@ -184,7 +184,7 @@ function simbolo(ctx, tipo, x, y) {
     }
   } else {
     caixa(ctx, -21, -21, 42, 42, 21, COR.azul);
-    escrever(ctx, tipo === 'ajuda' ? '?' : tipo, 0, 9, 26, FONTE_TITULO, COR.fundo, 0, 'center');
+    escrever(ctx, tipo === 'ajuda' ? 'i' : tipo, 0, 9, 26, FONTE_TITULO, COR.fundo, 0, 'center');
   }
   ctx.restore();
 }

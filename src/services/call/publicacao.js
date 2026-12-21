@@ -112,7 +112,7 @@ class Publicacao {
         if (!nova && (redesenhar || fala !== this.ultimaFala || final || !this.assinatura)) await this.mensagem.edit(texto);
         if (nova) this.emojis = [];
         else if (!this.assinatura) {
-          this.emojis = [...new Set(Object.keys(controles).map(reacaoDe))].filter(e => this.mensagem.reactions?.cache?.get(e)?.me);
+          this.emojis = [...new Set(['❓', ...Object.keys(controles).map(reacaoDe)])].filter(e => this.mensagem.reactions?.cache?.get(e)?.me);
         }
         const emojis = painel.reacoes.map(r => r.emoji);
         for (const emoji of this.emojis) {
