@@ -55,7 +55,7 @@ function acoes(status, paginas) {
   return lista;
 }
 
-function painelDiscord(call, pagina, arquivo) {
+function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
   const botoes = acoes(call.status, pagina.paginas).map(acao => {
     const { nome, discord } = controles[acao];
     return {
@@ -65,7 +65,7 @@ function painelDiscord(call, pagina, arquivo) {
     };
   });
   const components = [];
-  components.push({ type: 12, items: [{ media: { url: 'attachment://call.png' } }] });
+  components.push({ type: 12, items: [{ media: { url } }] });
   if (botoes.length) {
     components.push({ type: 10, content: atividade(call.servidores) }, separador());
     while (botoes.length) components.push({ type: 1, components: botoes.splice(0, 5) });
@@ -85,4 +85,4 @@ function painelFluxer(call, pagina, data) {
   };
 }
 
-module.exports = { organizar, atividade, painelDiscord, painelFluxer };
+module.exports = { controles, organizar, atividade, painelDiscord, painelFluxer };

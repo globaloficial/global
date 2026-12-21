@@ -97,7 +97,7 @@ async function tratarComando(message, conteudo, categoriasPermitidas = null) {
   }
 
   logComando(message, nome);
-  registrarLogComando(message, cmd.name, partes.slice(1));
+  registrarLogComando(message, cmd.name, cmd.name === 'call' ? [] : partes.slice(1));
   try {
     await cmd.execute(message, partes.slice(1));
   } catch (e) {

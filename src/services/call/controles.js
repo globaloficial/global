@@ -26,7 +26,7 @@ function aplicarControle(call, autor, acao, valor = '') {
     case 'musica':
       return { ...call, [acao]: ajustarVolume(valor) };
     case 'pausar':
-      if (call.status === 'Conectada') return { ...call, status: 'Pausada' };
+      if (['Conectada', 'Reconectando', 'Limite excedido'].includes(call.status)) return { ...call, status: 'Pausada' };
       break;
     case 'retomar':
       if (call.status === 'Pausada') return { ...call, status: 'Conectada' };

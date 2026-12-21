@@ -22,6 +22,17 @@ const { logServidorAdicionado } = require('../services/logsGlobal');
 const servidoresConhecidos = new Set();
 
 function registrarEventos() {
+  const calls = require('../services/call/sessoes');
+  const { reacao: reacaoCall, resposta } = require('../services/call/interacoes');
+  const { estadoFluxer, sincronizarFluxer } = require('../services/call/presenca');
+  client.on(Events.VoiceStatesSync, ({ guildId, voiceStates }) => sincronizarFluxer(guildId, voiceStates));
+  client.on(Events.VoiceStateUpdate, dados => {
+    estadoFluxer(dados);
+    if (dados.user_id === client.user?.id) calls.porServidor('fluxer:' + dados.guild_id)?.voz.estadoFluxer(dados);
+  });
+  client.on(Events.VoiceServerUpdate, dados => {
+    for (const sala of calls.salas.values()) sala.voz.servidorFluxer(dados);
+  });
   const dadosDaReacao = (payload) => {
     const usuario = payload.user || (payload.member && payload.member.user) || {};
     const usuarioId = String(payload.userId || usuario.id || '');
@@ -45,6 +56,7 @@ function registrarEventos() {
   }
 
   client.on(Events.MessageReactionAdd, async (payload) => {
+    if (await reacaoCall(dadosDaReacao(payload))) return;
     if (await tratarReacaoPainel(payload)) return;
     await espelhar(payload);
   });
@@ -52,6 +64,7 @@ function registrarEventos() {
   client.on(Events.MessageReactionAddMany, async (payload) => {
     for (const reacao of payload.reactions || []) {
       const individual = { ...payload, userId: reacao.userId, member: reacao.member, emoji: reacao.emoji };
+      if (await reacaoCall(dadosDaReacao(individual))) continue;
       if (await tratarReacaoPainel(individual)) continue;
       await espelhar(individual);
     }
@@ -60,6 +73,7 @@ function registrarEventos() {
   function aoReceberEvento({ payload }) {
     if (payload.t !== 'CHANNEL_DELETE' || !payload.d?.id) return;
     const id = payload.d.id;
+    calls.canalRemovido('fluxer', id);
     return desconectarCanalRemovido(id, 'fluxer').catch(e => log.error('LIMPEZA', 'Falha ao remover canal ' + id, e));
   }
 
@@ -97,6 +111,10 @@ function registrarEventos() {
   }
 
   client.on(Events.GuildDelete, async (guild) => {
+    if (guild?.id) {
+      sincronizarFluxer(guild.id, []);
+      calls.canalRemovido('fluxer', null, guild.id);
+    }
     try {
       await removerConexaoDeGuild(guild.id);
     } catch (e) {
@@ -119,6 +137,7 @@ function registrarEventos() {
         return;
       }
 
+      if (await resposta(message)) return;
       if (await tratarRespostaEnquete(message)) return;
 
       if (await tratarComando(message, conteudo)) return;
@@ -141,6 +160,7 @@ function registrarEventos() {
   client.on(Events.MessageDelete, async (msg) => {
     try {
       if (!msg || !msg.id) return;
+      calls.mensagemRemovida('fluxer', msg.id);
       await aoApagarOriginal(msg.id);
     } catch (e) {
       log.error('SYNC', 'Erro ao sincronizar exclusão', e);
