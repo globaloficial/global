@@ -1,5 +1,6 @@
 const Call = require('../../models/Call');
 const { log } = require('../../util/logger');
+const { icone } = require('./painel');
 const { Publicacao, mensagemSegura } = require('./publicacao');
 const { participantes, duracao, MAX_PESSOAS } = require('./sala');
 const { canalLocal } = require('./presenca');
@@ -140,7 +141,11 @@ function finalizarPainel(sala, local) {
   const p = sala.paineis.get(local.chave) || new Publicacao();
   const call = { ...resumo(sala), status: 'Encerrada', servidores: [], codigo: 'Conexão encerrada' };
   sala.paineis.delete(local.chave);
-  return p.atualizar(call, local, true).catch(() => log.warn('CALL', 'Painel final indisponível em ' + local.chave));
+  return p.atualizar(call, local, true).then(async () => {
+    if (!p.mensagem) return;
+    const acao = sala.finalizada ? 'Sala encerrada.' : 'Servidor desconectado.';
+    await p.mensagem.reply({ content: icone('encerrar', local.plataforma) + ' ' + acao, allowedMentions: { parse: [], repliedUser: false } });
+  }).catch(() => log.warn('CALL', 'Painel final indisponível em ' + local.chave));
 }
 
 async function encerrar(sala) {
@@ -169,7 +174,7 @@ async function retirar(sala, local, bloquear = false) {
 
 function canalRemovido(plataforma, canalId, guildId = '') {
   for (const sala of salas.values()) {
-    const local = sala.dados.servidores.find(s => s.plataforma === plataforma && (s.canalId === canalId || s.guildId === guildId));
+    const local = sala.dados.servidores.find(s => s.plataforma === plataforma && (s.canalId === canalId || s.painelId === canalId || s.guildId === guildId));
     if (!local) continue;
     silenciar(sala);
     executar(() => retirar(sala, local)).catch(() => log.warn('CALL', 'Falha ao retirar canal apagado.'));

@@ -77,15 +77,15 @@ As mensagens ficam só dentro da ponte.
 
 ## Salas de voz em beta
 
-Entre em um canal de voz e use `g.call iniciar`. O Global detecta seu canal e publica o painel no chat da chamada. Compartilhe o código com alguém de outro servidor. Essa pessoa entra em um canal de voz e usa `g.call entrar <código>`. No Discord, use `/call iniciar` e `/call entrar`.
+Entre em um canal de voz e use `g.call iniciar`. O Global detecta seu canal e publica o painel no canal em que você executou o comando. O aviso de entrada continua no chat de voz. Compartilhe o código com alguém de outro servidor. Essa pessoa entra em um canal de voz e usa `g.call entrar <código>`. No Discord, use `/call iniciar` e `/call entrar`.
 
 - O Global avisa no chat quando alguém entra. A voz é compartilhada automaticamente entre os servidores conectados. Para só ouvir, silencie seu microfone.
 - `g.painel` ou `/painel` mostra uma cópia de leitura por um minuto. Para o dono, substitui o painel ao vivo. O intervalo entre pedidos é de 15 segundos.
-- O dono ajusta os volumes, pausa, retoma e encerra a sala pelo painel. Em **Gerenciar**, pode transferir a sala, remover, bloquear ou desbloquear servidores e ligar ou desligar o áudio dos outros bots. No Discord, escolha na lista. No Fluxer, reaja e envie o número da opção.
+- O dono ajusta os volumes, pausa, retoma e encerra a sala pelo painel. Em **Gerenciar**, pode transferir a sala, remover, bloquear ou desbloquear servidores e ligar ou desligar o áudio dos outros bots. No Discord, use os botões. No Fluxer, reaja à mensagem abaixo da imagem. A seta abre o menu e o ícone de informação mostra a ajuda. Selecione as letras de A a E no menu para controlar os bots, remover servidores, gerenciar bloqueios, transferir a sala ou ajustar volumes e páginas.
 - `g.call ajuda` ou `/call ajuda` mostra o guia da chamada.
 - O beta aceita três salas simultâneas, uma por servidor, até cinco servidores por sala e 20 pessoas. Acima disso o áudio pausa. Após cinco minutos sem pessoas, a sala é encerrada.
 
-O Global precisa ver o canal, conectar, falar, enviar mensagens e anexos e ler o histórico. No Fluxer, permita adicionar reações e gerenciar mensagens para limpar os controles. Use uma instância do bot com MongoDB, suporte a processos filhos, módulos nativos e tráfego de voz. A reinicialização tenta recuperar os painéis e as configurações. A ponte transmite áudio, sem vídeo ou compartilhamento de tela. Canais do Fluxer que exigem chave E2EE são incompatíveis.
+O Global precisa entrar no canal de voz, falar e enviar o aviso no chat. No canal do painel, precisa enviar mensagens e imagens e ler o histórico. No Fluxer, permita adicionar reações e gerenciar mensagens para limpar os controles. Use uma instância do bot com MongoDB, suporte a processos filhos, módulos nativos e tráfego de voz. A reinicialização tenta recuperar os painéis e as configurações. A ponte transmite áudio, sem vídeo ou compartilhamento de tela. Canais do Fluxer que exigem chave E2EE são incompatíveis.
 
 Antes de liberar, teste em dois servidores privados o áudio nos dois sentidos, o aviso de entrada, a pausa, a exclusão do painel e a recuperação após reiniciar o bot.
 

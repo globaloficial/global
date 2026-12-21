@@ -1,12 +1,12 @@
-const { painelDiscord, painelFluxer, atividade, organizar, controles } = require('./painel');
+const { painelDiscord, painelFluxer, atividade, organizar, controles, reacaoDe } = require('./painel');
 const { gerarPainelCall } = require('../../util/render/painelCall');
 const { editarMensagem } = require('../entrega/transporte');
 const { reagir } = require('../controlePainel');
-const { canalLocal } = require('./presenca');
+const { canalPainel, destino } = require('./presenca');
 const { linkDaMensagem } = require('../../util/linkMensagem');
 
 function link(local) {
-  return linkDaMensagem(local.plataforma, { guildId: local.guildId, channel: { id: local.canalId } }, local.mensagemId);
+  return linkDaMensagem(local.plataforma, { guildId: local.guildId, channel: { id: destino(local) } }, local.mensagemId);
 }
 
 function ausente(e) {
@@ -38,7 +38,7 @@ class Publicacao {
   emojis = [];
 
   async recuperar(local) {
-    const canal = await canalLocal(local);
+    const canal = await canalPainel(local);
     this.mensagem ||= await buscar(canal, local, 'mensagemId');
     this.imagem ||= await buscar(canal, local, 'imagemId');
   }
@@ -73,7 +73,7 @@ class Publicacao {
     const fala = atividade(call.servidores);
     if (!redesenhar && this.ultimaFala === fala) return;
     this.tentativa = Date.now() + 1800;
-    const canal = await canalLocal(local);
+    const canal = await canalPainel(local);
     if (!canal) return;
     const discord = local.plataforma === 'discord';
     const msg = this.mensagem || await buscar(canal, local, 'mensagemId');
@@ -94,7 +94,7 @@ class Publicacao {
         if (arquivo) {
           this.imagem ||= await buscar(canal, local, 'imagemId');
           if (this.imagem) {
-            await editarMensagem(local.canalId, this.imagem.id, { attachments: [{ id: 0, filename: 'call.png' }] }, painel.imagem.files);
+            await editarMensagem(destino(local), this.imagem.id, { content: painel.imagem.content, allowed_mentions: { parse: [] }, attachments: [{ id: 0, filename: 'call.png' }] }, painel.imagem.files);
           } else if (!final) {
             this.imagem = await canal.send(painel.imagem);
             local.imagemId = this.imagem.id;
@@ -112,14 +112,14 @@ class Publicacao {
         if (!nova && (redesenhar || fala !== this.ultimaFala || final || !this.assinatura)) await this.mensagem.edit(texto);
         if (nova) this.emojis = [];
         else if (!this.assinatura) {
-          this.emojis = Object.values(controles).filter(c => this.mensagem.reactions?.cache?.get(c.nome + ':' + c.fluxer)?.me).map(c => c.nome + ':' + c.fluxer);
+          this.emojis = [...new Set(['❓', ...Object.keys(controles).map(reacaoDe)])].filter(e => this.mensagem.reactions?.cache?.get(e)?.me);
         }
         const emojis = painel.reacoes.map(r => r.emoji);
         for (const emoji of this.emojis) {
           if (!emojis.includes(emoji)) await this.mensagem.removeReaction(emoji).catch(() => {});
         }
         const faltam = emojis.filter(e => !this.emojis.includes(e));
-        const falhas = await reagir('fluxer', local.canalId, local.mensagemId, faltam, e => this.mensagem.react(e));
+        const falhas = await reagir('fluxer', destino(local), local.mensagemId, faltam, e => this.mensagem.react(e));
         if (!falhas) this.emojis = emojis;
       }
     } catch (e) {

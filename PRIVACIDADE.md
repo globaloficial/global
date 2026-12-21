@@ -29,7 +29,7 @@ O bot lê os comandos (prefixo `g.`) e as mensagens do canal conectado. Ele não
 
 Ao conectar um canal ou entrar em uma chamada conectada, o Global avisa no chat quais servidores fazem parte da sala. A voz dos participantes é retransmitida automaticamente depois do aviso, inclusive para servidores que entrarem durante a conversa. Quem já está no canal também participa. Para apenas ouvir, mantenha o microfone silenciado. Para deixar de participar, saia do canal.
 
-O painel exibe nome, avatar, servidor e indicação de fala. Quando um membro pede uma cópia, o Global tenta removê-la após um minuto. O painel principal acompanha a chamada.
+O painel fica no canal em que a sala foi criada ou conectada. Quem tem acesso a esse canal pode ver o código da sala, nome, avatar, servidor e indicação de fala dos participantes. Quando um membro pede uma cópia, o Global tenta removê-la após um minuto. O painel principal acompanha a chamada.
 
 O Global processa o áudio em memória para retransmissão em tempo real, sem gravar as conversas. O áudio de todos os outros bots no canal, inclusive de bots que não tocam música, é retransmitido automaticamente. O dono pode desligá-lo para a sala em **Gerenciar** no painel. Avisos, mensagens e imagens do painel ficam sujeitos às regras das plataformas e dos servidores.
 

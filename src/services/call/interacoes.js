@@ -1,9 +1,12 @@
-const { opcoes, gerenciar } = require('./gestao');
-const { controles } = require('./painel');
+const { gerenciar } = require('./gestao');
+const { controles, icone, acoes, reacaoDe } = require('./painel');
+const { menu, ajuda } = require('./menu');
+const { gerarMenuCall } = require('../../util/render/painelCall');
+const { reagir } = require('../controlePainel');
 const { aplicarControle } = require('./controles');
 const { participantes } = require('./sala');
 const { contexto, proprietario } = require('./comandos');
-const { canalLocal, presentes } = require('./presenca');
+const { destino, canalPainel, presentes, perfil } = require('./presenca');
 const { salas, executar, salvar, encerrar } = require('./sessoes');
 const { mensagemSegura } = require('./publicacao');
 const { log } = require('../../util/logger');
@@ -49,99 +52,157 @@ function mudar(codigo, autor, acao, valor) {
   });
 }
 
+function nomeDoAutor(local, autor) {
+  const membro = presentes(local).get(autor.id)?.membro;
+  return perfil(membro, autor.id).nome.replace(/[\r\n@`*_~<>|]/g, ' ').slice(0, 48);
+}
+
+async function responder(painel, conteudo) {
+  return painel.reply({ ...conteudo, allowedMentions: { parse: [], repliedUser: false } });
+}
+
+async function mostrar(sala, local, autor, painel, tipo, pagina = 0) {
+  const discord = local.plataforma === 'discord';
+  const guia = tipo === 'ajuda';
+  const dados = guia ? { ...ajuda(sala.status), opcoesMenu: [] } : menu(sala, local, tipo, pagina);
+  if (!dados.linhas.length) {
+    const texto = tipo === 'transferir' ? 'Não há outro participante na sala.' : 'Não há servidores disponíveis para esta ação.';
+    return responder(painel, mensagemSegura(icone('gerenciar', local.plataforma) + ' ' + texto));
+  }
+  const data = await gerarMenuCall(dados.titulo, dados.linhas);
+  const name = guia ? 'ajuda.png' : 'gerenciar.png';
+  const payload = { files: [discord ? { attachment: data, name } : { name, data }], components: discord && !guia ? [] : undefined };
+  if (discord && !guia) {
+    const botoes = dados.opcoesMenu.map((opcao, i) => ({
+      type: 2, style: 2, custom_id: 'call:' + sala.dados.codigo + ':item:' + i, emoji: opcao.emoji
+    }));
+    while (botoes.length) payload.components.push({ type: 1, components: botoes.splice(0, 5) });
+  }
+  const msg = await responder(painel, payload);
+  if (guia) return;
+  const registro = { autor, codigo: sala.dados.codigo, opcoes: dados.opcoesMenu, msg, painel };
+  menus.set(msg.id, registro);
+  setTimeout(() => {
+    if (menus.delete(msg.id)) msg.delete().catch(() => {});
+  }, 60000).unref();
+  if (!discord) {
+    const emojis = dados.opcoesMenu.map(o => o.fluxer);
+    await reagir('fluxer', destino(local), msg.id, emojis, e => msg.react(e));
+  }
+}
+
+function consumir(registro) {
+  if (!registro) return;
+  menus.delete(registro.msg.id);
+  registro.msg.delete().catch(() => {});
+}
+
+async function aplicar(sala, local, autor, painel, item, valor = '') {
+  const { codigo } = sala.dados;
+  const { acao } = item;
+  const emoji = item.reacao || icone(controles[acao] ? acao : 'gerenciar', local.plataforma);
+  const nome = nomeDoAutor(local, autor);
+  let texto;
+  if (['bots', 'transferir', 'remover', 'bloquear', 'desbloquear'].includes(acao)) {
+    texto = await gerenciar(codigo, autor, item);
+  } else {
+    texto = await mudar(codigo, autor, acao, valor);
+    if (!texto) {
+      if (acao === 'encerrar') return;
+      texto = {
+        pausar: 'Áudio pausado.', retomar: 'Áudio retomado.',
+        volume: 'Volume das vozes ajustado para ' + sala.dados.volume + '%.',
+        musica: 'Volume dos bots ajustado para ' + sala.dados.musica + '%.'
+      }[acao];
+    }
+  }
+  if (texto) await responder(painel, mensagemSegura(emoji + ' **' + nome + '** ' + texto));
+}
+
 async function interacaoDiscord(i) {
-  const [, codigo, acao, origem] = i.customId.split(':');
+  const [, codigo, acao, campo] = i.customId.split(':');
   const modal = i.isModalSubmit();
+  const registro = acao === 'item' ? menus.get(i.message.id) : null;
+  const painel = registro?.painel || i.message;
   const autor = {
     id: i.user.id, plataforma: 'discord', guildId: i.guildId,
-    mensagemId: modal ? origem : acao === 'escolher' ? menus.get(origem)?.autor.mensagemId : i.message.id
+    mensagemId: modal ? campo : painel?.id
   };
   const sala = salas.get(codigo);
   const local = sala?.dados.servidores.find(s => s.chave === 'discord:' + i.guildId);
-  const negar = content => i.reply({ content, flags: 64 });
-  if (!local || local.mensagemId !== autor.mensagemId || local.canalId !== i.channelId) return negar('Painel expirado.');
-  if (!proprietario(sala.dados, autor)) return negar('Só o proprietário pode alterar a sala.');
-  if (!presentes(local).has(autor.id)) return negar('Entre na chamada para gerenciar.');
-  if (acao === 'escolher') {
-    const menu = menus.get(origem);
-    if (!menu || menu.codigo !== codigo || menu.autor.id !== autor.id || menu.autor.mensagemId !== local.mensagemId) return negar('Menu expirado.');
-    const item = menu.lista[Number(i.values[0])];
-    if (!item) return negar('Opção inválida.');
-    menus.delete(origem);
-    await i.deferUpdate();
-    const texto = await gerenciar(codigo, autor, item).catch(() => 'Não consegui salvar a alteração.');
-    return i.editReply({ content: texto, components: [] });
-  }
-  if (!modal && limitar(autor)) return negar('Aguarde três segundos.');
-  if (acao === 'gerenciar') {
-    const lista = opcoes(sala.dados);
-    menus.set(i.id, { autor, codigo, lista });
-    setTimeout(() => menus.delete(i.id), 60000).unref();
-    const components = [];
-    for (let n = 0; n < Math.min(125, lista.length); n += 25) {
-      components.push({ type: 1, components: [{
-        type: 3, custom_id: 'call:' + codigo + ':escolher:' + i.id + ':' + n,
-        placeholder: n ? 'Mais opções' : 'Escolha uma ação',
-        options: lista.slice(n, n + 25).map((item, j) => ({ label: item.nome, value: String(n + j) }))
-      }] });
-    }
-    return i.reply({ content: '**Gerenciar sala** · A ação escolhida será aplicada imediatamente.', flags: 64, components });
-  }
-  if (!modal && requerValor.has(acao)) {
-    const confirmar = acao === 'encerrar';
-    return i.showModal({
-      title: confirmar ? 'Encerrar a sala' : acao === 'musica' ? 'Volume dos bots' : 'Volume da conversa',
-      custom_id: i.customId + ':' + autor.mensagemId,
+  const negar = content => i.reply({ content: '<:closecirclefill:1571357854995189881> ' + content, flags: 64 });
+  if (!local || local.mensagemId !== autor.mensagemId || destino(local) !== i.channelId) return negar('Painel expirado.');
+  if (registro && (registro.autor.id !== autor.id || registro.codigo !== codigo)) return negar('Este menu pertence a outra pessoa.');
+  if (acao !== 'ajuda' && !proprietario(sala.dados, autor)) return negar('Só o proprietário pode alterar a sala.');
+  if (!presentes(local).has(autor.id)) return negar('Entre na chamada primeiro.');
+  if (!registro && !modal && limitar(autor)) return negar('Aguarde três segundos.');
+  const opcao = registro?.opcoes[Number(campo)];
+  const item = registro ? opcao?.item : { acao };
+  if (!item) return negar('Menu expirado.');
+  if (opcao && !controles[item.acao]) item.reacao = '<:' + opcao.emoji.name + ':' + opcao.emoji.id + '>';
+  if (!modal && requerValor.has(item.acao)) {
+    const fechar = item.acao === 'encerrar';
+    const nome = nomeDoAutor(local, autor).slice(0, 18);
+    await i.showModal({
+      title: nome + (fechar ? ' · Encerrar sala' : item.acao === 'musica' ? ' · Volume dos bots' : ' · Volume da voz'),
+      custom_id: 'call:' + codigo + ':' + item.acao + ':' + autor.mensagemId,
       components: [{ type: 1, components: [{
-        type: 4, style: 1, custom_id: 'valor', required: true, max_length: confirmar ? 9 : 4,
-        label: confirmar ? 'Digite confirmar para encerrar' : 'Volume de 1 a 100%'
+        type: 4, style: 1, custom_id: 'valor', required: true, max_length: fechar ? 9 : 4,
+        label: fechar ? 'Digite confirmar para encerrar' : 'Volume de 1 a 100%'
       }] }]
     });
+    consumir(registro);
+    return;
   }
   await i.deferUpdate();
-  const valor = modal ? i.fields.getTextInputValue('valor').trim().toLowerCase() : '';
-  const aviso = await mudar(codigo, autor, acao, valor).catch(() => 'Não consegui salvar essa alteração.');
-  if (aviso) await i.followUp({ content: aviso, flags: 64 });
+  consumir(registro);
+  try {
+    const alvo = painel || sala.paineis.get(local.chave)?.mensagem || await (await canalPainel(local)).messages.fetch(local.mensagemId);
+    if (acao === 'ajuda' || acao === 'gerenciar' || item.abrir) {
+      return await mostrar(sala, local, autor, alvo, item.abrir || (acao === 'ajuda' ? 'ajuda' : 'inicio'), item.pagina);
+    }
+    const valor = modal ? i.fields.getTextInputValue('valor').trim().toLowerCase() : '';
+    await aplicar(sala, local, autor, alvo, item, valor);
+  } catch {
+    await i.followUp({ content: '<:closecirclefill:1571357854995189881> Não consegui concluir essa ação.', flags: 64 });
+  }
 }
 
-async function reacaoFluxer(payload) {
-  const { msgId, usuarioId: id, bot, emoji } = payload;
+async function reacaoFluxer({ msgId, usuarioId: id, bot, emoji }) {
   if (bot || !id || !msgId) return false;
+  const registro = menus.get(msgId);
+  const origem = registro?.autor.mensagemId || msgId;
+  const valor = String(emoji?.id || emoji?.name || emoji);
   for (const sala of salas.values()) {
-    const local = sala.dados.servidores.find(s => s.plataforma === 'fluxer' && s.mensagemId === msgId);
+    const local = sala.dados.servidores.find(s => s.plataforma === 'fluxer' && s.mensagemId === origem);
     if (!local) continue;
-    const acao = Object.keys(controles).find(a => controles[a].fluxer === String(emoji?.id || emoji));
-    if (!acao) return true;
-    const autor = { plataforma: 'fluxer', id, guildId: local.guildId, mensagemId: msgId, administrador: false };
-    const { codigo } = sala.dados;
-    const { nome, fluxer } = controles[acao];
-    const msg = sala.paineis.get(local.chave)?.mensagem;
-    if (msg) msg.removeReaction(nome + ':' + fluxer, id).catch(() => {});
-    if (!proprietario(sala.dados, autor) || !presentes(local).has(id) || limitar(autor)) return true;
-    const canal = await canalLocal(local);
-    if (requerValor.has(acao) || acao === 'gerenciar') {
-      const chave = local.chave + '/' + local.canalId + '/' + id;
-      const lista = acao === 'gerenciar' ? opcoes(sala.dados) : [];
-      const pedido = { autor, codigo, acao, lista };
+    const autor = { plataforma: 'fluxer', id, guildId: local.guildId, mensagemId: origem };
+    const painel = registro?.painel || sala.paineis.get(local.chave)?.mensagem;
+    if (!painel || (registro && (registro.autor.id !== id || registro.codigo !== sala.dados.codigo))) return true;
+    const opcao = registro?.opcoes.find(o => o.fluxer.split(':')[1] === valor);
+    const tecla = acoes(sala.status).find(a => controles[a].fluxer === valor);
+    const item = registro ? opcao?.item : tecla && { acao: tecla };
+    if (!item) return true;
+    if (opcao && !controles[item.acao]) item.reacao = '<:' + opcao.fluxer + '>';
+    const reacao = opcao?.fluxer || reacaoDe(tecla);
+    (registro?.msg || painel).removeReaction(reacao, id).catch(() => {});
+    if (item.acao !== 'ajuda' && !proprietario(sala.dados, autor)) return true;
+    if (!presentes(local).has(id) || (!registro && limitar(autor))) return true;
+    consumir(registro);
+    if (item.abrir || item.acao === 'gerenciar' || item.acao === 'ajuda') {
+      await mostrar(sala, local, autor, painel, item.abrir || (item.acao === 'ajuda' ? 'ajuda' : 'inicio'), item.pagina);
+    } else if (requerValor.has(item.acao)) {
+      const chave = local.chave + '/' + destino(local) + '/' + id;
+      const pedido = { sala, local, autor, painel, item };
+      const instrucao = item.acao === 'encerrar' ? 'digite `confirmar` para encerrar a sala.' : 'envie o volume de 1 a 100%.';
+      const prefixo = icone(item.acao, 'fluxer') + ' **' + nomeDoAutor(local, autor) + '** ';
+      const aviso = await responder(painel, mensagemSegura(prefixo + instrucao + ' Você tem 30 segundos.'));
       respostas.set(chave, pedido);
-      let instrucao = acao === 'encerrar' ? 'Digite `confirmar` para encerrar a sala.' : 'Envie o volume de 1 a 100%.';
-      if (lista.length) {
-        instrucao = '**Gerenciar sala** · Envie o número da ação em até 30 segundos.';
-        for (let n = 0; n < lista.length; n += 18) {
-          const linhas = lista.slice(n, n + 18).map((item, j) => (n + j + 1) + '. ' + item.nome);
-          const parte = await canal.send(mensagemSegura(linhas.join('\n')));
-          setTimeout(() => parte.delete().catch(() => {}), 30000).unref();
-        }
-      } else instrucao += ' Você tem 30 segundos.';
-      const aviso = await canal.send(mensagemSegura(instrucao));
       setTimeout(() => {
         if (respostas.get(chave) === pedido) respostas.delete(chave);
         aviso.delete().catch(() => {});
       }, 30000).unref();
-    } else {
-      const aviso = await mudar(codigo, autor, acao, '');
-      if (aviso) await canal.send(mensagemSegura(aviso));
-    }
+    } else await aplicar(sala, local, autor, painel, item);
     return true;
   }
   return false;
@@ -152,17 +213,10 @@ async function resposta(msg) {
   const pedido = respostas.get(origem);
   if (!pedido) return false;
   const valor = msg.content.trim().toLowerCase();
-  if (pedido.acao === 'gerenciar') {
-    const item = pedido.lista[Number(valor) - 1];
-    if (!/^\d+$/.test(valor) || !item) return false;
-    respostas.delete(origem);
-    await msg.reply(await gerenciar(pedido.codigo, pedido.autor, item));
-    return true;
-  }
-  if (pedido.acao === 'encerrar' ? valor !== 'confirmar' : !/^\d{1,3}%?$/.test(valor)) return false;
+  if (pedido.item.acao === 'encerrar' ? valor !== 'confirmar' : !/^\d{1,3}%?$/.test(valor)) return false;
   respostas.delete(origem);
-  const aviso = await mudar(pedido.codigo, pedido.autor, pedido.acao, valor);
-  if (aviso) await msg.reply(aviso);
+  const { sala, local, autor, painel, item } = pedido;
+  await aplicar(sala, local, autor, painel, item, valor);
   return true;
 }
 

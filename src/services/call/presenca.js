@@ -47,6 +47,24 @@ async function canalLocal(local) {
   throw new Error('Canal de voz indisponível.');
 }
 
+function destino(local) {
+  return local.painelId || local.canalId;
+}
+
+async function canalPainel(local) {
+  const id = destino(local);
+  if (id === local.canalId) return canalLocal(local);
+  if (local.plataforma === 'fluxer') {
+    const canal = client.channels.get(id) || await client.channels.fetch(id);
+    if (canal?.isTextBased() && 'guildId' in canal && canal.guildId === local.guildId && 'canSendMessage' in canal) return canal;
+  } else {
+    const { channels } = require('../../lib/discordClient').discordClient;
+    const canal = channels.cache.get(id) || await channels.fetch(id);
+    if (canal?.isTextBased() && 'guildId' in canal && canal.guildId === local.guildId && 'send' in canal) return canal;
+  }
+  throw new Error('Canal do painel indisponível.');
+}
+
 const consultas = new Set();
 
 function buscarMembro(guild, id) {
@@ -102,22 +120,33 @@ function perfil(membro, id) {
 async function validarCanal(local, id) {
   const canal = await canalLocal(local);
   const guild = guildLocal(local);
-  if (origemAdulta({ channel: canal, guild })) return false;
+  const chat = await canalPainel(local);
+  if (origemAdulta({ channel: canal, guild }) || origemAdulta({ channel: chat, guild })) return false;
   const discord = local.plataforma === 'discord';
   const flags = discord ? PermissionFlagsBits : PermissionFlags;
   for (const usuario of [id, cliente(local.plataforma).user.id]) {
-    let permissoes;
-    if ('permissionsFor' in canal && 'voiceStates' in guild) {
-      permissoes = canal.permissionsFor(await guild.members.fetch(usuario));
-    } else if ('fetchMember' in guild && 'canSendMessage' in canal) {
-      const m = guild.members.get(usuario) || await guild.fetchMember(usuario);
-      permissoes = m.permissionsIn(canal);
+    const voz = ['ViewChannel', 'Connect'];
+    const painel = ['ViewChannel', 'SendMessages'];
+    if (usuario !== id) {
+      voz.push('Speak', 'SendMessages');
+      painel.push('AttachFiles', 'ReadMessageHistory');
+      if (!discord) painel.push('AddReactions');
+    }
+    let acesso;
+    let envio;
+    if ('permissionsFor' in canal && 'permissionsFor' in chat && 'voiceStates' in guild) {
+      const membro = await guild.members.fetch(usuario);
+      acesso = canal.permissionsFor(membro);
+      envio = chat.permissionsFor(membro);
+      if (chat.isThread?.()) painel[1] = 'SendMessagesInThreads';
+    } else if ('fetchMember' in guild && 'canSendMessage' in canal && 'canSendMessage' in chat) {
+      const membro = guild.members.get(usuario) || await guild.fetchMember(usuario);
+      acesso = membro.permissionsIn(canal);
+      envio = membro.permissionsIn(chat);
     } else return false;
-    const exigidas = ['ViewChannel', 'Connect', 'SendMessages'];
-    if (usuario !== id) exigidas.push('Speak', 'AttachFiles', 'ReadMessageHistory', ...(discord ? [] : ['AddReactions']));
-    if (!exigidas.every(p => permissoes.has(flags[p]))) return false;
+    if (!voz.every(p => acesso.has(flags[p])) || !painel.every(p => envio.has(flags[p]))) return false;
   }
   return true;
 }
 
-module.exports = { estadoFluxer, sincronizarFluxer, guildLocal, canalLocal, canalAtual, presentes, perfil, validarCanal };
+module.exports = { estadoFluxer, sincronizarFluxer, guildLocal, canalLocal, canalPainel, destino, canalAtual, presentes, perfil, validarCanal };

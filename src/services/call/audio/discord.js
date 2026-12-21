@@ -38,9 +38,7 @@ function conectarDiscord(local, mixer, emitir) {
   function ouvir(id) {
     if (encerrada || entradas.has(id) || !mixer.permite(chave, id)) return;
     const decoder = new Opus(48000, 1, Opus.Application.VOIP);
-    const entrada = conexao.receiver.subscribe(id, {
-      end: { behavior: EndBehaviorType.AfterInactivity, duration: 500 }
-    });
+    const entrada = conexao.receiver.subscribe(id, { end: { behavior: EndBehaviorType.Manual } });
     entradas.set(id, entrada);
     entrada.on('data', pacote => {
       if (!mixer.permite(chave, id)) return;
@@ -66,7 +64,7 @@ function conectarDiscord(local, mixer, emitir) {
     },
     atualizar() {
       for (const [id, stream] of entradas) if (!mixer.permite(chave, id)) stream.destroy();
-      for (const id of conexao.receiver.speaking.users.keys()) ouvir(id);
+      for (const id of mixer.destinos.get(chave)?.keys() || []) ouvir(id);
       if (!mixer.destinos.size) player.stop(true);
     },
     enviar(pcm) {
