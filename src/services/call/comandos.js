@@ -1,33 +1,29 @@
 const Call = require('../../models/Call');
-const { membroPodeGerenciarCanais } = require('../permissoes');
 const { info, sucesso, erroSimples } = require('../../util/respostas');
-const { ehSnowflake, extrairId } = require('../../util/ids');
 const { gerarAjuda } = require('../../util/render/ajuda');
 const { imagem } = require('../imagens');
-const { guildLocal, validarCanal, presentes, perfil } = require('./presenca');
-const { link } = require('./publicacao');
-const { autorizado } = require('./autorizacoes');
+const { guildLocal, canalAtual, validarCanal, presentes, perfil } = require('./presenca');
+const { Publicacao, link } = require('./publicacao');
 const { novaSala, adicionar, participantes, MAX_SALAS, MAX_PESSOAS } = require('./sala');
-const { salas, compartilhar, preparar, executar, salvar, porServidor, retirar, encerrar, disponivel } = require('./sessoes');
+const { salas, resumo, preparar, executar, salvar, porServidor, disponivel } = require('./sessoes');
 
-const escolhas = new Map();
-
-function ajuda() {
+function ajuda(plataforma) {
+  const prefixo = plataforma === 'discord' ? '/' : 'g.';
   const grupos = [
-    { titulo: 'Salas de voz', itens: [
-      ['g.call criar', 'Escolha um canal de voz para abrir a sala.'],
-      ['g.call entrar <código>', 'Conecte seu canal a uma sala existente.'],
-      ['g.call info [código]', 'Abra o painel da sua sala.'],
-      ['g.call listar', 'Confira os servidores da conexão.']
+    { titulo: 'Como começar', itens: [
+      [prefixo + 'call iniciar', 'Abra uma sala e compartilhe o código.'],
+      [prefixo + 'call entrar <código>', 'Conecte seu canal à sala de outro servidor.'],
+      [prefixo + 'painel', 'Mostre o painel no chat da chamada.'],
+      [prefixo + 'call ajuda', 'Veja este guia.']
     ] },
-    { titulo: 'Na chamada', itens: [
-      ['Permitir no painel', 'Ative a voz em todas as calls desta conta.'],
-      ['g.call revogar', 'Interrompa o compartilhamento.'],
-      ['g.call musica on/off', 'Ligue ou desligue o áudio dos bots.'],
-      ['g.call gerenciar', 'Confira os controles do proprietário.']
+    { titulo: 'No painel do dono', itens: [
+      ['Voz e bots', 'Ajuste os volumes separadamente.'],
+      ['Pausar ou retomar', 'Interrompa ou continue a transmissão.'],
+      ['Gerenciar', 'Transfira, remova, bloqueie ou ajuste bots.'],
+      ['Encerrar', 'Confirme para desconectar todos.']
     ] }
   ];
-  return imagem('call-ajuda', grupos, Infinity, () => gerarAjuda(grupos));
+  return imagem('call-guia', grupos, Infinity, () => gerarAjuda(grupos, true));
 }
 
 function contexto(msg) {
@@ -35,25 +31,16 @@ function contexto(msg) {
   const guildId = msg.guildId || msg.guild?.id;
   const chave = plataforma + ':' + guildId;
   const id = msg.author.id;
-  return { plataforma, guildId, chave, id, pessoa: chave + '/' + id, origem: chave + '/' + msg.channel.id + '/' + id };
+  return { plataforma, guildId, chave, id, canalId: msg.channel.id, origem: chave + '/' + msg.channel.id + '/' + id };
 }
 
 function proprietario(dados, ctx) {
   return dados.dono.id === ctx.id && dados.dono.plataforma === ctx.plataforma;
 }
 
-function selecionar(msg, ctx, acao, codigo) {
-  const espera = { acao, codigo };
-  escolhas.set(ctx.origem, espera);
-  setTimeout(() => {
-    if (escolhas.get(ctx.origem) === espera) escolhas.delete(ctx.origem);
-  }, 30000).unref();
-  return msg.reply(info('Em qual canal de voz você quer conectar?', 'Entre nele e envie aqui a menção ou o ID do canal em até 30 segundos.'));
-}
-
-async function conectar(msg, ctx, acao, codigo, canal) {
-  const canalId = canal.replace(/^<#(\d+)>$/, '$1');
-  if (!ehSnowflake(canalId)) return msg.reply(erroSimples('Informe um canal de voz válido.'));
+async function conectar(msg, ctx, acao, codigo) {
+  const canalId = canalAtual(ctx);
+  if (!canalId) return msg.reply(info('Entre em um canal de voz deste servidor primeiro.'));
   const { chave, guildId, plataforma, id } = ctx;
   const guild = guildLocal(ctx);
   if (!guild || !disponivel()) return msg.reply(erroSimples('Servidor indisponível.'));
@@ -63,10 +50,10 @@ async function conectar(msg, ctx, acao, codigo, canal) {
   }
   const resultado = await executar(async () => {
     if (!disponivel()) return 'Salas indisponíveis.';
-    if (porServidor(chave)) return 'Este servidor já tem uma sala. Use `g.call info`.';
+    if (porServidor(chave)) return 'Este servidor já tem uma chamada em andamento.';
     const membro = presentes(local).get(id);
     if (!membro) return 'Entre no canal de voz escolhido antes de conectar.';
-    const criar = acao === 'criar';
+    const criar = acao !== 'entrar';
     if (criar && salas.size >= MAX_SALAS) return 'Já existem três chamadas no beta. Tente mais tarde.';
     const sala = criar ? preparar(novaSala({ ...perfil(membro.membro || msg.author, id), plataforma, guildId })) : salas.get(codigo);
     if (!sala) return 'Código de sala inválido ou expirado.';
@@ -84,104 +71,70 @@ async function conectar(msg, ctx, acao, codigo, canal) {
   return msg.reply(sucesso('Conectando em <#' + canalId + '>.', 'O código e os controles ficam no chat do canal de voz.'));
 }
 
-async function comando(msg, args = []) {
-  const ctx = contexto(msg);
-  const [sub = '', valor = '', alvo = ''] = args;
-  const acao = sub.toLowerCase();
-  if (!ctx.guildId || !['discord', 'fluxer'].includes(ctx.plataforma)) return;
-  if (!acao || acao === 'ajuda') {
-    return msg.reply({ files: [{ name: 'call.png', data: await ajuda() }] });
-  }
-  if (!disponivel()) return msg.reply(erroSimples('As salas de voz estão indisponíveis no momento.'));
-  if (acao === 'criar' || acao === 'entrar') {
-    const codigo = acao === 'entrar' ? valor.toUpperCase() : '';
-    if (acao === 'entrar' && !codigo) return msg.reply(info('Use `g.call entrar <código>`.'));
-    const canal = acao === 'criar' ? valor : alvo;
-    if (!canal) return selecionar(msg, ctx, acao, codigo);
-    escolhas.delete(ctx.origem);
-    return conectar(msg, ctx, acao, codigo, canal);
-  }
-
-  if (acao === 'revogar') return msg.reply(info(await compartilhar(ctx, null, false)));
-  const sala = porServidor(ctx.chave);
-  if (!sala || (acao === 'info' && valor && valor.toUpperCase() !== sala.dados.codigo)) {
-    return msg.reply(info('Nenhuma sala encontrada neste servidor.', 'Use `g.call criar` ou `g.call entrar <código>`.'));
-  }
+async function exibir(sala, ctx) {
   const local = sala.dados.servidores.find(s => s.chave === ctx.chave);
+  if (!local || !presentes(local).has(ctx.id)) return 'Entre no canal de voz conectado para ver o painel.';
   const dono = proprietario(sala.dados, ctx);
-  if (acao === 'info' || acao === 'permitir') {
-    const painel = sala.paineis.get(local.chave);
-    if (dono && painel && (!painel.mensagem || painel.recriacoes.length > 3)) {
-      painel.recriacoes = [];
-      painel.assinatura = '';
-      painel.tentativa = 0;
+  const chave = local.chave + (dono ? '/dono' : '/leitura');
+  sala.pedidos ??= new Map();
+  const espera = (sala.pedidos.get(chave) || 0) - Date.now();
+  if (espera > 0) return 'Aguarde ' + Math.ceil(espera / 1000) + 's para pedir outro painel.';
+  sala.pedidos.set(chave, Date.now() + 15000);
+  const painel = new Publicacao();
+  const anterior = sala.paineis.get(local.chave) || new Publicacao();
+  if (dono) sala.renovando = local.chave;
+  try {
+    if (dono) {
+      await anterior.fila;
+      await anterior.recuperar(local);
     }
-    const destino = local.mensagemId && painel?.mensagem ? '[Abrir painel](<' + link(local) + '>)' : 'Preparando o painel';
-    return msg.reply(info(destino + ' em <#' + local.canalId + '>.'));
+    const copia = { ...local, mensagemId: null, imagemId: null };
+    await painel.atualizar({ ...resumo(sala), leitura: !dono }, copia);
+    if (!painel.mensagem) throw new Error('Painel indisponível.');
+    if (dono) {
+      const registro = await Call.updateOne({ codigo: sala.dados.codigo, 'servidores.chave': local.chave }, {
+        $set: { 'servidores.$.mensagemId': copia.mensagemId, 'servidores.$.imagemId': copia.imagemId }
+      });
+      if (!registro.matchedCount) throw new Error('Sala encerrada.');
+      local.mensagemId = copia.mensagemId;
+      local.imagemId = copia.imagemId;
+      sala.paineis.set(local.chave, painel);
+      await anterior.apagar();
+    } else {
+      setTimeout(() => painel.apagar(), 60000).unref();
+    }
+    return '[Abrir painel](<' + link(copia) + '>)' + (dono ? '' : ' · Somente leitura');
+  } catch {
+    sala.pedidos.delete(chave);
+    await painel.apagar();
+    return 'Não consegui enviar o painel. Confira as permissões do Global no canal.';
+  } finally {
+    if (dono) sala.renovando = null;
   }
-  if (msg.channel.id !== local.canalId) return msg.reply(info('Use esse comando em <#' + local.canalId + '>.'));
-  if (acao === 'listar') {
-    const lista = sala.dados.servidores.map(s => {
-      const nome = s.nome.replace(/[\r\n@`*_<>]/g, ' ');
-      return `**${nome}** · ${s.plataforma} · ${presentes(s).size} na sala` + (dono ? ' · `' + s.guildId + '`' : '');
-    });
-    return msg.reply('**Servidores conectados**\n' + lista.join('\n'));
-  }
-  if (acao === 'gerenciar') {
-    return msg.reply('**Gerenciar sala**\n`g.call transferir <id do participante>`\n`g.call remover <id do servidor>`\n`g.call bloquear <id do servidor>`\n`g.call desbloquear <id do servidor>`\n`g.call musica <on ou off>`\n-# Administradores locais podem usar `g.call sair`.');
-  }
-  const admin = acao === 'sair' && !dono && await membroPodeGerenciarCanais(msg);
-  const resultado = await executar(async () => {
-    if (porServidor(ctx.chave) !== sala) return 'Esta conexão foi encerrada.';
-    const dados = structuredClone(sala.dados);
-    if (!proprietario(dados, ctx) && !admin) return 'Apenas o proprietário pode alterar a sala.';
-    if (acao === 'sair') {
-      if (dados.dono.guildId === local.guildId && dados.dono.plataforma === local.plataforma) {
-        if (valor !== 'confirmar') return 'Sair encerrará a sala. Use `g.call sair confirmar` ou transfira a propriedade.';
-        await encerrar(sala);
-      } else await retirar(sala, local);
-      return 'Servidor desconectado.';
-    }
-    if (acao === 'remover' || acao === 'bloquear') {
-      const destino = dados.servidores.find(s => s.guildId === valor && s.chave !== ctx.chave);
-      if (!destino || destino.chave === dados.dono.plataforma + ':' + dados.dono.guildId) return 'Escolha outro servidor com `g.call listar`.';
-      await retirar(sala, destino, acao === 'bloquear');
-      return acao === 'bloquear' ? 'Servidor bloqueado nesta sala.' : 'Servidor removido da sala.';
-    }
-    if (acao === 'desbloquear') {
-      dados.bloqueados = dados.bloqueados.filter(k => k.split(':')[1] !== valor);
-      await salvar(sala, dados);
-      return 'Lista de bloqueios atualizada.';
-    }
-    if (acao === 'musica') {
-      const modo = valor.toLowerCase();
-      if (!['on', 'off'].includes(modo)) return 'Use `g.call musica on` ou `g.call musica off`.';
-      dados.botsAtivos = modo === 'on';
-      await salvar(sala, dados);
-      sala.avisar = true;
-      return dados.botsAtivos ? 'Áudio de bots ativado.' : 'Áudio de bots desativado.';
-    }
-    if (acao !== 'transferir') return 'Use `g.call ajuda` para conferir os comandos.';
-    const id = extrairId(valor);
-    const destino = dados.servidores.find(s => presentes(s).has(id));
-    if (!destino) return 'Informe o ID de alguém na chamada.';
-    const pessoa = perfil(presentes(destino).get(id).membro, id);
-    if (pessoa.bot || !autorizado(destino.plataforma, id)) return 'Escolha alguém que autorizou o compartilhamento.';
-    dados.dono = { ...pessoa, plataforma: destino.plataforma, guildId: destino.guildId };
-    await salvar(sala, dados);
-    return 'Propriedade transferida.';
+}
+
+async function abrirPainel(msg) {
+  const ctx = contexto(msg);
+  if (!['discord', 'fluxer'].includes(ctx.plataforma)) return;
+  const resultado = await executar(() => {
+    const sala = porServidor(ctx.chave);
+    return sala ? exibir(sala, ctx) : 'Nenhuma chamada ativa neste servidor.';
   });
   return msg.reply(info(resultado));
 }
 
-async function responderCanal(msg) {
+async function comando(msg, args = []) {
   const ctx = contexto(msg);
-  const espera = escolhas.get(ctx.origem);
-  const texto = (msg.contentBruto || msg.content || '').trim();
-  if (!espera || !/^(?:<#\d{15,25}>|\d{15,25})$/.test(texto)) return false;
-  escolhas.delete(ctx.origem);
-  await conectar(msg, ctx, espera.acao, espera.codigo, texto);
-  return true;
+  if (!ctx.guildId || !['discord', 'fluxer'].includes(ctx.plataforma)) return;
+  const acao = (args[0] || '').toLowerCase();
+  if (acao === 'info') return abrirPainel(msg);
+  if (!['criar', 'iniciar', 'entrar'].includes(acao)) {
+    return msg.reply({ files: [{ name: 'call.png', data: await ajuda(ctx.plataforma) }] });
+  }
+  if (!disponivel()) return msg.reply(erroSimples('As salas de voz estão indisponíveis no momento.'));
+  const codigo = (args[1] || '').toUpperCase();
+  if (acao === 'entrar' && !codigo) return msg.reply(info('Faltou o código da sala.', 'Exemplo de entrada com código · `g.call entrar ABCD-1234`'));
+  return conectar(msg, ctx, acao, codigo);
 }
 
-module.exports = { comando, responderCanal, contexto, proprietario };
+module.exports = { comando, abrirPainel, contexto, proprietario };

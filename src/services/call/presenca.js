@@ -57,6 +57,18 @@ function buscarMembro(guild, id) {
   busca.catch(() => {}).finally(() => setTimeout(() => consultas.delete(chave), 30000).unref());
 }
 
+function canalAtual(ctx) {
+  const guild = guildLocal(ctx);
+  if (!guild) return null;
+  if ('voiceStates' in guild) return guild.voiceStates.cache.get(ctx.id)?.channelId;
+  const canais = new Set();
+  for (const estado of estados.get(ctx.guildId)?.values() || []) {
+    if (estado.user_id === ctx.id && estado.channel_id) canais.add(estado.channel_id);
+  }
+  if (canais.has(ctx.canalId)) return ctx.canalId;
+  return canais.size === 1 ? canais.values().next().value : null;
+}
+
 function presentes(local) {
   const guild = guildLocal(local);
   const eu = cliente(local.plataforma).user?.id;
@@ -108,4 +120,4 @@ async function validarCanal(local, id) {
   return true;
 }
 
-module.exports = { estadoFluxer, sincronizarFluxer, guildLocal, canalLocal, presentes, perfil, validarCanal };
+module.exports = { estadoFluxer, sincronizarFluxer, guildLocal, canalLocal, canalAtual, presentes, perfil, validarCanal };

@@ -8,6 +8,31 @@ function idUsuario(identity) {
   return /^(?:m:|user_)?(\d+)(?:_.*)?$/.exec(identity)?.[1];
 }
 
+class FilaAudio {
+  pendentes = [];
+  enviando = false;
+
+  constructor(capturar, falha) {
+    this.capturar = capturar;
+    this.falha = falha;
+  }
+
+  async enviar(pcm) {
+    if (this.pendentes.length >= 5) this.pendentes.shift();
+    this.pendentes.push(pcm);
+    if (this.enviando) return;
+    this.enviando = true;
+    try {
+      while (this.pendentes.length) await this.capturar(this.pendentes.shift());
+    } catch {
+      this.pendentes.length = 0;
+      this.falha();
+    } finally {
+      this.enviando = false;
+    }
+  }
+}
+
 function conectarFluxer(local, mixer, emitir) {
   const { chave } = local;
   const sala = new Room();
@@ -17,7 +42,7 @@ function conectarFluxer(local, mixer, emitir) {
   const pedidos = new Set();
   let encerrada = false;
   let conectando = false;
-  let enviando = false;
+  const fila = new FilaAudio(pcm => fonte.captureFrame(new AudioFrame(pcm, 48000, 1, AMOSTRAS)), falha);
 
   function falha() {
     if (!encerrada) emitir('falha');
@@ -49,6 +74,10 @@ function conectarFluxer(local, mixer, emitir) {
 
   function atualizar() {
     if (encerrada || !sala.isConnected) return;
+    if (!mixer.destinos.size) {
+      fila.pendentes.length = 0;
+      fonte.clearQueue();
+    }
     for (const p of sala.remoteParticipants.values()) {
       const id = idUsuario(p.identity);
       for (const pub of p.trackPublications.values()) {
@@ -94,13 +123,11 @@ function conectarFluxer(local, mixer, emitir) {
       if (tipo === 'servidor') conectar(dados).catch(falha);
     },
     enviar(pcm) {
-      if (enviando || !sala.isConnected || encerrada) return;
-      enviando = true;
-      fonte.captureFrame(new AudioFrame(pcm, 48000, 1, AMOSTRAS))
-        .catch(falha).finally(() => { enviando = false; });
+      if (!encerrada && sala.isConnected) fila.enviar(pcm);
     },
     async fechar() {
       encerrada = true;
+      fila.pendentes.length = 0;
       for (const sid of leitores.keys()) cancelar(sid);
       await sala.disconnect().catch(() => {});
       await trilha.close(false);
@@ -109,4 +136,4 @@ function conectarFluxer(local, mixer, emitir) {
   };
 }
 
-module.exports = { conectarFluxer, idUsuario };
+module.exports = { conectarFluxer, idUsuario, FilaAudio };

@@ -37,6 +37,16 @@ class Publicacao {
   recriacoes = [];
   emojis = [];
 
+  async recuperar(local) {
+    const canal = await canalLocal(local);
+    this.mensagem ||= await buscar(canal, local, 'mensagemId');
+    this.imagem ||= await buscar(canal, local, 'imagemId');
+  }
+
+  async apagar() {
+    await Promise.all([this.mensagem, this.imagem].filter(Boolean).map(m => m.delete().catch(() => {})));
+  }
+
   apagada(local, id) {
     if (id !== local.mensagemId && id !== local.imagemId) return;
     if (id === local.mensagemId) this.mensagem = null;
@@ -57,7 +67,7 @@ class Publicacao {
 
   async publicar(call, local, final) {
     if (!final && (this.recriacoes.length > 3 || Date.now() < this.tentativa)) return;
-    const assinatura = JSON.stringify([call.status, call.volume, call.musica, call.dono.id, local.pagina,
+    const assinatura = JSON.stringify([call.status, call.volume, call.musica, call.botsAtivos, call.dono.id, local.pagina,
       call.servidores.map(s => [s.chave, s.participantes.map(p => [p.id, p.nome, p.mudo])])]);
     const redesenhar = final || this.assinatura !== assinatura || Date.now() >= this.proxima;
     const fala = atividade(call.servidores);
@@ -99,7 +109,7 @@ class Publicacao {
         this.mensagem = msg && local.mensagemId ? msg : await canal.send(texto);
         const nova = this.mensagem.id !== local.mensagemId;
         local.mensagemId = this.mensagem.id;
-        if (!nova && (fala !== this.ultimaFala || final || !this.assinatura)) await this.mensagem.edit(texto);
+        if (!nova && (redesenhar || fala !== this.ultimaFala || final || !this.assinatura)) await this.mensagem.edit(texto);
         if (nova) this.emojis = [];
         else if (!this.assinatura) {
           this.emojis = Object.values(controles).filter(c => this.mensagem.reactions?.cache?.get(c.nome + ':' + c.fluxer)?.me).map(c => c.nome + ':' + c.fluxer);

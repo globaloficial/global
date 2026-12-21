@@ -70,9 +70,8 @@ test('Fluxer mantém a mensagem de atividade separada da imagem e exige os IDs l
   const pagina = organizar(call.servidores);
   const painel = painelFluxer(call, pagina, null);
   assert.equal(painel.imagem.content, undefined);
-  assert.match(painel.mensagem.content, /atuais e futuros/);
-  assert.match(painel.mensagem.content, /Permitir em todas/);
-  assert.match(painel.mensagem.content, /Revogar/);
+  assert.match(painel.mensagem.content, /Gerenciar/);
+  assert.doesNotMatch(painel.mensagem.content, /Permitir|Revogar/);
   assert.match(painel.mensagem.content, /Fluxer/);
   assert.equal(painel.reacoes[2].emoji, 'pausefill:1584680188640231431');
 });
@@ -109,7 +108,7 @@ test('controles validam proprietário, plataforma, painel atual, limites e confi
   assert.equal(aplicarControle(pausa, autor, 'retomar').status, 'Conectada');
   assert.throws(() => aplicarControle(call, autor, 'encerrar'), /Confirme/);
   assert.equal(aplicarControle(call, autor, 'encerrar', 'confirmar').status, 'Encerrada');
-  assert.equal(aplicarControle(call, { ...outro, administrador: true }, 'sair').servidores.length, 1);
+  assert.throws(() => aplicarControle(call, { ...outro, administrador: true }, 'pausar'), /proprietário/);
   assert.equal(call.servidores.length, 2);
 });
 
@@ -121,12 +120,10 @@ test('os controles de sala e de voz usam os emojis da plataforma em chamadas ati
     ['musica', 'music2fill', '1584679212198002738', '1584680188640231432'],
     ['pausar', 'pausefill', '1584679209320587424', '1584680188640231431'],
     ['retomar', 'playfill', '1584679206829301920', '1584680188640231430'],
-    ['sair', 'logoutboxrfill', '1584679214727168100', '1584680188640231425'],
+    ['gerenciar', 'infocardfill1', '1583660020749574214', '1583194225292349440'],
     ['encerrar', 'stopfill', '1584679226232016967', '1584680188640231429'],
     ['anterior', 'arrowleftsfill', '1584679221521940602', '1584680188640231427'],
     ['proxima', 'arrowrightsfill', '1584679218275418162', '1584680188640231426'],
-    ['permitir', 'checkboxcirclefill', '1571357853590229042', '1562606683371339777'],
-    ['revogar', 'closecirclefill', '1571357854995189881', '1562606683371339786']
   ];
   for (const status of ['Conectada', 'Pausada']) {
     call.status = status;
@@ -144,4 +141,23 @@ test('os controles de sala e de voz usam os emojis da plataforma em chamadas ati
   }
   call.status = 'Encerrada';
   assert.deepEqual(painelFluxer(call, pagina, null).reacoes, []);
+});
+
+test('Discord mostra subcomandos de voz e pede código só para entrar', () => {
+  const { comandos } = require('../src/handlers/commandHandler');
+  const { definicoes } = require('../src/plataformas/discord/slash');
+  const originais = new Map(comandos);
+  try {
+    for (const name of ['call', 'painel', 'ping', 'ponte', 'config', 'perfil']) comandos.set(name, { name });
+    const lista = definicoes();
+    const call = lista.find(c => c.name === 'call');
+    assert.deepEqual(call.options.map(o => o.name), ['iniciar', 'entrar', 'ajuda']);
+    assert.deepEqual(call.options.flatMap(o => o.options).map(o => o.name), ['codigo']);
+    assert.equal(call.options[1].options[0].required, true);
+    assert.equal(lista.find(c => c.name === 'painel').options.length, 0);
+    assert.doesNotMatch(JSON.stringify(lista), /argumentos/);
+  } finally {
+    comandos.clear();
+    for (const [name, cmd] of originais) comandos.set(name, cmd);
+  }
 });

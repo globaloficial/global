@@ -1,9 +1,8 @@
-const autorizacoes = require('./autorizacoes');
 const Call = require('../../models/Call');
 const { log } = require('../../util/logger');
 const { Publicacao, mensagemSegura } = require('./publicacao');
 const { participantes, duracao, MAX_PESSOAS } = require('./sala');
-const { canalLocal, presentes } = require('./presenca');
+const { canalLocal } = require('./presenca');
 const { Voz } = require('./voz');
 
 const salas = new Map();
@@ -24,7 +23,7 @@ function porServidor(chave) {
 function preparar(dados) {
   return {
     dados, voz: new Voz(), paineis: new Map(), status: 'Reconectando',
-    humanos: new Set(), avisar: true, atualizando: false, gravando: false, finalizada: false
+    humanos: new Set(), avisados: new Set(), avisar: true, atualizando: false, gravando: false, finalizada: false
   };
 }
 
@@ -50,7 +49,10 @@ async function salvar(sala, dados) {
   } finally {
     sala.gravando = false;
   }
-  if (dados.servidores.length !== anterior.servidores.length) sala.avisar = true;
+  if (dados.servidores.length !== anterior.servidores.length) {
+    sala.avisar = true;
+    sala.avisados.clear();
+  }
   atualizarVoz(sala);
 }
 
@@ -62,6 +64,10 @@ function atualizarVoz(sala) {
   const incompativel = [...voz.canais.values()].some(c => c.incompativel);
   sala.status = incompativel ? 'Incompatível' : dados.pausada ? 'Pausada' : lotada ? 'Limite excedido' : pronto ? 'Conectada' : 'Reconectando';
   const ativa = !sala.gravando && !sala.finalizada && sala.status === 'Conectada' && dados.servidores.length > 1;
+  for (const pessoa of sala.avisados) if (!humanos.has(pessoa)) sala.avisados.delete(pessoa);
+  for (const canal of canais) {
+    canal.usuarios = canal.usuarios.filter(u => u.bot || sala.avisados.has(canal.chave + '/' + u.id));
+  }
   voz.configurar(ativa ? canais : [], dados.volume, dados.musica);
   if (dados.vaziaDesde && humanos.size) dados.vaziaDesde = null;
   if (!humanos.size && !dados.vaziaDesde) dados.vaziaDesde = Date.now();
@@ -69,46 +75,22 @@ function atualizarVoz(sala) {
   sala.humanos = humanos;
 }
 
-function compartilhar(autor, codigo, permitir) {
-  return executar(async () => {
-    if (!permitir) {
-      try {
-        const remocao = autorizacoes.revogar(autor);
-        for (const sala of salas.values()) {
-          const presente = sala.dados.servidores.some(s => s.plataforma === autor.plataforma && sala.humanos.has(s.chave + '/' + autor.id));
-          if (presente) {
-            try { atualizarVoz(sala); } catch { silenciar(sala); }
-          }
-        }
-        await remocao;
-      } catch {
-        return 'A voz foi desativada nesta execução, mas não consegui salvar. Use `g.call revogar` novamente antes do reinício.';
-      }
-      return 'Compartilhamento desativado em todas as calls desta conta.';
-    }
-    const sala = salas.get(codigo);
-    const local = sala?.dados.servidores.find(s => s.chave === autor.plataforma + ':' + autor.guildId);
-    if (!local || local.mensagemId !== autor.mensagemId || !autor.mensagemId) return 'Painel expirado.';
-    const membro = presentes(local).get(autor.id)?.membro;
-    if (!membro || (membro.user || membro).bot) return 'Entre neste canal de voz para autorizar.';
-    await autorizacoes.permitir(autor);
-    atualizarVoz(sala);
-    return 'Compartilhamento ativado em todas as calls desta conta. Use `g.call revogar` para parar.';
-  });
-}
-
 async function avisarEntrada(sala) {
   const { dados, humanos } = sala;
-  const nomes = dados.servidores.map(s => s.nome.replace(/[\r\n@*_~<>`]/g, '').slice(0, 55)).join(', ');
+  const n = dados.servidores.length;
+  const destinos = dados.servidores.map(s => s.nome.replace(/[\r\n@*_~<>`]/g, '').slice(0, 55)).join(', ');
+  const resumo = n === 1 ? 'Aguardando outro servidor.' : 'Sua voz será retransmitida entre **' + n + ' servidores**.';
   const aviso = [
-    `Esta sala conecta **${dados.servidores.length} servidor(es)** e **${humanos.size} participante(s)**. Destinos: ${nomes}.`,
-    '-# Quem permitiu compartilha voz, nome e avatar automaticamente com os servidores conectados. Use o painel ou `g.call revogar` para parar.',
-    dados.botsAtivos === false ? '-# Áudio de bots desativado.' : '-# O áudio dos outros bots também é retransmitido.'
+    resumo + ' **' + humanos.size + (humanos.size === 1 ? ' participante**' : ' participantes**') + ' · ' + destinos,
+    '-# Silencie o microfone para só ouvir. ' + (dados.botsAtivos ? 'Áudio de bots ligado.' : 'Áudio de bots desligado.')
   ].join('\n');
   await Promise.all(dados.servidores.map(async local => {
     const canal = await canalLocal(local);
     const msg = await canal.send(mensagemSegura(aviso));
-    setTimeout(() => msg.delete().catch(() => {}), 15000).unref();
+    if (sala.dados === dados) {
+      for (const pessoa of humanos) if (pessoa.startsWith(local.chave + '/')) sala.avisados.add(pessoa);
+    } else sala.avisar = true;
+    setTimeout(() => msg.delete().catch(() => {}), 30000).unref();
   }));
 }
 
@@ -119,12 +101,13 @@ async function publicar(sala) {
     const dados = sala.dados;
     if (sala.avisar && Date.now() >= (sala.proximoAviso || 0)) {
       sala.avisar = false;
-      sala.proximoAviso = Date.now() + 5000;
+      sala.proximoAviso = Date.now() + 1500;
       await avisarEntrada(sala).catch(() => { sala.avisar = true; });
     }
     if (sala.finalizada || sala.dados !== dados) return;
     const call = resumo(sala);
     await Promise.allSettled(dados.servidores.map(async local => {
+      if (sala.renovando === local.chave) return;
       const painel = sala.paineis.get(local.chave) || new Publicacao();
       sala.paineis.set(local.chave, painel);
       const anterior = [local.imagemId, local.mensagemId].join('/');
@@ -134,7 +117,7 @@ async function publicar(sala) {
           painel.pendente = true;
           await executar(async () => {
             const atual = sala.dados.servidores.find(s => s.chave === local.chave && s.canalId === local.canalId);
-            if (!atual || !salas.has(dados.codigo)) return;
+            if (!atual || !salas.has(dados.codigo) || sala.paineis.get(local.chave) !== painel) return;
             atual.mensagemId = local.mensagemId;
             atual.imagemId = local.imagemId;
             await Call.updateOne({ codigo: dados.codigo, 'servidores.chave': local.chave }, {
@@ -219,7 +202,6 @@ function ciclo() {
 async function iniciar() {
   if (iniciado) return;
   await Call.init();
-  await autorizacoes.carregar();
   for (const dados of await Call.find({}, { permissoes: 0, botMusica: 0 }).lean()) {
     if (!dados.servidores.length) continue;
     const estado = { ...dados };
@@ -245,6 +227,6 @@ async function parar() {
 }
 
 module.exports = {
-  salas, compartilhar, porServidor, executar, salvar, preparar, retirar, encerrar, iniciar, parar,
+  salas, resumo, avisarEntrada, porServidor, executar, salvar, preparar, retirar, encerrar, iniciar, parar,
   atualizarVoz, mensagemRemovida, canalRemovido, disponivel: () => iniciado
 };

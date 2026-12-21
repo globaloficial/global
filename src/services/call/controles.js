@@ -12,14 +12,13 @@ function aplicarControle(call, autor, acao, valor = '') {
   if (!local || local.mensagemId !== autor.mensagemId || !local.mensagemId) {
     throw new Error('Este painel não está mais ativo.');
   }
+  if (autor.id !== call.dono.id || autor.plataforma !== call.dono.plataforma || !autor.id) {
+    throw new Error('Só o proprietário pode alterar a conexão.');
+  }
   if (acao === 'anterior' || acao === 'proxima') {
     const { atual, paginas } = organizar(call.servidores, local.pagina);
     const pagina = Math.max(1, Math.min(paginas, atual + (acao === 'anterior' ? -1 : 1)));
     return { ...call, servidores: call.servidores.map(s => s === local ? { ...s, pagina } : s) };
-  }
-  const dono = autor.id && autor.id === call.dono.id && autor.plataforma === call.dono.plataforma;
-  if (!dono && !(acao === 'sair' && autor.administrador === true)) {
-    throw new Error('Só o proprietário pode alterar a conexão.');
   }
   switch (acao) {
     case 'volume':
@@ -31,13 +30,6 @@ function aplicarControle(call, autor, acao, valor = '') {
     case 'retomar':
       if (call.status === 'Pausada') return { ...call, status: 'Conectada' };
       break;
-    case 'sair': {
-      const servidores = call.servidores.filter(s => s !== local);
-      if (servidores.length && local.guildId === call.dono.guildId && local.plataforma === call.dono.plataforma) {
-        throw new Error('Transfira a propriedade antes de sair ou encerre a conexão.');
-      }
-      return { ...call, servidores, status: servidores.length ? call.status : 'Encerrada' };
-    }
     case 'encerrar':
       if (valor === 'confirmar') return { ...call, status: 'Encerrada' };
       throw new Error('Confirme para encerrar a conexão.');

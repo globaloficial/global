@@ -77,18 +77,17 @@ As mensagens ficam só dentro da ponte.
 
 ## Salas de voz em beta
 
-Entre em um canal de voz do Discord ou do Fluxer, use `g.call criar` e indique o canal. Passe o código do painel a quem vai conectar o outro servidor com `g.call entrar <código>`. Qualquer membro com acesso ao canal pode conectar o servidor. Quem está nele pode ouvir a sala.
+Entre em um canal de voz e use `g.call iniciar`. O Global detecta seu canal e publica o painel no chat da chamada. Compartilhe o código com alguém de outro servidor. Essa pessoa entra em um canal de voz e usa `g.call entrar <código>`. No Discord, use `/call iniciar` e `/call entrar`.
 
-Para compartilhar voz, nome e avatar, clique em **Permitir em todas** no Discord ou use a reação de confirmação no Fluxer. A escolha fica salva por conta de cada plataforma e inclui chamadas futuras e novos servidores, mesmo depois de reiniciar o Global. Sem essa escolha, você pode ouvir. Para parar em todas as salas, use **Revogar**, a reação de fechar ou `g.call revogar` mesmo fora da call.
-
-- `g.call info` abre o painel. O dono controla a pausa, os volumes e o encerramento por botões e formulários no Discord ou por reações e respostas no Fluxer.
-- `g.call listar` mostra os servidores. Veja como transferir a sala, remover ou bloquear servidores em `g.call gerenciar`. Administradores podem desconectar o próprio servidor com `g.call sair`.
-- O Global retransmite o áudio de todos os outros bots de voz, inclusive bots que não tocam música. O dono pode desligar esse áudio na sala com `g.call musica off` e religar com `g.call musica on`. O volume dos bots é independente do volume das pessoas.
+- O Global avisa no chat quando alguém entra. A voz é compartilhada automaticamente entre os servidores conectados. Para só ouvir, silencie seu microfone.
+- `g.painel` ou `/painel` mostra uma cópia de leitura por um minuto. Para o dono, substitui o painel ao vivo. O intervalo entre pedidos é de 15 segundos.
+- O dono ajusta os volumes, pausa, retoma e encerra a sala pelo painel. Em **Gerenciar**, pode transferir a sala, remover, bloquear ou desbloquear servidores e ligar ou desligar o áudio dos outros bots. No Discord, escolha na lista. No Fluxer, reaja e envie o número da opção.
+- `g.call ajuda` ou `/call ajuda` mostra o guia da chamada.
 - O beta aceita três salas simultâneas, uma por servidor, até cinco servidores por sala e 20 pessoas. Acima disso o áudio pausa. Após cinco minutos sem pessoas, a sala é encerrada.
 
 O Global precisa ver o canal, conectar, falar, enviar mensagens e anexos e ler o histórico. No Fluxer, permita adicionar reações e gerenciar mensagens para limpar os controles. Use uma instância do bot com MongoDB, suporte a processos filhos, módulos nativos e tráfego de voz. A reinicialização tenta recuperar os painéis e as configurações. A ponte transmite áudio, sem vídeo ou compartilhamento de tela. Canais do Fluxer que exigem chave E2EE são incompatíveis.
 
-Antes de liberar, teste em dois servidores privados o áudio nos dois sentidos, a revogação, a pausa, a exclusão do painel e a recuperação após reiniciar o bot.
+Antes de liberar, teste em dois servidores privados o áudio nos dois sentidos, o aviso de entrada, a pausa, a exclusão do painel e a recuperação após reiniciar o bot.
 
 </div>
 
