@@ -13,7 +13,7 @@
     "@discordjs/voice": "0.19.2",
     "@fluxerjs/core": "latest",
     "@livekit/rtc-node": "1.2.4",
-    "@napi-rs/canvas": "^1.1.1",
+    "@napi-rs/canvas": "^1.2.1",
     "discord.js": "^14.16.3",
     "mongoose": "^9.13.1",
     "opusscript": "0.1.1"
