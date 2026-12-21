@@ -36,6 +36,24 @@ process.on('message', mensagem => {
   }
 });
 
+let maiorAtraso = 0;
+setInterval(() => {
+  let entrada = 0;
+  let saida = 0;
+  let interrupcoes = 0;
+  for (const fonte of mixer.fontes.values()) {
+    if (!fonte.bot) continue;
+    entrada += fonte.descartados;
+    interrupcoes += fonte.interrupcoes;
+    fonte.descartados = fonte.interrupcoes = 0;
+  }
+  for (const canal of canais.values()) saida += canal.descartes?.() || 0;
+  if (entrada || saida || interrupcoes || maiorAtraso > 100) {
+    avisar('', 'qualidade', { entrada, saida, interrupcoes, maiorAtraso });
+  }
+  maiorAtraso = 0;
+}, 60000).unref();
+
 let proximo = performance.now();
 function processar() {
   if (Date.now() - pulso > 6000) process.exit(1);
@@ -48,7 +66,8 @@ function processar() {
     avisar('', 'fala', ativos);
   }
   const agora = performance.now();
-  proximo = Math.max(proximo + 20, agora - 40);
+  maiorAtraso = Math.max(maiorAtraso, Math.round(agora - proximo));
+  proximo = Math.max(proximo + 20, agora - 200);
   setTimeout(processar, Math.max(10, Math.round(proximo - agora)));
 }
 processar();

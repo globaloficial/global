@@ -1,5 +1,32 @@
 const AMOSTRAS = 960;
 const PICO = 31000;
+const RESERVA_MUSICA = 100;
+
+function prolongar(pcm) {
+  const inicio = 480;
+  const janela = 240;
+  let deslocamento = 240;
+  let menor = Infinity;
+  for (let atraso = 240; atraso <= inicio; atraso++) {
+    let erro = 0;
+    for (let i = inicio; i < inicio + janela && erro < menor; i += 4) {
+      const diferenca = pcm[i] - pcm[i - atraso];
+      erro += diferenca * diferenca;
+    }
+    if (erro < menor) {
+      menor = erro;
+      deslocamento = atraso;
+    }
+  }
+  const saida = new Int16Array(pcm.length + deslocamento);
+  saida.set(pcm.subarray(0, inicio));
+  for (let i = 0; i < janela; i++) {
+    const peso = i / janela;
+    saida[inicio + i] = pcm[inicio + i] * (1 - peso) + pcm[inicio + i - deslocamento] * peso;
+  }
+  saida.set(pcm.subarray(inicio + janela - deslocamento), inicio + janela);
+  return saida;
+}
 
 class Fonte {
   fila = [];
@@ -8,17 +35,24 @@ class Fonte {
   ultimo = 0;
   faltas = 0;
   cauda = 0;
+  reservaBaixa = 0;
+  descartados = 0;
+  interrupcoes = 0;
 
   constructor(origem, usuario, bot, espera) {
     this.origem = origem;
     this.usuario = usuario;
     this.bot = bot;
-    this.reserva = bot ? espera * 5 : espera;
+    this.reserva = bot && espera ? RESERVA_MUSICA : espera;
     this.espera = this.reserva;
     this.limite = Math.max(6, espera * 3, this.reserva * 2 + 2);
   }
 
   receber(pcm) {
+    if (this.bot && !this.espera && this.fila.length < this.reserva * 0.7 && pcm.length === AMOSTRAS) {
+      this.reservaBaixa++;
+      if (this.reservaBaixa >= 60 && this.reservaBaixa % 10 === 0) pcm = prolongar(pcm);
+    } else this.reservaBaixa = 0;
     let i = 0;
     while (i < pcm.length) {
       const n = Math.min(AMOSTRAS - this.pos, pcm.length - i);
@@ -26,7 +60,10 @@ class Fonte {
       i += n;
       this.pos += n;
       if (this.pos === AMOSTRAS) {
-        if (this.fila.length >= this.limite) this.fila.shift();
+        if (this.fila.length >= this.limite) {
+          this.fila.shift();
+          this.descartados++;
+        }
         this.fila.push(this.parcial);
         this.parcial = new Int16Array(AMOSTRAS);
         this.pos = 0;
@@ -52,6 +89,7 @@ class Fonte {
     }
     const pcm = this.fila.shift();
     if (this.faltas && this.reserva) {
+      if (this.faltas < 100) this.interrupcoes++;
       for (let i = 0; i < 120; i++) pcm[i] *= i / 120;
     }
     this.faltas = 0;

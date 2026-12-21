@@ -12,6 +12,7 @@ class FilaAudio {
   pendentes = [];
   enviando = false;
   iniciando = true;
+  descartados = 0;
 
   constructor(capturar, falha) {
     this.capturar = capturar;
@@ -24,9 +25,12 @@ class FilaAudio {
   }
 
   async enviar(pcm, musica = false) {
-    if (this.pendentes.length >= 12) this.pendentes.shift();
+    if (this.pendentes.length >= (musica ? 75 : 12)) {
+      this.pendentes.shift();
+      this.descartados++;
+    }
     this.pendentes.push(pcm);
-    if (this.iniciando && musica && this.pendentes.length < 4) return;
+    if (this.iniciando && musica && this.pendentes.length < 11) return;
     this.iniciando = false;
     if (this.enviando) return;
     this.enviando = true;
@@ -44,7 +48,7 @@ class FilaAudio {
 function conectarFluxer(local, mixer, emitir) {
   const { chave } = local;
   const sala = new Room();
-  const fonte = new AudioSource(48000, 1, 160);
+  const fonte = new AudioSource(48000, 1, 600);
   const trilha = LocalAudioTrack.createAudioTrack('Global', fonte);
   const leitores = new Map();
   const pedidos = new Set();
@@ -134,6 +138,11 @@ function conectarFluxer(local, mixer, emitir) {
     },
     enviar(pcm, musica) {
       if (!encerrada && sala.isConnected) fila.enviar(pcm, musica);
+    },
+    descartes() {
+      const total = fila.descartados;
+      fila.descartados = 0;
+      return total;
     },
     silenciar() {
       fila.iniciando = true;

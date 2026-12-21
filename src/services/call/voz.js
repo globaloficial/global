@@ -31,6 +31,12 @@ class Voz {
     filho.on('message', msg => {
       if (this.filho !== filho) return;
       const { chave, tipo, dados } = Object(msg);
+      if (tipo === 'qualidade') {
+        log.warn('CALL', 'Último minuto de áudio | interrupções de bots=' + dados.interrupcoes +
+          ' | descartes de bots=' + dados.entrada + ' | descartes no Fluxer=' + dados.saida +
+          ' | atraso máximo do processo=' + dados.maiorAtraso + 'ms');
+        return;
+      }
       if (tipo === 'fala') {
         this.falando = new Set(dados);
         return;

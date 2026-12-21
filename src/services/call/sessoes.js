@@ -86,12 +86,14 @@ async function avisarEntrada(sala) {
     '-# Silencie o microfone para só ouvir. ' + (dados.botsAtivos ? 'Áudio de bots ligado.' : 'Áudio de bots desligado.')
   ].join('\n');
   await Promise.all(dados.servidores.map(async local => {
-    const canal = await canalLocal(local);
-    const msg = await canal.send(mensagemSegura(aviso));
+    if (local.plataforma === 'discord') {
+      const canal = await canalLocal(local);
+      const msg = await canal.send(mensagemSegura(aviso));
+      setTimeout(() => msg.delete().catch(() => {}), 30000).unref();
+    }
     if (sala.dados === dados) {
       for (const pessoa of humanos) if (pessoa.startsWith(local.chave + '/')) sala.avisados.add(pessoa);
     } else sala.avisar = true;
-    setTimeout(() => msg.delete().catch(() => {}), 30000).unref();
   }));
 }
 
