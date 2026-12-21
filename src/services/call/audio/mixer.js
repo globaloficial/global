@@ -36,6 +36,8 @@ class Fonte {
   faltas = 0;
   cauda = 0;
   reservaBaixa = 0;
+  ajuste = 0;
+  estendidas = 0;
   descartados = 0;
   interrupcoes = 0;
 
@@ -49,10 +51,20 @@ class Fonte {
   }
 
   receber(pcm) {
-    if (this.bot && !this.espera && this.fila.length < this.reserva * 0.7 && pcm.length === AMOSTRAS) {
+    const deficit = this.reserva * 0.7 - this.fila.length;
+    if (this.bot && !this.espera && deficit > 0 && pcm.length === AMOSTRAS) {
       this.reservaBaixa++;
-      if (this.reservaBaixa >= 60 && this.reservaBaixa % 10 === 0) pcm = prolongar(pcm);
-    } else this.reservaBaixa = 0;
+      if (this.reservaBaixa >= 60) this.ajuste += Math.min(240, deficit * 10);
+      if (this.ajuste >= 240) {
+        pcm = prolongar(pcm);
+        const extras = pcm.length - AMOSTRAS;
+        this.ajuste -= extras;
+        this.estendidas += extras;
+      }
+    } else {
+      this.reservaBaixa = 0;
+      this.ajuste = 0;
+    }
     let i = 0;
     while (i < pcm.length) {
       const n = Math.min(AMOSTRAS - this.pos, pcm.length - i);

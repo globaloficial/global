@@ -1,3 +1,4 @@
+const { metricasDiscord } = require('./recepcao');
 const { Mixer } = require('./mixer');
 
 const mixer = new Mixer();
@@ -41,15 +42,26 @@ setInterval(() => {
   let entrada = 0;
   let saida = 0;
   let interrupcoes = 0;
+  let estendidas = 0;
+  const discord = metricasDiscord();
   for (const fonte of mixer.fontes.values()) {
     if (!fonte.bot) continue;
+    estendidas += fonte.estendidas;
+    fonte.estendidas = 0;
     entrada += fonte.descartados;
     interrupcoes += fonte.interrupcoes;
     fonte.descartados = fonte.interrupcoes = 0;
   }
-  for (const canal of canais.values()) saida += canal.descartes?.() || 0;
-  if (entrada || saida || interrupcoes || maiorAtraso > 100) {
-    avisar('', 'qualidade', { entrada, saida, interrupcoes, maiorAtraso });
+  for (const canal of canais.values()) {
+    saida += canal.descartes?.() || 0;
+    if (!canal.metricas) continue;
+    for (const campo of Object.keys(discord)) {
+      discord[campo] += canal.metricas[campo];
+      canal.metricas[campo] = 0;
+    }
+  }
+  if (entrada || saida || interrupcoes || maiorAtraso > 100 || discord.erros || discord.perdidos || discord.compensadas || estendidas) {
+    avisar('', 'qualidade', { entrada, saida, interrupcoes, maiorAtraso, discord, estendidas });
   }
   maiorAtraso = 0;
 }, 60000).unref();
