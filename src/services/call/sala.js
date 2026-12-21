@@ -1,5 +1,4 @@
 const { randomInt } = require('node:crypto');
-const { autorizado } = require('./autorizacoes');
 const { perfil, presentes } = require('./presenca');
 
 const MAX_SALAS = 3;
@@ -28,10 +27,8 @@ function participantes(sala, falando, listar = presentes) {
       const dados = perfil(membro, id);
       if (dados.bot && sala.botsAtivos === false) continue;
       if (!dados.bot) humanos.add(pessoa);
-      if (dados.bot || autorizado(s.plataforma, id)) {
-        if (!mudo && membro) usuarios.push({ id, bot: dados.bot });
-        membros.push({ ...dados, mudo, falando: !mudo && falando.has(pessoa) });
-      } else membros.push({ nome: 'Ouvinte', mudo: true, falando: false });
+      if (!mudo && membro) usuarios.push({ id, bot: dados.bot });
+      membros.push({ ...dados, mudo, falando: !mudo && falando.has(pessoa) });
     }
     canais.push({ chave: s.chave, usuarios });
     return { ...s, participantes: membros };
