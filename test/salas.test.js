@@ -83,7 +83,10 @@ test('detecta o canal, avisa antes do áudio, troca painéis e preserva a sala a
   assert.match(await comando(f, ['entrar', 'INVALIDO']), /inválido/);
   assert.match(await comando(f, ['entrar', registro.codigo]), /Conectando/);
   assert.equal(sala.voz.saidas.flatMap(s => s.usuarios).length, 0);
+  const mensagensFluxer = f.mensagens.size;
   await sessoes.avisarEntrada(sala);
+  assert.equal(f.mensagens.size, mensagensFluxer);
+  assert.match([...d.mensagens.values()].at(-1).payload.content, /Silencie o microfone/);
   sessoes.atualizarVoz(sala);
   assert.equal(sala.voz.saidas.flatMap(s => s.usuarios).length, 2);
   assert.match(await abrirPainel(fora), /Entre no canal/);
