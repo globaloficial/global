@@ -244,14 +244,24 @@ test('emoji do Stoat usa a CDN da instância e o GIF conserva a extensão', asyn
   assert.equal(anexos.emojis.antes[0].name, id + '.gif');
 });
 
-test('o perfil público do Stoat mostra a tag de amizade com os zeros iniciais, sem estatísticas', async t => {
+test('o perfil público do Stoat mostra a tag de amizade com os zeros iniciais e as estatísticas dessa conta', async t => {
   const { consultar } = require('../src/services/perfilPublico');
   const req = { socket: { remoteAddress: '127.0.0.1' } };
   const usuario = { _id: id, username: 'ninacosta', display_name: 'Nina', discriminator: '0042' };
   t.mock.method(dados, 'obterUsuario', async () => usuario);
+  const totais = require('../src/models/TotalMensagens');
+  const busca = t.mock.method(totais, 'findOne', () => ({ lean: async () => ({ mensagens: 12486 }) }));
   assert.deepEqual(await consultar(req, id), {
-    nome: 'Nina', tag: 'ninacosta#0042', avatar: dados.urlAvatar(usuario, null)
+    nome: 'Nina', tag: 'ninacosta#0042', avatar: dados.urlAvatar(usuario, null),
+    desde: dados.tempoDoUlid(id), mensagens: 12486
   });
+  assert.deepEqual(busca.mock.calls[0].arguments[0], { tipo: 'usuario', id, plataforma: 'stoat' });
+  busca.mock.mockImplementation(() => ({ lean: async () => null }));
+  assert.equal((await consultar(req, id)).mensagens, 0);
+  busca.mock.mockImplementation(() => ({ lean: async () => { throw new Error('Sem conexão'); } }));
+  const parcial = await consultar(req, id);
+  assert.equal(parcial.tag, 'ninacosta#0042');
+  assert.equal(parcial.mensagens, null);
   usuario.bot = {};
   assert.equal(await consultar(req, id), null);
   delete usuario.bot;

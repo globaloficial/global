@@ -1,4 +1,5 @@
 const dados = require('../plataformas/stoat/dados');
+const { totalMensagens } = require('./perfilDados');
 const { criarLimitador } = require('../util/limiteRequisicoes');
 
 const excedeu = criarLimitador({ maximo: 60 });
@@ -11,7 +12,9 @@ async function consultar(req, id) {
   return {
     nome: usuario.display_name || usuario.username,
     tag: usuario.username + '#' + usuario.discriminator,
-    avatar: dados.urlAvatar(usuario, null)
+    avatar: dados.urlAvatar(usuario, null),
+    desde: dados.tempoDoUlid(id),
+    mensagens: await totalMensagens(id, 'stoat').catch(() => null)
   };
 }
 
