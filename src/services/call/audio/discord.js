@@ -1,4 +1,5 @@
 const Opus = require('opusscript');
+const { DecoderDiscord } = require('./decoder');
 const { joinVoiceChannel, VoiceConnectionStatus, EndBehaviorType } = require('@discordjs/voice');
 const { CabecalhoRtp, RecepcaoMusical, metricasDiscord } = require('./recepcao');
 const { AMOSTRAS } = require('./mixer');
@@ -37,7 +38,7 @@ function conectarDiscord(local, mixer, emitir) {
   function ouvir(id) {
     if (encerrada || entradas.has(id) || !mixer.permite(chave, id)) return;
     const bot = mixer.destinos.get(chave).get(id).bot;
-    const decoder = new Opus(48000, 1, bot ? Opus.Application.AUDIO : Opus.Application.VOIP);
+    const decoder = new DecoderDiscord(bot);
     const musica = bot ? new RecepcaoMusical(decoder, pcm => mixer.receber(chave, id, pcm), metricas) : null;
     const entrada = conexao.receiver.subscribe(id, { end: { behavior: EndBehaviorType.Manual } });
     entradas.set(id, entrada);
