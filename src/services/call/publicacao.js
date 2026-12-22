@@ -112,7 +112,15 @@ class Publicacao {
         if (!nova && (redesenhar || fala !== this.ultimaFala || final || !this.assinatura)) await this.mensagem.edit(texto);
         if (nova) this.emojis = [];
         else if (!this.assinatura) {
-          this.emojis = [...new Set(['❓', ...Object.keys(controles).map(a => reacaoDe(a, local.plataforma))])].filter(e => this.mensagem.reactions?.cache?.get(e)?.me);
+          const anteriores = new Set(Object.keys(controles).map(a => reacaoDe(a, local.plataforma)));
+          anteriores.add('❓');
+          if (local.plataforma === 'stoat') {
+            for (const emoji of ['⏹', '⏸', '▶', '➡']) {
+              anteriores.add(emoji);
+              anteriores.add(emoji + '\uFE0F');
+            }
+          }
+          this.emojis = [...anteriores].filter(e => this.mensagem.reactions?.cache?.get(e)?.me);
         }
         const emojis = painel.reacoes.map(r => reacaoDe(r.acao, local.plataforma));
         for (const emoji of this.emojis) {

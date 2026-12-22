@@ -1,4 +1,5 @@
 const { EMOJIS } = require('../../plataformas/discord/emojis');
+const { IDS, emojiDoStoat } = require('../../plataformas/stoat/emojis');
 const { FLAG_COMPONENTES_V2, separador } = require('../../plataformas/discord/componentes');
 
 const controles = {
@@ -57,20 +58,15 @@ function acoes(status) {
   return status === 'Encerrada' ? [] : ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda'];
 }
 
-const stoat = {
-  encerrar: '⏹️', pausar: '⏸️', retomar: '▶️', gerenciar: '➡️', ajuda: '❓',
-  anterior: '⬅️', proxima: '➡️', volume: '🔊', musica: '🎵'
-};
-
 function icone(acao, plataforma) {
-  if (plataforma === 'stoat') return stoat[acao];
   const c = controles[acao];
+  if (plataforma === 'stoat') return emojiDoStoat(c.nome);
   return '<:' + c.nome + ':' + c[plataforma] + '>';
 }
 
 function reacaoDe(acao, plataforma = 'fluxer') {
-  if (plataforma === 'stoat') return stoat[acao];
   const c = controles[acao];
+  if (plataforma === 'stoat') return IDS[c.nome];
   return c.nome + ':' + c.fluxer;
 }
 
