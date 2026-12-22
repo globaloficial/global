@@ -312,7 +312,7 @@ test('o ícone da badge pode ser enviado, preservado e substituído', async t =>
   assert.equal(buffer.readUInt32BE(16), 128);
 });
 
-test('anúncios usam só webhooks, respeitam o destino e não repetem canais', async t => {
+test('anúncios priorizam webhooks, respeitam o destino e não repetem canais', async t => {
   const redes = require('../src/plataformas');
   const entregas = [];
   const destinos = require('../src/services/destinos');
@@ -320,14 +320,18 @@ test('anúncios usam só webhooks, respeitam o destino e não repetem canais', a
   const global = { guildId: 'g1', canalId: 'a', plataforma: 'fluxer' };
   const discord = { guildId: 'g2', canalId: 'b', plataforma: 'discord' };
   const stoat = { guildId: 'g3', canalId: 'c', plataforma: 'stoat' };
-  t.mock.method(destinos, 'listarDestinosAtivos', async () => [global]);
+  t.mock.method(destinos, 'listarDestinosAtivos', async () => [global, { ...global, guildId: 'g4', canalId: 'sem-webhook' }]);
   t.mock.method(pontes, 'carregarPontes', async () => new Map([['p', {
     codigo: 'p', participantes: [global, discord, stoat, { ...discord, canalId: 'd', pausado: true }, { ...discord, canalId: 'e', guildId: 'bloqueado' }]
   }]]));
   H.dados.get('Bloqueio').push({ id: 'bloqueado', tipo: 'servidor' });
-  t.mock.method(redes, 'obterPlataforma', () => ({ enfileirar: (_, fn) => fn() }));
+  const alternativos = [];
+  t.mock.method(redes, 'obterPlataforma', () => ({
+    enfileirar: (_, fn) => fn(),
+    enviarEmbed: async canal => alternativos.push(canal)
+  }));
   const transporte = require('../src/services/entrega/transporte');
-  t.mock.method(transporte, 'enviarPorWebhook', async (_, corpo) => entregas.push(corpo));
+  t.mock.method(transporte, 'enviarPorWebhook', async (d, corpo) => d.canalId === 'sem-webhook' ? null : entregas.push(corpo));
   const webhooks = require('../src/plataformas/discord/webhooks');
   t.mock.method(webhooks, 'obterWebhook', async () => ({ send: async corpo => entregas.push(corpo) }));
   const api = require('../src/plataformas/stoat/api');
@@ -352,7 +356,7 @@ test('anúncios usam só webhooks, respeitam o destino e não repetem canais', a
   const historico = require('../src/models/AlteracaoPainel');
   historico.create = async () => {};
   t.after(() => { delete historico.create; });
-  assert.equal((await anuncios.destinos('global')).length, 1);
+  assert.equal((await anuncios.destinos('global')).length, 2);
   assert.equal((await anuncios.destinos('pontes')).length, 3);
   const dados = { destino: 'ambos', formato: 'embed', descricao: 'Olá', titulo: 'Aviso', rodape: 'Teste' };
   assert.throws(() => anuncios.validar({ ...dados, descricao: ' ' }), { status: 400 });
@@ -363,8 +367,10 @@ test('anúncios usam só webhooks, respeitam o destino e não repetem canais', a
   await assert.rejects(anuncios.iniciar(usuario, dados), { status: 429 });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(envio.finalizado, true);
-  assert.equal(envio.total, 3);
-  assert.equal(envio.enviados, 3);
+  assert.equal(envio.total, 4);
+  assert.equal(envio.enviados, 4);
+  assert.equal(envio.falhas, 0);
+  assert.deepEqual(alternativos, ['sem-webhook']);
   assert.equal(entregas.filter(e => e.username === 'Anúncio do Global').length, 2);
   assert.ok(entregas.some(e => e.embeds[0].colour === '#0330ef'));
   assert.ok(entregas.some(e => e.avatarURL === SITE + '/assets/anuncio.png'));
@@ -372,6 +378,76 @@ test('anúncios usam só webhooks, respeitam o destino e não repetem canais', a
   await anuncios.publicar(stoat, { formato: 'texto', descricao: 'Teste' });
   assert.equal(api.enviarArquivo.mock.callCount(), 1);
   assert.deepEqual(entregas.at(-1), { content: 'Teste' });
+});
+
+test('sem webhook, a mensagem vira um embed do Global no canal ou tópico de destino', async t => {
+  const anuncios = require('../src/services/dashboard/anuncios');
+  const redes = require('../src/plataformas');
+  const fluxer = require('../src/plataformas/fluxer');
+  const discord = require('../src/plataformas/discord/adaptador');
+  const { client } = require('../src/lib/client');
+  const { discordClient } = require('../src/lib/discordClient');
+  t.mock.method(redes, 'obterPlataforma', nome => ({ fluxer, discord })[nome]);
+  t.mock.method(require('../src/services/entrega/transporte'), 'enviarPorWebhook', async () => null);
+  t.mock.method(require('../src/plataformas/discord/webhooks'), 'obterWebhook', async () => null);
+  const envioFluxer = t.mock.method(client.channels, 'send', async () => ({}));
+  const envioDiscord = t.mock.method(discordClient.rest, 'post', async () => ({}));
+  const descricao = '**Novidades**\nhttps://globalbot.site/blog';
+  const anuncio = anuncios.validar({ destino: 'ambos', formato: 'texto', descricao });
+  await anuncios.publicar({ plataforma: 'fluxer', canalId: 'chat' }, anuncio);
+  await anuncios.publicar({ plataforma: 'discord', canalId: 'topico', canalPaiId: 'pai' }, anuncio);
+  const embed = {
+    description: descricao, color: 0x0330ef,
+    author: { name: 'Anúncios do Global', icon_url: SITE + '/assets/anuncio.png' }
+  };
+  assert.deepEqual(envioFluxer.mock.calls.map(c => c.arguments), [['chat', { embeds: [embed] }]]);
+  assert.deepEqual(envioDiscord.mock.calls.map(c => c.arguments), [
+    ['/channels/topico/messages', { body: { embeds: [embed], allowed_mentions: { parse: [] } } }]
+  ]);
+});
+
+test('Stoat usa o ícone e o título do anúncio quando o canal recusa criar o webhook', async t => {
+  const anuncios = require('../src/services/dashboard/anuncios');
+  const redes = require('../src/plataformas');
+  const api = require('../src/plataformas/stoat/api');
+  t.mock.method(redes, 'obterPlataforma', () => require('../src/plataformas/stoat/adaptador'));
+  t.mock.method(globalThis, 'fetch', async () => new Response('png', { headers: { 'Content-Type': 'image/png' } }));
+  t.mock.method(api, 'enviarArquivo', async () => 'icone');
+  const criar = t.mock.method(api, 'requisitar', async () => { throw new api.ErroStoat(403, {}); });
+  const envio = t.mock.method(api, 'enviarMensagem', async () => ({}));
+  await anuncios.publicar({ plataforma: 'stoat', canalId: 'sem-hook' }, { formato: 'texto', descricao: 'Oi @everyone' });
+  assert.equal(criar.mock.calls[0].arguments[1], '/channels/sem-hook/webhooks');
+  assert.deepEqual(envio.mock.calls.map(c => c.arguments), [['sem-hook', { embeds: [{
+    title: 'Anúncios do Global', icon_url: SITE + '/assets/anuncio.png', description: 'Oi @\u200beveryone', colour: '#0330ef'
+  }] }]]);
+});
+
+test('webhook recusado preserva o embed e falha de rede não duplica o anúncio', async t => {
+  const anuncios = require('../src/services/dashboard/anuncios');
+  const redes = require('../src/plataformas');
+  const destino = { plataforma: 'discord', canalId: 'chat' };
+  const anuncio = anuncios.validar({
+    destino: 'global', formato: 'embed', titulo: 'Título', descricao: 'Texto', rodape: 'Rodapé', cor: '#112233'
+  });
+  const enviados = [];
+  const rede = { enfileirar: (_, fn) => fn(), enviarEmbed: async (_, embed) => enviados.push(embed) };
+  t.mock.method(redes, 'obterPlataforma', () => rede);
+  let erro = { status: 403 };
+  t.mock.method(require('../src/plataformas/discord/webhooks'), 'obterWebhook', async () => ({
+    send: async () => { throw erro; }
+  }));
+  await anuncios.publicar(destino, anuncio);
+  assert.deepEqual(enviados[0], {
+    title: 'Título', description: 'Texto', footer: { text: 'Rodapé' }, color: 0x112233,
+    author: { name: 'Anúncios do Global', icon_url: SITE + '/assets/anuncio.png' }
+  });
+  for (erro of [{ status: 429 }, { status: 503 }, { name: 'TimeoutError' }]) {
+    await assert.rejects(anuncios.publicar(destino, anuncio), e => e === erro);
+  }
+  assert.equal(enviados.length, 1);
+  erro = { status: 403 };
+  rede.enviarEmbed = async () => { throw new Error('Sem permissão para enviar'); };
+  await assert.rejects(anuncios.publicar(destino, anuncio), /Sem permissão para enviar/);
 });
 
 test('login pelo Stoat exige origem do site, valida a sessão do suporte e impede reuso', async () => {
