@@ -243,3 +243,18 @@ test('emoji do Stoat usa a CDN da instância e o GIF conserva a extensão', asyn
   const anexos = await prepararAnexos(msg);
   assert.equal(anexos.emojis.antes[0].name, id + '.gif');
 });
+
+test('o perfil público do Stoat mostra a tag de amizade com os zeros iniciais, sem estatísticas', async t => {
+  const { consultar } = require('../src/services/perfilPublico');
+  const req = { socket: { remoteAddress: '127.0.0.1' } };
+  const usuario = { _id: id, username: 'ninacosta', display_name: 'Nina', discriminator: '0042' };
+  t.mock.method(dados, 'obterUsuario', async () => usuario);
+  assert.deepEqual(await consultar(req, id), {
+    nome: 'Nina', tag: 'ninacosta#0042', avatar: dados.urlAvatar(usuario, null)
+  });
+  usuario.bot = {};
+  assert.equal(await consultar(req, id), null);
+  delete usuario.bot;
+  usuario.discriminator = '';
+  assert.equal(await consultar(req, id), null);
+});
