@@ -4,6 +4,7 @@ const { MODO_ENVIO } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
 const { ehRateLimit, marcarEnvio } = require('../../util/ratelimit');
 const api = require('./api');
+const webhooks = require('./webhooks');
 const dados = require('./dados');
 const fila = require('./fila');
 const { criarMensagemCompat, criarUsuarioCompat, enviarComArquivos, emojiDaReacao } = require('./compat');
@@ -58,7 +59,7 @@ function criarPreparo({ message, info, obterAnexos, conteudo, rotulo }) {
 async function subirAnexos(anexos) {
   const ids = [];
   const links = [...anexos.links];
-  for (const arquivo of anexos.arquivos.slice(0, MAX_ANEXOS)) {
+  for (const arquivo of anexos.arquivos) {
     try {
       ids.push(await api.enviarArquivo(arquivo.data, arquivo.name || arquivo.filename || 'arquivo'));
     } catch (e) {
@@ -129,7 +130,10 @@ async function entregar(destino, entrega) {
   marcarEnvio(destino.canalId);
 
   const anexos = await preparo.anexos();
-  const { ids, links } = await subirAnexos(anexos);
+  const emojis = preparo.rotulo && anexos.emojis;
+  const arquivos = emojis ? [...emojis.antes, ...anexos.arquivos, ...emojis.depois] : anexos.arquivos;
+  const { ids, links } = await subirAnexos({ ...anexos, arquivos });
+  const extras = ids.splice(MAX_ANEXOS);
   const lista = variacoes({
     modo,
     info: preparo.info,
@@ -143,15 +147,33 @@ async function entregar(destino, entrega) {
     nomeReply
   });
 
-  const { enviada, variacao } = await enviarComFallbacks(destino.canalId, lista);
+  const nativo = modo === 'webhook' && destino.plataforma === 'stoat'
+    ? await webhooks.enviar(destino, lista[0].corpo) : null;
+  const { enviada, variacao } = nativo ? { enviada: nativo.enviada, variacao: lista[0] }
+    : await enviarComFallbacks(destino.canalId, lista);
   if (!enviada || !enviada._id) throw new Error('Stoat não retornou a mensagem criada');
 
+  const anexosExtras = [];
+  try {
+    while (extras.length) {
+      const parte = await api.enviarMensagem(destino.canalId, {
+        replies: [{ id: enviada._id, mention: false }], attachments: extras.splice(0, MAX_ANEXOS)
+      });
+      anexosExtras.push(parte._id);
+    }
+  } catch (e) {
+    await Promise.allSettled(anexosExtras.map(id => api.apagarMensagem(destino.canalId, id)));
+    if (nativo) await nativo.excluir().catch(() => {});
+    else await api.apagarMensagem(destino.canalId, enviada._id).catch(() => {});
+    throw e;
+  }
   return {
+    ...(anexosExtras.length ? { anexosExtras } : {}),
     guildId: destino.guildId,
     canalId: destino.canalId,
     msgId: enviada._id,
     comReply: variacao.comReply,
-    ...(variacao.mascara ? { webhookId: MARCADOR_MASCARA } : {})
+    ...(variacao.mascara ? { webhookId: nativo?.webhookId || MARCADOR_MASCARA } : {})
   };
 }
 
@@ -163,15 +185,22 @@ function montarEdicao(message, info, opcoes = {}) {
   };
 }
 
-async function editarCopia(copia, edicao) {
+async function editarCopia(copia, edicao, credenciais) {
   const corpo = copia.webhookId ? { content: edicao.corpoTexto } : { embeds: edicao.embeds };
-  await api.editarMensagem(copia.canalId, copia.msgId, corpo);
+  const rota = webhooks.rotaCopia(copia, credenciais);
+  if (rota) await api.requisitar('PATCH', rota, { corpo });
+  else await api.editarMensagem(copia.canalId, copia.msgId, corpo);
   return 'editada';
 }
 
-async function apagarCopia(copia) {
+async function apagarCopia(copia, credenciais) {
+  for (const id of copia.anexosExtras || []) {
+    await api.apagarMensagem(copia.canalId, id).catch(e => { if (e.status !== 404) throw e; });
+  }
   try {
-    await api.apagarMensagem(copia.canalId, copia.msgId);
+    const rota = webhooks.rotaCopia(copia, credenciais);
+    if (rota) await api.requisitar('DELETE', rota);
+    else await api.apagarMensagem(copia.canalId, copia.msgId);
     return 'apagada';
   } catch (e) {
     if (e && e.status === 404) return 'ausente';

@@ -1,4 +1,5 @@
 const { EMOJIS } = require('../../plataformas/discord/emojis');
+const { IDS, emojiDoStoat } = require('../../plataformas/stoat/emojis');
 const { FLAG_COMPONENTES_V2, separador } = require('../../plataformas/discord/componentes');
 
 const controles = {
@@ -59,11 +60,13 @@ function acoes(status) {
 
 function icone(acao, plataforma) {
   const c = controles[acao];
+  if (plataforma === 'stoat') return emojiDoStoat(c.nome);
   return '<:' + c.nome + ':' + c[plataforma] + '>';
 }
 
-function reacaoDe(acao) {
+function reacaoDe(acao, plataforma = 'fluxer') {
   const c = controles[acao];
+  if (plataforma === 'stoat') return IDS[c.nome];
   return c.nome + ':' + c.fluxer;
 }
 

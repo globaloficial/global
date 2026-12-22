@@ -78,7 +78,10 @@ function criarGateway({ token, aoEvento }) {
 
     atual.addEventListener('close', () => {
       limpar();
-      if (socket === atual) socket = null;
+      if (socket === atual) {
+        socket = null;
+        require('./voz').evento({ type: 'Offline' });
+      }
       if (!parado) {
         log.warn('STOAT', 'Gateway desconectado, reconectando...');
         agendar();

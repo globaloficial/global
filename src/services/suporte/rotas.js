@@ -76,6 +76,14 @@ function redirecionar(res, destino, cookies = []) {
 
 async function tratarAuth(req, res, url, partes) {
   const provedor = partes[1];
+  if (provedor === 'stoat') {
+    if (req.method !== 'POST' || req.headers.origin !== SITE) return json(res, 403, { erro: 'Origem não permitida.' });
+    if (limiteExcedido('stoat/' + req.socket?.remoteAddress)) return json(res, 429, { erro: 'Aguarde um minuto para tentar novamente.' });
+    const corpo = await lerCorpo(req);
+    const usuario = require('./stoat').consumir(corpo?.codigo);
+    if (!usuario) return json(res, 400, { erro: 'Código inválido ou expirado. Peça outro na DM do Global.' });
+    return json(res, 200, { ok: true }, { 'Set-Cookie': sessao.criarSessao(usuario) });
+  }
   if (!Object.hasOwn(PROVEDORES, provedor)) return json(res, 404, { erro: 'Não encontrado' });
 
   if (partes[2] === 'callback') {

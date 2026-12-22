@@ -115,7 +115,7 @@ async function exibir(sala, ctx) {
 
 async function abrirPainel(msg) {
   const ctx = contexto(msg);
-  if (!['discord', 'fluxer'].includes(ctx.plataforma)) return;
+  if (!['discord', 'fluxer', 'stoat'].includes(ctx.plataforma)) return;
   const resultado = await executar(() => {
     const sala = porServidor(ctx.chave);
     return sala ? exibir(sala, ctx) : 'Nenhuma chamada ativa neste servidor.';
@@ -125,7 +125,7 @@ async function abrirPainel(msg) {
 
 async function comando(msg, args = []) {
   const ctx = contexto(msg);
-  if (!ctx.guildId || !['discord', 'fluxer'].includes(ctx.plataforma)) return;
+  if (!ctx.guildId || !['discord', 'fluxer', 'stoat'].includes(ctx.plataforma)) return;
   const acao = (args[0] || '').toLowerCase();
   if (acao === 'info') return abrirPainel(msg);
   if (!['criar', 'iniciar', 'entrar'].includes(acao)) {

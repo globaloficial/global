@@ -20,9 +20,7 @@ function textos(plataforma, atual = null) {
     ? `O chat está pausado. Use ${prefixo}retomar para receber mensagens.`
     : 'Em alguns minutos, as mensagens vão aparecer aqui.';
   const filtros = `Confira os filtros de links e palavrões com ${prefixo}automod.`;
-  const modo = plataforma === 'stoat'
-    ? `Use ${prefixo}config para ajustar como as mensagens aparecem.`
-    : (atual?.modoEnvio || MODO_ENVIO) === 'webhook'
+  const modo = (atual?.modoEnvio || MODO_ENVIO) === 'webhook'
       ? 'Para usar o modo webhook, conceda a permissão Gerenciar Webhooks.'
       : `Ative o modo webhook com ${prefixo}config modo webhook.`;
   return [aviso, filtros, modo];

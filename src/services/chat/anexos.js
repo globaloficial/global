@@ -33,6 +33,7 @@ function urlDaFigurinha(url) {
 }
 
 function urlDoEmoji(plataforma, id, animado) {
+  if (plataforma === 'stoat') return require('../../plataformas/stoat/api').urlDosArquivos() + '/emojis/' + id;
   const extensao = animado ? 'gif' : 'png';
   const base = plataforma === 'discord' ? 'https://cdn.discordapp.com' : 'https://fluxerusercontent.com';
   return `${base}/emojis/${id}.${extensao}?size=${TAMANHO_EMOJI}`;
@@ -77,8 +78,9 @@ async function baixar(url) {
 async function baixarEmojis(lista, plataforma) {
   const arquivos = [];
   for (const emoji of lista) {
-    const extensao = emoji.animado ? 'gif' : 'png';
     const dados = await baixar(urlDoEmoji(plataforma, emoji.id, emoji.animado));
+    const tipo = dados?.toString('ascii', 0, 4);
+    const extensao = emoji.animado || tipo?.startsWith('GIF') ? 'gif' : tipo === 'RIFF' ? 'webp' : 'png';
     if (dados) arquivos.push({ name: `${emoji.nome}.${extensao}`, filename: `${emoji.nome}.${extensao}`, data: dados });
   }
   return arquivos;
@@ -87,7 +89,7 @@ async function baixarEmojis(lista, plataforma) {
 async function prepararEmojis(message, temArquivos) {
   const plataforma = message.plataforma || 'fluxer';
   const vazio = { antes: [], depois: [], somente: false };
-  if (plataforma !== 'fluxer' && plataforma !== 'discord') return vazio;
+  if (!['fluxer', 'discord', 'stoat'].includes(plataforma)) return vazio;
 
   const pontas = emojisDasPontas(message);
   if (pontas.antes.length + pontas.depois.length === 0) return vazio;

@@ -59,6 +59,16 @@ async function rotaDeAtualizacoes(req, res, url) {
 async function tratarRequisicao(req, res) {
   const url = new URL(req.url, 'http://localhost');
 
+  if (req.method === 'GET' && url.pathname.startsWith('/perfil/stoat/')) {
+    try {
+      const perfil = await require('./perfilPublico').consultar(req, url.pathname.slice('/perfil/stoat/'.length));
+      if (perfil?.limite) return responder(req, res, 429, { erro: 'Aguarde um minuto.' });
+      return responder(req, res, perfil ? 200 : 404, perfil || { erro: 'Perfil indisponível.' });
+    } catch (e) {
+      return responder(req, res, e.status === 404 ? 404 : 503, { erro: 'Perfil indisponível.' });
+    }
+  }
+
   if (ehRotaDash(url.pathname)) {
     await tratarRotaDash(req, res, url);
     return;

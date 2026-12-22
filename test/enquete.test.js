@@ -293,7 +293,7 @@ test('visual: resultado sem votos e lista de votantes', () => {
   });
   const v = votantes.description.split('\n');
   assert.match(v[0], /^# <:groupfill:\d+> Votaram em: \[Se você fosse\.\.\.\]\(/);
-  assert.equal(v[1], '- [Caique](https://stoat.chat): Votou em "b" (+1)');
+  assert.equal(v[1], '- [Caique](https://globalbot.site/perfil/stoat/s1): Votou em "b" (+1)');
   assert.match(v[2], /^- \[\[Discord\] Guidf\]\(https:\/\/discord\.com\/users\/d1\): Votou em "a" \(\+1\)$/);
 });
 

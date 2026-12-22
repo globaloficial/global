@@ -17,6 +17,7 @@ const LIMITES = {
 };
 
 const PROVEDORES = {
+  stoat: { nome: 'Stoat', staff: [], clientId: '', clientSecret: '' },
   fluxer: {
     nome: 'Fluxer',
     clientId: process.env.FLUXER_CLIENT_ID || '',
@@ -41,6 +42,6 @@ const PROVEDORES = {
   }
 };
 
-const suporteAtivo = () => Boolean(SEGREDO) && Object.values(PROVEDORES).some((p) => p.clientId && p.clientSecret);
+const suporteAtivo = () => Boolean(SEGREDO) && (Boolean(process.env.STOAT_TOKEN) || Object.values(PROVEDORES).some(p => p.clientId && p.clientSecret));
 
 module.exports = { SITE, DASH_SITE, API, SEGREDO, SESSAO_MS, LIMITES, PROVEDORES, suporteAtivo };

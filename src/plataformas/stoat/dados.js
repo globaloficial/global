@@ -54,11 +54,11 @@ async function obterMembro(servidorId, usuarioId) {
 }
 
 function canalEmCache(id) {
-  return lerCache(canais, id);
+  return canais.get(String(id))?.valor || null;
 }
 
 function servidorEmCache(id) {
-  return lerCache(servidores, id);
+  return servidores.get(String(id))?.valor || null;
 }
 
 function usuarioEmCache(id) {
@@ -105,7 +105,7 @@ function removerCanal(id) {
 }
 
 function atualizarCache(mapa, id, dadosNovos, limpar) {
-  const atual = lerCache(mapa, id);
+  const atual = mapa.get(String(id))?.valor;
   if (!atual) return;
   const novo = { ...atual, ...(dadosNovos || {}) };
   for (const campo of limpar || []) {

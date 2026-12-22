@@ -6,6 +6,16 @@ const redirecionar = (provedor) => `${API}/auth/${provedor}/callback`;
 const destinoDoRetorno = (retorno) => (retorno === 'suporte' ? SITE + '/suporte' : DASH_SITE + '/dashboard');
 
 const pendentes = new Map();
+const comprovantes = new Map();
+
+function confirmarStoat(sid, usuario, destino) {
+  const inicio = iniciarLogin(usuario.plataforma, 'confirmar-stoat', sid);
+  if (!inicio) return null;
+  const estado = new URL(inicio.url).searchParams.get('state');
+  comprovantes.set(estado, { destino, exp: Date.now() + 180000 });
+  setTimeout(() => comprovantes.delete(estado), 180000).unref();
+  return inicio;
+}
 setInterval(() => {
   for (const sid of pendentes.keys()) pendente(sid);
 }, 60000).unref();
@@ -84,6 +94,15 @@ async function concluirLogin(req, provedor, url) {
     if (estado.sid) {
       const atual = sessao.usuarioDaRequisicao(req);
       if (!atual) throw new Error('Sessão expirada');
+      if (estado.retorno === 'confirmar-stoat') {
+        const prova = comprovantes.get(estado.estado);
+        comprovantes.delete(estado.estado);
+        if (!prova || prova.exp <= Date.now() || atual.id !== usuario.id || atual.plataforma !== provedor) {
+          throw new Error('Confirmação expirada');
+        }
+        pendentes.set(estado.sid, { usuario: prova.destino, exp: Date.now() + 180000 });
+        return { destino: base + '#/perfil', cookies: [sessao.limparCookie(sessao.COOKIE_ESTADO)] };
+      }
       if (estado.retorno === 'confirmar') {
         if (atual.id !== usuario.id || atual.plataforma !== provedor) throw new Error('Conta diferente');
         const outro = provedor === 'discord' ? 'fluxer' : 'discord';
@@ -106,4 +125,4 @@ async function concluirLogin(req, provedor, url) {
   }
 }
 
-module.exports = { pendente, iniciarLogin, concluirLogin };
+module.exports = { confirmarStoat, pendente, iniciarLogin, concluirLogin };

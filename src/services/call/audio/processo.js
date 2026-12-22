@@ -23,7 +23,7 @@ process.on('message', mensagem => {
     else if (tipo === 'abrir') {
       remover(chave);
       const conectar = dados.plataforma === 'discord'
-        ? require('./discord').conectarDiscord : require('./fluxer').conectarFluxer;
+        ? require('./discord').conectarDiscord : require('./fluxer').conectarLiveKit;
       const canal = conectar(dados, mixer, (evento, valor) => avisar(chave, evento, valor));
       canais.set(chave, canal);
       if (dados.plataforma === 'fluxer') avisar(chave, 'entrar');

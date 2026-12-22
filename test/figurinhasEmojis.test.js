@@ -34,7 +34,7 @@ test('mensagem do Discord usa o texto bruto para achar os emojis', () => {
   const message = { plataforma: 'discord', content: ':circuleum: KKK', contentBruto: '<:circuleum:99> KKK' };
   assert.deepEqual(emojisDasPontas(message).antes.map((e) => e.id), ['99']);
   assert.equal(conteudoParaDestino(message, 'discord', 'fluxer'), 'KKK');
-  assert.equal(conteudoParaDestino(message, 'discord', 'stoat'), ':circuleum: KKK');
+  assert.equal(conteudoParaDestino(message, 'discord', 'stoat'), 'KKK');
   assert.equal(conteudoParaDestino(message, 'discord', 'discord'), ':circuleum: KKK');
 });
 

@@ -73,20 +73,22 @@ function mapaDeMencoes(ids) {
   return { users: mapa };
 }
 
-async function permissoesDoMembro(servidor, usuarioId) {
+async function permissoesDoMembro(servidor, usuarioId, canal = null) {
   if (!servidor) return 0n;
   if (servidor.owner === usuarioId) return ~0n;
   const membro = await dados.obterMembro(servidor._id, usuarioId);
+  if (!membro) return 0n;
   let permissoes = BigInt(servidor.default_permissions || 0);
-  const cargos = ((membro && membro.roles) || [])
-    .map((id) => (servidor.roles || {})[id])
-    .filter(Boolean)
-    .sort((a, b) => (b.rank || 0) - (a.rank || 0));
-  for (const cargo of cargos) {
-    const regra = cargo.permissions || {};
+  const cargos = (membro.roles || []).filter(id => servidor.roles?.[id])
+    .sort((a, b) => servidor.roles[b].rank - servidor.roles[a].rank);
+  const aplicar = regra => {
+    if (!regra) return;
     permissoes |= BigInt(regra.a || 0);
     permissoes &= ~BigInt(regra.d || 0);
-  }
+  };
+  for (const cargo of cargos) aplicar(servidor.roles[cargo].permissions);
+  aplicar(canal?.default_permissions);
+  for (const cargo of cargos) aplicar(canal?.role_permissions?.[cargo]);
   return permissoes;
 }
 
@@ -107,11 +109,18 @@ async function enviarComArquivos(canalId, conteudo, replies) {
 
   if (Array.isArray(opcoes.files) && opcoes.files.length) {
     const ids = [];
-    for (const arquivo of opcoes.files.slice(0, 5)) {
+    for (const arquivo of opcoes.files) {
       if (!arquivo || !arquivo.data) continue;
       ids.push(await api.enviarArquivo(arquivo.data, arquivo.name || 'arquivo.png'));
     }
-    if (ids.length) corpo.attachments = ids;
+    if (ids.length) corpo.attachments = ids.splice(0, 5);
+    if (ids.length) {
+      const original = await api.enviarMensagem(canalId, corpo);
+      while (ids.length) await api.enviarMensagem(canalId, {
+        attachments: ids.splice(0, 5), replies: [{ id: original._id, mention: false }]
+      });
+      return original;
+    }
   }
 
   if (!corpo.content && !corpo.attachments && !corpo.embeds) corpo.content = '​';
@@ -130,6 +139,7 @@ async function criarMensagemCompat(raw) {
   return {
     plataforma: 'stoat',
     raw,
+    topico: null,
     id: raw._id,
     content: raw.content || '',
     contentBruto: raw.content || '',

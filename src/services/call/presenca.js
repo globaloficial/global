@@ -4,6 +4,7 @@ const { PermissionFlagsBits } = require('discord.js');
 
 const { origemAdulta } = require('../filtros/adulto');
 
+const stoat = require('../../plataformas/stoat/voz');
 const estados = new Map();
 
 function estadoFluxer(dados) {
@@ -30,11 +31,13 @@ function cliente(plataforma) {
 }
 
 function guildLocal(local) {
+  if (local.plataforma === 'stoat') return stoat.servidor(local);
   if (local.plataforma === 'discord') return require('../../lib/discordClient').discordClient.guilds.cache.get(local.guildId);
   return client.guilds.get(local.guildId);
 }
 
 async function canalLocal(local) {
+  if (local.plataforma === 'stoat') return stoat.canal(local, local.canalId);
   const { canalId, guildId } = local;
   if (local.plataforma === 'fluxer') {
     const canal = client.channels.get(canalId) || await client.channels.fetch(canalId);
@@ -52,6 +55,7 @@ function destino(local) {
 }
 
 async function canalPainel(local) {
+  if (local.plataforma === 'stoat') return stoat.canal(local, destino(local));
   const id = destino(local);
   if (id === local.canalId) return canalLocal(local);
   if (local.plataforma === 'fluxer') {
@@ -76,6 +80,7 @@ function buscarMembro(guild, id) {
 }
 
 function canalAtual(ctx) {
+  if (ctx.plataforma === 'stoat') return stoat.atual(ctx);
   const guild = guildLocal(ctx);
   if (!guild) return null;
   if ('voiceStates' in guild) return guild.voiceStates.cache.get(ctx.id)?.channelId;
@@ -88,6 +93,7 @@ function canalAtual(ctx) {
 }
 
 function presentes(local) {
+  if (local.plataforma === 'stoat') return stoat.presentes(local);
   const guild = guildLocal(local);
   const eu = cliente(local.plataforma).user?.id;
   const lista = new Map();
@@ -96,7 +102,7 @@ function presentes(local) {
     for (const v of guild.voiceStates.cache.values()) {
       if (v.channelId === local.canalId && v.id !== eu) lista.set(v.id, { membro: v.member, mudo: v.mute || v.suppress });
     }
-  } else {
+  } else if ('members' in guild) {
     for (const v of estados.get(local.guildId)?.values() || []) {
       if (v.channel_id === local.canalId && v.user_id !== eu) lista.set(v.user_id, {
         membro: guild.members.get(v.user_id) || v.member, mudo: v.self_mute || v.mute || v.suppress
@@ -122,6 +128,7 @@ async function validarCanal(local, id) {
   const guild = guildLocal(local);
   const chat = await canalPainel(local);
   if (origemAdulta({ channel: canal, guild }) || origemAdulta({ channel: chat, guild })) return false;
+  if (local.plataforma === 'stoat') return stoat.validar(local, id);
   const discord = local.plataforma === 'discord';
   const flags = discord ? PermissionFlagsBits : PermissionFlags;
   for (const usuario of [id, cliente(local.plataforma).user.id]) {

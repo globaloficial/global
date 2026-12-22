@@ -6,13 +6,15 @@ const conta = new Schema({
 }, { _id: false });
 
 const esquema = new Schema({
-  fluxer: { type: conta, required: true },
-  discord: { type: conta, required: true },
+  fluxer: conta,
+  discord: conta,
+  stoat: conta,
   ordem: [String],
   destaque: String
 }, { timestamps: true });
 
-esquema.index({ 'fluxer.id': 1 }, { unique: true });
-esquema.index({ 'discord.id': 1 }, { unique: true });
+for (const rede of ['fluxer', 'discord', 'stoat']) {
+  esquema.index({ [rede + '.id']: 1 }, { unique: true, sparse: true, name: 'conta_' + rede });
+}
 
 module.exports = model('Vinculo', esquema);

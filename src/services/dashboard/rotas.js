@@ -209,13 +209,23 @@ async function tratarRotaDash(req, res, url) {
       const outra = usuario.plataforma === 'discord' ? 'fluxer' : 'discord';
       if (req.method === 'GET') {
         const visual = await contas.perfil(usuario.plataforma, usuario.id, usuario.conta, usuario.vinculo);
-        return json(res, 200, { ...visual, outra, conta: usuario.vinculo?.[outra] || null, confirmar: login.pendente(sid) });
+        const vinculadas = contas.redes.filter(rede => rede !== usuario.plataforma && usuario.ids[rede])
+          .map(rede => ({ ...usuario.vinculo[rede], plataforma: rede }));
+        return json(res, 200, { ...visual, outra, conta: usuario.vinculo?.[outra] || null, vinculadas, confirmar: login.pendente(sid) });
       }
       if (req.method === 'PATCH') return json(res, 200, await contas.preferencias(usuario, corpo));
       if (req.method === 'POST' && partes[2] === 'iniciar') {
-        if (usuario.vinculo) throw new ErroPainel(409, 'Já existe um vínculo');
+        const destino = corpo.plataforma || outra;
+        if (!contas.redes.includes(destino) || usuario.ids[destino]) throw new ErroPainel(409, 'Conta já vinculada.');
         login.pendente(sid, true);
-        const inicio = login.iniciarLogin(usuario.plataforma, 'confirmar', sid);
+        let inicio;
+        if (destino === 'stoat' || usuario.plataforma === 'stoat') {
+          const prova = require('../suporte/stoat').consumir(corpo.codigo);
+          if (!prova || (usuario.plataforma === 'stoat' && prova.id !== usuario.id)) {
+            throw new ErroPainel(400, 'Código inválido ou expirado. Peça outro na DM do Global.');
+          }
+          inicio = destino === 'stoat' ? login.confirmarStoat(sid, usuario, prova) : login.iniciarLogin(destino, 'vincular', sid);
+        } else inicio = login.iniciarLogin(usuario.plataforma, 'confirmar', sid);
         if (!inicio) throw new ErroPainel(503, 'Login indisponível');
         return json(res, 200, { url: inicio.url }, { 'Set-Cookie': inicio.cookie });
       }
@@ -227,7 +237,7 @@ async function tratarRotaDash(req, res, url) {
       }
       if (req.method === 'DELETE') {
         login.pendente(sid, true);
-        await contas.desvincular(usuario);
+        if (partes[2] !== 'cancelar') await contas.desvincular(usuario, partes[2]);
         return json(res, 200, { ok: true });
       }
     }

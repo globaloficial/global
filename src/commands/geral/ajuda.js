@@ -50,7 +50,7 @@ module.exports = {
       ].join('\n')).join('\n\n');
       await message.reply(texto);
     }
-    const voz = message.plataforma === 'stoat' ? '' : 'Salas de voz em `' + (message.plataforma === 'discord' ? '/' : PREFIXO) + 'call ajuda`. ';
+    const voz = 'Salas de voz em `' + (message.plataforma === 'discord' ? '/' : PREFIXO) + 'call ajuda`. ';
     await enviarDica(message, voz + 'Veja os comandos no [site do Global](<https://globalbot.site/comandos>).');
   }
 };
