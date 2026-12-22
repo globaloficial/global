@@ -3,7 +3,7 @@ const { info, sucesso, erroSimples } = require('../../util/respostas');
 const { gerarAjuda } = require('../../util/render/ajuda');
 const { imagem } = require('../imagens');
 const { guildLocal, canalAtual, validarCanal, presentes, perfil } = require('./presenca');
-const { Publicacao, link } = require('./publicacao');
+const { Publicacao } = require('./publicacao');
 const { novaSala, adicionar, participantes, MAX_SALAS, MAX_PESSOAS } = require('./sala');
 const { salas, resumo, preparar, executar, salvar, porServidor, disponivel } = require('./sessoes');
 
@@ -103,7 +103,7 @@ async function exibir(sala, ctx) {
     } else {
       setTimeout(() => painel.apagar(), 60000).unref();
     }
-    return '[Abrir painel](<' + link(copia) + '>)' + (dono ? '' : ' · Somente leitura');
+    return null;
   } catch {
     sala.pedidos.delete(chave);
     await painel.apagar();
@@ -120,7 +120,7 @@ async function abrirPainel(msg) {
     const sala = porServidor(ctx.chave);
     return sala ? exibir(sala, ctx) : 'Nenhuma chamada ativa neste servidor.';
   });
-  return msg.reply(info(resultado));
+  if (resultado) return msg.reply(info(resultado));
 }
 
 async function comando(msg, args = []) {

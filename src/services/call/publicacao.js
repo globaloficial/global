@@ -3,11 +3,6 @@ const { gerarPainelCall } = require('../../util/render/painelCall');
 const { editarMensagem } = require('../entrega/transporte');
 const { reagir } = require('../controlePainel');
 const { canalPainel, destino } = require('./presenca');
-const { linkDaMensagem } = require('../../util/linkMensagem');
-
-function link(local) {
-  return linkDaMensagem(local.plataforma, { guildId: local.guildId, channel: { id: destino(local) } }, local.mensagemId);
-}
 
 function ausente(e) {
   return e?.status === 404 || e?.statusCode === 404 || [10008, 'UNKNOWN_MESSAGE'].includes(e?.code);
@@ -137,4 +132,4 @@ class Publicacao {
   }
 }
 
-module.exports = { Publicacao, link, mensagemSegura };
+module.exports = { Publicacao, mensagemSegura };
