@@ -45,7 +45,7 @@ test('emojis do começo e do fim viram arquivos separados da mensagem', async ()
     assert.deepEqual(anexos.emojis.antes.map((e) => e.name), ['a.png']);
     assert.deepEqual(anexos.emojis.depois.map((e) => e.name), ['b.gif']);
     assert.equal(anexos.emojis.somente, false);
-    assert.ok(cdn.pedidos.every((p) => p.startsWith('https://cdn.discordapp.com/emojis/') && p.includes('size=48')));
+    assert.ok(cdn.pedidos.every((p) => p.startsWith('https://cdn.discordapp.com/emojis/') && p.includes('size=64')));
     const comRodape = { ...info, ocultarServidor: false, nomeServidor: 'Ponte', ocultarPerfil: false, perfilUrl: 'https://x/u/1' };
     const payload = montarPayloadWebhook({ content: 'oi' }, comRodape, anexos, { rotulo: 'Discord', conteudo: 'oi' });
     assert.equal(payload.files, undefined);

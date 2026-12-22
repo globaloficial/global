@@ -16,6 +16,7 @@ async function iniciarStoat(token) {
 
   gateway = criarGateway({ token, aoEvento });
   await gateway.conectar();
+  require('./status').iniciar();
 }
 
 async function encerrarStoat() {

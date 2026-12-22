@@ -187,12 +187,11 @@ test('g.config funciona em ponte e a config do participante vale na entrega', as
 
   const c = ctx('g1', 'c1');
   c.channel.send = async () => ({ id: 'painel-1', react: async () => {}, delete: async () => {} });
-  await config.execute(c, ['modo', 'embed']);
-  await config.execute(c, ['perfil', 'ocultar']);
-  await config.execute(c, ['recebidas', 'ocultar']);
-  await config.execute(c, ['servidor', 'ocultar']);
-  assert.equal(c.respostas.length, 4);
-  assert.doesNotMatch(c.respostas.join('\n'), /precisa|conectar|erro/);
+  await config.execute(c);
+  const { alterarPainelPorChave } = require('../src/services/paineis');
+  for (const chave of ['modo', 'info', 'recebidas']) {
+    await alterarPainelPorChave('config', chave, 'g1', codigo);
+  }
 
   const participante = (await pontes.pontePorCodigo(codigo)).participantes.find((p) => p.guildId === 'g1');
   assert.equal(participante.modoEnvio, 'embed');

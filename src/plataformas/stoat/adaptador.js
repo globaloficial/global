@@ -4,6 +4,7 @@ const { MODO_ENVIO } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
 const { ehRateLimit, marcarEnvio } = require('../../util/ratelimit');
 const api = require('./api');
+const { imagemDoEmoji } = require('./emojis');
 const webhooks = require('./webhooks');
 const dados = require('./dados');
 const fila = require('./fila');
@@ -56,15 +57,27 @@ function criarPreparo({ message, info, obterAnexos, conteudo, rotulo }) {
   return { message, info, anexos: obterAnexos, conteudo, rotulo };
 }
 
-async function subirAnexos(anexos) {
+async function subirAnexos(anexos, emojis) {
   const ids = [];
   const links = [...anexos.links];
-  for (const arquivo of anexos.arquivos) {
-    try {
-      ids.push(await api.enviarArquivo(arquivo.data, arquivo.name || arquivo.filename || 'arquivo'));
-    } catch (e) {
-      log.warn('STOAT', `Não consegui enviar o anexo ${arquivo.name}: ${errMsg(e)}`);
+  async function enviar(arquivos, emoji = false) {
+    for (const arquivo of arquivos) {
+      const nome = arquivo.name || arquivo.filename || 'arquivo';
+      const base = nome.replace(/\.[^.]+$/, '');
+      try {
+        const dados = emoji ? await imagemDoEmoji(arquivo) : arquivo.data;
+        ids.push(await api.enviarArquivo(dados, emoji ? base + '.png' : nome));
+      } catch (e) {
+        if (emoji) links.push(':' + base + ':');
+        log.warn('STOAT', 'Não consegui enviar o anexo ' + nome + ': ' + errMsg(e));
+      }
     }
+  }
+  if (emojis) await enviar(emojis.antes, true);
+  await enviar(anexos.arquivos);
+  if (emojis) {
+    await enviar(emojis.depois, true);
+    for (const nome of emojis.falhas || []) links.push(':' + nome + ':');
   }
   return { ids, links };
 }
@@ -131,8 +144,7 @@ async function entregar(destino, entrega) {
 
   const anexos = await preparo.anexos();
   const emojis = preparo.rotulo && anexos.emojis;
-  const arquivos = emojis ? [...emojis.antes, ...anexos.arquivos, ...emojis.depois] : anexos.arquivos;
-  const { ids, links } = await subirAnexos({ ...anexos, arquivos });
+  const { ids, links } = await subirAnexos(anexos, emojis);
   const extras = ids.splice(MAX_ANEXOS);
   const lista = variacoes({
     modo,

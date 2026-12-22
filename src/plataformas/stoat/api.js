@@ -152,7 +152,8 @@ async function enviarArquivo(dados, nome, categoria = 'attachments') {
   const autumn = urlDosArquivos();
   if (!autumn) throw new Error('Servidor de arquivos do Stoat indisponível');
   const formulario = new FormData();
-  formulario.append('file', new Blob([dados]), nome);
+  const tipo = /\.png$/i.test(nome) ? 'image/png' : 'application/octet-stream';
+  formulario.append('file', new Blob([dados], { type: tipo }), nome);
   const resposta = await fetch(`${autumn}/${categoria}`, {
     method: 'POST',
     headers: { 'X-Bot-Token': token },

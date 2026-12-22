@@ -19,7 +19,7 @@ function nomeDaUrl(url) {
 }
 
 const TAMANHO_FIGURINHA = 160;
-const TAMANHO_EMOJI = 48;
+const TAMANHO_EMOJI = 64;
 
 function urlDaFigurinha(url) {
   try {
@@ -75,13 +75,17 @@ async function baixar(url) {
   }
 }
 
-async function baixarEmojis(lista, plataforma) {
+async function baixarEmojis(lista, plataforma, falhas) {
   const arquivos = [];
   for (const emoji of lista) {
     const dados = await baixar(urlDoEmoji(plataforma, emoji.id, emoji.animado));
-    const tipo = dados?.toString('ascii', 0, 4);
+    if (!dados) {
+      falhas.push(emoji.nome);
+      continue;
+    }
+    const tipo = dados.toString('ascii', 0, 4);
     const extensao = emoji.animado || tipo?.startsWith('GIF') ? 'gif' : tipo === 'RIFF' ? 'webp' : 'png';
-    if (dados) arquivos.push({ name: `${emoji.nome}.${extensao}`, filename: `${emoji.nome}.${extensao}`, data: dados });
+    arquivos.push({ name: `${emoji.nome}.${extensao}`, filename: `${emoji.nome}.${extensao}`, data: dados });
   }
   return arquivos;
 }
@@ -94,13 +98,14 @@ async function prepararEmojis(message, temArquivos) {
   const pontas = emojisDasPontas(message);
   if (pontas.antes.length + pontas.depois.length === 0) return vazio;
 
+  const falhas = [];
   const [antes, depois] = await Promise.all([
-    baixarEmojis(pontas.antes, plataforma),
-    baixarEmojis(pontas.depois, plataforma)
+    baixarEmojis(pontas.antes, plataforma, falhas),
+    baixarEmojis(pontas.depois, plataforma, falhas)
   ]);
   const semTexto = removerDoTexto(message.content, pontas) === '';
   const somente = semTexto && !temArquivos && antes.length > 0;
-  return { antes, depois, somente };
+  return { antes, depois, somente, falhas };
 }
 
 async function prepararAnexos(message) {

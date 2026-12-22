@@ -22,13 +22,13 @@ function conferirResposta(texto, emoji, mensagem, dica) {
 }
 
 function ctx(guildId, canalId, podeGerenciar = true) {
-  const respostas = [];
+  const respostas = [], dicas = [];
   return {
-    respostas,
+    respostas, dicas,
     plataforma: 'fluxer',
     guildId,
     guild: { id: guildId, name: `Servidor ${guildId}` },
-    channel: { id: canalId, guildId, send: async () => ({}) },
+    channel: { id: canalId, guildId, send: async texto => dicas.push(texto) },
     author: { id: 'u-dono', bot: false },
     podeGerenciarCanais: async () => podeGerenciar,
     reply: async (t) => { respostas.push(t.files ? t : (t.content ?? t)); return { id: 'r' }; }
@@ -47,7 +47,8 @@ test('conectar, pausar, retomar e desconectar a conexão global do canal', async
 
   await conectar.execute(c);
   const { content, files } = c.respostas[0];
-  assert.ok(content.includes('https://globalbot.site/dashboard'));
+  assert.ok(!content);
+  assert.deepEqual(c.dicas, ['-# **Dica:** Acesse a [dashboard](<https://globalbot.site/dashboard>) para ter opções de configurações mais amplas.']);
   assert.equal(files[0].name, 'conectado.png');
   assert.equal(files[0].data.readUInt32BE(16), 1600);
   assert.equal(files[0].data.readUInt32BE(20), 900);
@@ -117,8 +118,8 @@ test('conectar confirma em texto se o canal recusar a imagem', async () => {
   await conectar.execute(c);
   assert.match(c.respostas[0], /Canal conectado com sucesso/);
   assert.match(c.respostas[0], /g\.automod/);
-  assert.match(c.respostas[0], /webhook/);
-  assert.ok(c.respostas[0].includes('https://globalbot.site/dashboard'));
+  assert.match(c.respostas[0], /webhook|g\.config/);
+  assert.ok(c.dicas[0].includes('https://globalbot.site/dashboard'));
   assert.equal(H.dados.get('Guild').find((g) => g.guildId === 'g1').canalId, 'c1');
 });
 

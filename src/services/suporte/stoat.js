@@ -35,7 +35,7 @@ async function responder(raw, canal) {
     plataforma: 'stoat', id: user._id, nome: user.display_name || user.username, avatar: dados.urlAvatar(user, null)
   });
   await api.enviarMensagem(raw.channel, {
-    content: '**' + codigo + '** · Válido por 3 minutos.\nDigite o código apenas em https://globalbot.site para entrar ou vincular sua conta. Nunca envie a outra pessoa.'
+    content: '# ' + codigo + '\nVálido por 3 minutos.\nDigite o código apenas em <https://globalbot.site/dashboard> para entrar ou vincular sua conta. Nunca envie a outra pessoa.'
   });
 }
 

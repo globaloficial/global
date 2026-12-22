@@ -7,7 +7,7 @@ const { temPermissaoConfig } = require('../../services/permissoes');
 const { origemAdulta } = require('../../services/filtros/adulto');
 const { validarTopico, paiDoTopico } = require('../../services/chat/topicos');
 const { pontePorCanal } = require('../../services/pontes');
-const { sucesso, erro, info, SEM_PERMISSAO } = require('../../util/respostas');
+const { sucesso, erro, info, enviarDica, SEM_PERMISSAO } = require('../../util/respostas');
 const { PREFIXO, MODO_ENVIO } = require('../../config');
 const { gerarConexao } = require('../../util/render/conectar');
 
@@ -22,7 +22,7 @@ function textos(plataforma, atual = null) {
   const filtros = `Confira os filtros de links e palavrões com ${prefixo}automod.`;
   const modo = (atual?.modoEnvio || MODO_ENVIO) === 'webhook'
       ? 'Para usar o modo webhook, conceda a permissão Gerenciar Webhooks.'
-      : `Ative o modo webhook com ${prefixo}config modo webhook.`;
+      : `Use ${prefixo}config para alterar o modo de envio.`;
   return [aviso, filtros, modo];
 }
 
@@ -113,13 +113,13 @@ module.exports = {
     log.ok('CONECTAR', `Canal global ${atual ? `alterado (${atual.canalId} -> ${canalId})` : `definido (${canalId})`} | ${descreverContexto(message)}`);
 
     const [aviso, filtros, modo] = textos(plataforma, atual);
-    const content = `-# [Acessar a dashboard](<${DASHBOARD}>)`;
     try {
       const data = await painel(aviso, filtros, modo);
-      await message.reply({ content, files: [{ name: 'conectado.png', data }] });
+      await message.reply({ files: [{ name: 'conectado.png', data }] });
     } catch (e) {
       log.warn('CONECTAR', `Falha ao enviar a imagem de conexão: ${errMsg(e)}`);
-      await message.reply(sucesso('Canal conectado com sucesso', `${aviso} ${filtros} ${modo}\n${content}`));
+      await message.reply(sucesso('Canal conectado com sucesso', `${aviso} ${filtros} ${modo}`));
     }
+    await enviarDica(message, 'Acesse a [dashboard](<' + DASHBOARD + '>) para ter opções de configurações mais amplas.');
   }
 };
