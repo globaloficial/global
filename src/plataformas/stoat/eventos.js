@@ -25,7 +25,7 @@ const COMANDOS_STOAT = new Set([
   'pausar',
   'retomar',
   'ponte', 'bridge', 'pontes',
-  'config', 'configurar', 'configurações',
+  'config',
   'automod', 'moderacao',
   'botinfo', 'global',
   'ping',
@@ -112,7 +112,6 @@ async function aoEvento(evento) {
       return;
     case 'Ready':
       dados.aplicarPronto(evento);
-      require('./status').iniciar();
       log.ok('STOAT', `Pronto | ${(evento.servers || []).length} servidor(es)`);
       varrerCanaisInexistentes('stoat', (id) => api.obterCanalApi(id)).catch((e) => log.warn('LIMPEZA', `Falha na varredura de canais: ${errMsg(e)}`));
       return;

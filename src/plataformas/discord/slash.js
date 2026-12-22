@@ -35,19 +35,6 @@ function opcoes(nome) {
     sub('encerrar', 'Encerra uma ponte', codigo),
     sub('ajuda', 'Mostra como usar pontes')
   ];
-  if (nome === 'automod') {
-    const choices = [
-      { name: 'Filtrar links', value: 'links on' },
-      { name: 'Liberar links', value: 'links off' },
-      { name: 'Filtrar palavrões', value: 'palavroes on' },
-      { name: 'Liberar palavrões', value: 'palavroes off' }
-    ];
-    return [{ ...campo('filtro', 'Escolha um filtro ou abra o painel', false), choices }];
-  }
-  if (nome === 'config') {
-    const valores = ['modo embed', 'modo webhook', 'servidor mostrar', 'servidor ocultar', 'perfil mostrar', 'perfil ocultar', 'recebidas mostrar', 'recebidas ocultar'];
-    return [{ ...campo('ajuste', 'Escolha um ajuste ou abra o painel', false), choices: valores.map(value => ({ name: value, value })) }];
-  }
   return [];
 }
 

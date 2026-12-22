@@ -185,22 +185,49 @@ test('webhook nativo cria, edita e apaga a cópia pelo token correto', async t =
 
 test('o Stoat recebe figurinhas e emojis em lotes de cinco e apaga todas as partes', async t => {
   const envios = [], apagadas = [];
-  t.mock.method(api, 'enviarArquivo', async (_, nome) => nome);
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const data = await createCanvas(160, 96).encode('webp');
+  t.mock.method(api, 'enviarArquivo', async (bytes, nome) => {
+    if (nome === 'emoji.png') {
+      const imagem = await loadImage(bytes);
+      assert.deepEqual([imagem.width, imagem.height], [48, 48]);
+      assert.equal(bytes.toString('ascii', 1, 4), 'PNG');
+    }
+    return nome;
+  });
   t.mock.method(api, 'enviarMensagem', async (_, corpo) => ({ _id: String(envios.push(corpo)) }));
   t.mock.method(api, 'apagarMensagem', async (_, id) => apagadas.push(id));
   const preparo = {
     rotulo: 'Discord', conteudo: 'oi', info: { nickname: 'Nina', username: 'nina', ocultarServidor: true },
     anexos: async () => ({
       arquivos: Array.from({ length: 10 }, (_, i) => ({ name: i + '.png' })), links: [],
-      emojis: { antes: [{ name: 'emoji.gif' }], depois: [] }
+      emojis: { antes: [{ name: 'emoji.webp', data }], depois: [] }
     })
   };
   const copia = await stoat.entregar({ ...local, modoEnvio: 'embed' }, { preparo });
   assert.deepEqual(envios.map(c => c.attachments.length), [5, 5, 1]);
-  assert.equal(envios[0].attachments[0], 'emoji.gif');
+  assert.equal(envios[0].attachments[0], 'emoji.png');
   assert.equal(envios[2].replies[0].id, '1');
   await stoat.apagarCopia(copia);
   assert.deepEqual(apagadas.sort(), ['1', '2', '3']);
+});
+
+test('um emoji inválido chega como texto sem anexo quebrado', async t => {
+  let mensagem;
+  t.mock.method(api, 'enviarMensagem', async (_, corpo) => {
+    mensagem = corpo;
+    return { _id: 'msg' };
+  });
+  const preparo = {
+    rotulo: 'Fluxer', conteudo: '', info: { nickname: 'Nina', username: 'nina', ocultarServidor: true },
+    anexos: async () => ({
+      arquivos: [], links: [],
+      emojis: { antes: [{ name: 'oi.png', data: Buffer.from('inválido') }], depois: [], falhas: ['tchau'] }
+    })
+  };
+  await stoat.entregar({ ...local, modoEnvio: 'embed' }, { preparo });
+  assert.equal(mensagem.attachments, undefined);
+  assert.match(mensagem.embeds[0].description, /:oi:.*:tchau:/s);
 });
 
 test('o código só é entregue em DM, expira e não pode ser repetido', async t => {
@@ -211,7 +238,8 @@ test('o código só é entregue em DM, expira e não pode ser repetido', async t
   await entrada.responder({ ...raw, masquerade: {} }, { channel_type: 'DirectMessage' });
   assert.equal(envios.length, 0);
   await entrada.responder(raw, { channel_type: 'DirectMessage' });
-  const codigo = envios[0].split('**')[1];
+  assert.match(envios[0], /<https:\/\/globalbot\.site\/dashboard>/);
+  const codigo = envios[0].match(/^# ([A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4})\n/)[1];
   assert.equal(entrada.consumir(codigo).id, id);
   assert.equal(entrada.consumir(codigo), null);
   const outro = entrada.emitir(dono);
@@ -257,13 +285,52 @@ test('a permissão de ouvir é obrigatória e respeita a restrição do canal de
 
 test('a presença do Stoat usa o status do bot e alterna o texto', async t => {
   const chamadas = [];
-  t.mock.method(api, 'requisitar', async (metodo, rota, opcoes) => chamadas.push([metodo, rota, opcoes.corpo.status]));
+  t.mock.method(api, 'requisitar', async (metodo, rota, opcoes) => {
+    chamadas.push([metodo, rota, opcoes.corpo.status]);
+    if (chamadas.length === 3) throw new Error('Falha temporária');
+    return { _id: eu, status: opcoes.corpo.status };
+  });
   require('../src/models/Guild').aggregate = async () => [{ _id: 'stoat', total: 2 }];
   const status = require('../src/plataformas/stoat/status');
   await status.atualizar();
   await status.atualizar();
-  assert.deepEqual(chamadas[0], ['PATCH', '/users/@me', { text: 'Globalmente conversando', presence: 'Online' }]);
+  assert.deepEqual(chamadas[0], ['PATCH', '/users/' + eu, { text: 'Globalmente conversando', presence: 'Online' }]);
   assert.equal(chamadas[1][2].text, 'Em 2 comunidades no Stoat');
+  await status.atualizar();
+  await Promise.all([status.atualizar(), status.atualizar()]);
+  assert.equal(chamadas.length, 4);
+  assert.equal(dados.usuarioEmCache(eu).status.text, '@global | g.ajuda');
+});
+
+test('o Stoat agenda uma única rotação e respeita a espera da API', async t => {
+  const status = require('../src/plataformas/stoat/status');
+  require('../src/models/Guild').aggregate = async () => [];
+  const timers = [];
+  let agora = Date.now();
+  t.mock.method(Date, 'now', () => agora);
+  t.mock.method(global, 'setInterval', (fn, intervalo) => {
+    timers.push({ fn, intervalo });
+    return { unref() {} };
+  });
+  const requisicao = t.mock.method(api, 'requisitar', async (_, rota, { corpo }) => {
+    if (requisicao.mock.callCount() === 0) throw new api.ErroStoat(429, null, 60000);
+    return { _id: eu, status: corpo.status };
+  });
+  try {
+    status.iniciar();
+    status.iniciar();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(timers.length, 1);
+    assert.equal(timers[0].intervalo, 30000);
+    agora += 30000;
+    await timers[0].fn();
+    assert.equal(requisicao.mock.callCount(), 1);
+    agora += 30000;
+    await timers[0].fn();
+    assert.equal(requisicao.mock.callCount(), 2);
+  } finally {
+    status.parar();
+  }
 });
 
 test('emoji do Stoat usa a CDN da instância e o GIF conserva a extensão', async t => {

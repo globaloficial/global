@@ -1,3 +1,8 @@
+const { createCanvas, loadImage } = require('@napi-rs/canvas');
+
+const TAMANHO = 48;
+const miniaturas = new WeakMap();
+
 const IDS = {
   stopfill: '01MAF98NM6C66P3V5V7NAGEJGZ',
   volumeupfill: '01MAF99K2Q06FWFGHYJER4BFXD',
@@ -58,4 +63,25 @@ function emojisParaStoat(texto) {
   return String(texto || '').replace(PADRAO, (_, nome) => emojiDoStoat(nome));
 }
 
-module.exports = { IDS, emojiDoStoat, emojisParaStoat };
+async function miniatura(dados) {
+  const tipo = dados.toString('latin1', 0, 12);
+  if (!tipo.startsWith('\x89PNG\r\n\x1a\n') && !/^(?:GIF8[79]a|RIFF[\s\S]{4}WEBP|\xff\xd8\xff)/.test(tipo)) {
+    throw new Error('Formato de emoji inválido');
+  }
+  const imagem = await loadImage(dados);
+  const escala = TAMANHO / Math.max(imagem.width, imagem.height);
+  const largura = imagem.width * escala;
+  const altura = imagem.height * escala;
+  const tela = createCanvas(TAMANHO, TAMANHO);
+  const ctx = tela.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(imagem, (TAMANHO - largura) / 2, (TAMANHO - altura) / 2, largura, altura);
+  return tela.encode('png');
+}
+
+function imagemDoEmoji(arquivo) {
+  if (!miniaturas.has(arquivo)) miniaturas.set(arquivo, miniatura(arquivo.data));
+  return miniaturas.get(arquivo);
+}
+
+module.exports = { imagemDoEmoji, IDS, emojiDoStoat, emojisParaStoat };

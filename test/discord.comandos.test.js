@@ -42,7 +42,8 @@ test('/conectar no Discord grava a plataforma e envia a imagem com o link da das
   assert.equal(row.plataforma, 'discord');
   assert.equal(row.canalId, 'c3');
   const { content, files } = interacao.respostas[0];
-  assert.ok(content.includes('https://globalbot.site/dashboard'));
+  assert.ok(!content);
+  assert.equal(interacao.respostas[1].content, '-# **Dica:** Acesse a [dashboard](<https://globalbot.site/dashboard>) para ter opções de configurações mais amplas.');
   assert.equal(files[0].name, 'conectado.png');
   assert.ok(Buffer.isBuffer(files[0].attachment));
 });
@@ -79,6 +80,7 @@ test('/config no Discord abre o painel com botões e reflete o modo de envio', a
 
 test('slash registra só comandos permitidos e a mensagem compat mantém permissão e conteúdo limpo', async () => {
   carregarComandos();
+  for (const nome of ['config', 'automod']) assert.deepEqual(definicoes().find(d => d.name === nome).options, []);
   const nomes = definicoes().map((d) => d.name).sort();
   assert.deepEqual(nomes, ['ajuda', 'atualizar', 'automod', 'botinfo', 'call', 'conectar', 'config', 'desconectar', 'painel', 'pausar', 'perfil', 'ping', 'ponte', 'retomar']);
 

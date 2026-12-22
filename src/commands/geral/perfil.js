@@ -73,9 +73,6 @@ module.exports = {
       await message.reply(erro('Não consegui gerar o perfil.', 'Tente novamente em instantes.'));
       return;
     }
-    const link = message.plataforma === 'stoat' && !alvo.bot
-      ? '[Ver perfil](<' + require('../../services/chat/mensagem').urlDoPerfil('stoat', alvo.id) + '>) · '
-      : '';
-    await enviarDica(message, link + 'Acesse a [dashboard](<https://globalbot.site/dashboard>) do Global para editar as suas badges e vincular suas contas do Discord, Fluxer e Stoat.');
+    await enviarDica(message, 'Acesse a [dashboard](<https://globalbot.site/dashboard>) do Global para editar as suas badges e vincular suas contas do Discord, Fluxer e Stoat.');
   }
 };

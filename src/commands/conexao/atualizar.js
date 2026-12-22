@@ -69,7 +69,7 @@ module.exports = {
     const { destino, modo } = await destinoDaConexao(conexao);
 
     if (modo !== 'webhook') {
-      await message.reply(`${EMOJI.info} A **${conexao.nome}** está no modo embed.\n-# Para ativar o webhook, use \`${PREFIXO}config modo webhook\`.`);
+      await message.reply(`${EMOJI.info} A **${conexao.nome}** está no modo embed.\n-# Para ativar o webhook, use \`${PREFIXO}config\`.`);
       return;
     }
 
