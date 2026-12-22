@@ -34,6 +34,7 @@ class Fonte {
   pos = 0;
   ultimo = 0;
   faltas = 0;
+  iniciou = false;
   cauda = 0;
   reservaBaixa = 0;
   ajuste = 0;
@@ -85,6 +86,7 @@ class Fonte {
 
   ler(agora) {
     if (!this.fila.length) {
+      if (!this.iniciou) return null;
       this.faltas++;
       if (this.faltas === 5) {
         this.espera = this.reserva;
@@ -99,6 +101,7 @@ class Fonte {
       this.espera--;
       return null;
     }
+    this.iniciou = true;
     const pcm = this.fila.shift();
     if (this.faltas && this.reserva) {
       if (this.faltas < 100) this.interrupcoes++;

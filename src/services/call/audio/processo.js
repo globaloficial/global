@@ -60,7 +60,7 @@ setInterval(() => {
       canal.metricas[campo] = 0;
     }
   }
-  if (entrada || saida || interrupcoes || maiorAtraso > 100 || discord.erros || discord.perdidos || discord.compensadas || estendidas) {
+  if (entrada || saida || interrupcoes || maiorAtraso > 100 || discord.erros || discord.perdidos || discord.compensadas || discord.cadencia || estendidas) {
     avisar('', 'qualidade', { entrada, saida, interrupcoes, maiorAtraso, discord, estendidas });
   }
   maiorAtraso = 0;
@@ -79,7 +79,7 @@ function processar() {
   }
   const agora = performance.now();
   maiorAtraso = Math.max(maiorAtraso, Math.round(agora - proximo));
-  proximo = Math.max(proximo + 20, agora - 200);
+  proximo = Math.max(proximo + 20, agora - 320);
   setTimeout(processar, Math.max(10, Math.round(proximo - agora)));
 }
 processar();

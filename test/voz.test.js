@@ -198,7 +198,7 @@ test('Discord para Fluxer mantém a música contínua com atrasos variáveis de 
       envio = fila.enviar(pcm, musica);
     });
     await envio;
-    assert.equal(capturados.length, t < 110 ? 0 : t - 99);
+    assert.equal(capturados.length, t < 120 ? 0 : t - 99);
   }
   assert.deepEqual(capturados, Array.from({ length: 3000 }, (_, i) => 1000 + i));
 });
@@ -326,5 +326,128 @@ test('compensa perdas recorrentes de pacotes Opus estéreo sem esvaziar a fila',
     entrada.limpar();
     encoder.delete();
     decoder.delete();
+  }
+});
+
+test('o Opus avança exatamente a duração perdida de 2,5 até 60 ms', () => {
+  const Opus = require('opusscript');
+  const { quadroPerdido } = require('../src/services/call/audio/compensacao');
+  const decoder = new Opus(48000, 1, Opus.Application.AUDIO);
+  try {
+    for (let n = 120; n <= 2880; n += 120) {
+      assert.equal(decoder.decode(quadroPerdido(n)).length / 2, n);
+    }
+  } finally {
+    decoder.delete();
+  }
+});
+
+test('a música usa o pacote original quando ele chega dez posições atrasado', () => {
+  const { RecepcaoMusical, metricasDiscord } = require('../src/services/call/audio/recepcao');
+  const metricas = metricasDiscord();
+  const ordem = [];
+  const decoder = { decode: pacote => Buffer.from(amostras(pacote[0]).buffer) };
+  const entrada = new RecepcaoMusical(decoder, pcm => ordem.push(pcm[0]), metricas);
+  for (const i of [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1]) {
+    entrada.receber(Buffer.from([i]), { ssrc: 42, sequencia: i, tempo: i * AMOSTRAS });
+  }
+  assert.deepEqual(ordem, Array.from({ length: 12 }, (_, i) => i));
+  assert.equal(metricas.compensadas, 0);
+  assert.equal(metricas.perdidos, 0);
+});
+
+test('o primeiro bloco real após uma perda mantém a continuidade da nota', () => {
+  const Opus = require('opusscript');
+  const { RecepcaoMusical, metricasDiscord } = require('../src/services/call/audio/recepcao');
+  const encoder = new Opus(48000, 2, Opus.Application.AUDIO);
+  const decoder = new Opus(48000, 1, Opus.Application.AUDIO);
+  const blocos = [];
+  const entrada = new RecepcaoMusical(decoder, pcm => blocos.push(pcm), metricasDiscord());
+  try {
+    encoder.setBitrate(96000);
+    for (let t = 0; t < 120; t++) {
+      const tom = Int16Array.from({ length: AMOSTRAS * 2 }, (_, i) => {
+        const tempo = (t * AMOSTRAS + (i >> 1)) / 48000;
+        return Math.round(12000 * Math.sin(2 * Math.PI * 441 * tempo));
+      });
+      const pacote = encoder.encode(Buffer.from(tom.buffer), AMOSTRAS);
+      if (t % 6 !== 3) entrada.receber(pacote, { ssrc: 1, sequencia: t, tempo: t * AMOSTRAS });
+    }
+    entrada.drenar(true);
+    assert.equal(blocos.length, 120);
+    for (let i = 4; i < blocos.length; i += 6) {
+      assert.ok(Math.abs(blocos[i][0] - blocos[i - 1].at(-1)) < 1500);
+    }
+  } finally {
+    entrada.limpar();
+    encoder.delete();
+    decoder.delete();
+  }
+});
+
+test('a compensação evita quedas bruscas de volume em acordes contínuos', () => {
+  const { HistoricoMusical } = require('../src/services/call/audio/compensacao');
+  const historico = new HistoricoMusical();
+  const acorde = Int16Array.from(amostras(0), (_, i) => {
+    const fase = i * Math.PI / 480;
+    return Math.round(6000 * Math.sin(4 * fase) + 5000 * Math.sin(5 * fase) + 4000 * Math.sin(6 * fase));
+  });
+  for (let i = 0; i < 5; i++) historico.guardar(acorde);
+  const perdido = acorde.map(x => x / 8);
+  const seguinte = acorde.slice();
+  historico.reparar(perdido, seguinte);
+  assert.deepEqual(perdido.subarray(240), acorde.subarray(240));
+  assert.deepEqual(seguinte, acorde);
+});
+
+test('não insere compensação quando o relógio RTP avança em dobro mas a música chega em tempo real', () => {
+  const { RecepcaoMusical, metricasDiscord } = require('../src/services/call/audio/recepcao');
+  const metricas = metricasDiscord();
+  const decoder = { decode: p => p };
+  const recebidos = [];
+  const entrada = new RecepcaoMusical(decoder, pcm => recebidos.push(pcm[0]), metricas);
+  for (let i = 0; i < 200; i++) {
+    entrada.receber(Buffer.from(amostras(1000 + i).buffer), { ssrc: 1, sequencia: i, tempo: i * 1920 }, 20 * i);
+  }
+  assert.equal(metricas.compensadas, 0);
+  assert.equal(metricas.cadencia, 0);
+  assert.deepEqual(recebidos, Array.from({ length: 200 }, (_, i) => 1000 + i));
+});
+
+test('30 segundos de música em um minuto de RTP contínuo preservam o tom sem acionar recuperação de perdas', () => {
+  const { RecepcaoMusical, metricasDiscord } = require('../src/services/call/audio/recepcao');
+  for (const tamanho of [480, 960]) {
+    const mixer = new Mixer();
+    mixer.configurar(canais, 100, 100);
+    const metricas = metricasDiscord();
+    const entrada = new RecepcaoMusical({ decode: pacote => pacote }, pcm => mixer.receber(b.chave, '2', pcm), metricas);
+    let anterior = 0;
+    let ciclos = 0;
+    let tocados = 0;
+    let salto = 0;
+    for (let t = 0; t < 3000; t++) {
+      const sequencia = t * AMOSTRAS / (2 * tamanho);
+      if (Number.isInteger(sequencia)) {
+        const tom = Int16Array.from({ length: tamanho }, (_, i) =>
+          Math.round(12000 * Math.sin(2 * Math.PI * 441 * (sequencia * tamanho + i) / 48000)));
+        entrada.receber(Buffer.from(tom.buffer), { ssrc: 1, sequencia, tempo: t * AMOSTRAS }, 20 * t);
+      }
+      mixer.ciclo(1000 + t * 20, (destino, pcm) => {
+        if (destino !== a.chave) return;
+        tocados++;
+        for (const x of pcm) {
+          salto = Math.max(salto, Math.abs(x - anterior));
+          if (anterior < 0 && x >= 0) ciclos++;
+          anterior = x;
+        }
+      });
+    }
+    assert.equal(metricas.amostras, 30000 * 48);
+    assert.equal(metricas.compensadas, 0);
+    assert.equal(metricas.perdidos, 0);
+    assert.ok(tocados >= 2899);
+    assert.ok(salto < 1000);
+    assert.ok(Math.abs(ciclos / (tocados * 0.02) - 441) < 0.5);
+    assert.equal(mixer.fontes.get(b.chave + '/2').interrupcoes, 0);
   }
 });
