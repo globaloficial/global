@@ -8,6 +8,7 @@ const mensagemGlobalSchema = new Schema({
   canalId: { type: String, required: true },
   msgId: { type: String, required: true, unique: true },
   autorId: { type: String, required: true },
+  anexosExtras: { type: [String], default: undefined },
   webhookId: { type: String, default: null },
   ponteId: { type: String, default: null },
   criadoEm: { type: Number, required: true, default: () => Date.now() }

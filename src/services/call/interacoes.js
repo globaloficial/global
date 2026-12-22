@@ -86,8 +86,8 @@ async function mostrar(sala, local, autor, painel, tipo, pagina = 0) {
     if (menus.delete(msg.id)) msg.delete().catch(() => {});
   }, 60000).unref();
   if (!discord) {
-    const emojis = dados.opcoesMenu.map(o => o.fluxer);
-    await reagir('fluxer', destino(local), msg.id, emojis, e => msg.react(e));
+    const emojis = dados.opcoesMenu.map(o => o[local.plataforma]);
+    await reagir(local.plataforma, destino(local), msg.id, emojis, e => msg.react(e));
   }
 }
 
@@ -168,23 +168,24 @@ async function interacaoDiscord(i) {
   }
 }
 
-async function reacaoFluxer({ msgId, usuarioId: id, bot, emoji }) {
+async function reacaoPainel({ plataforma = 'fluxer', msgId, usuarioId: id, bot, emoji }) {
   if (bot || !id || !msgId) return false;
   const registro = menus.get(msgId);
   const origem = registro?.autor.mensagemId || msgId;
-  const valor = String(emoji?.id || emoji?.name || emoji);
+  const normalizar = e => e.replace(/\uFE0F/g, '');
+  const valor = normalizar(String(emoji?.id || emoji?.name || emoji));
   for (const sala of salas.values()) {
-    const local = sala.dados.servidores.find(s => s.plataforma === 'fluxer' && s.mensagemId === origem);
+    const local = sala.dados.servidores.find(s => s.plataforma === plataforma && s.mensagemId === origem);
     if (!local) continue;
-    const autor = { plataforma: 'fluxer', id, guildId: local.guildId, mensagemId: origem };
+    const autor = { plataforma, id, guildId: local.guildId, mensagemId: origem };
     const painel = registro?.painel || sala.paineis.get(local.chave)?.mensagem;
     if (!painel || (registro && (registro.autor.id !== id || registro.codigo !== sala.dados.codigo))) return true;
-    const opcao = registro?.opcoes.find(o => o.fluxer.split(':')[1] === valor);
-    const tecla = acoes(sala.status).find(a => controles[a].fluxer === valor);
+    const opcao = registro?.opcoes.find(o => (plataforma === 'stoat' ? normalizar(o.stoat) : o.fluxer.split(':')[1]) === valor);
+    const tecla = acoes(sala.status).find(a => (plataforma === 'stoat' ? normalizar(reacaoDe(a, plataforma)) : controles[a].fluxer) === valor);
     const item = registro ? opcao?.item : tecla && { acao: tecla };
     if (!item) return true;
-    if (opcao && !controles[item.acao]) item.reacao = '<:' + opcao.fluxer + '>';
-    const reacao = opcao?.fluxer || reacaoDe(tecla);
+    if (opcao && !controles[item.acao]) item.reacao = plataforma === 'stoat' ? ':' + opcao.stoat + ':' : '<:' + opcao.fluxer + '>';
+    const reacao = opcao?.[plataforma] || reacaoDe(tecla, plataforma);
     (registro?.msg || painel).removeReaction(reacao, id).catch(() => {});
     if (item.acao !== 'ajuda' && !proprietario(sala.dados, autor)) return true;
     if (!presentes(local).has(id) || (!registro && limitar(autor))) return true;
@@ -195,7 +196,7 @@ async function reacaoFluxer({ msgId, usuarioId: id, bot, emoji }) {
       const chave = local.chave + '/' + destino(local) + '/' + id;
       const pedido = { sala, local, autor, painel, item };
       const instrucao = item.acao === 'encerrar' ? 'digite `confirmar` para encerrar a sala.' : 'envie o volume de 1 a 100%.';
-      const prefixo = icone(item.acao, 'fluxer') + ' **' + nomeDoAutor(local, autor) + '** ';
+      const prefixo = icone(item.acao, plataforma) + ' **' + nomeDoAutor(local, autor) + '** ';
       const aviso = await responder(painel, mensagemSegura(prefixo + instrucao + ' Você tem 30 segundos.'));
       respostas.set(chave, pedido);
       setTimeout(() => {
@@ -221,7 +222,7 @@ async function resposta(msg) {
 }
 
 async function reacao(dados) {
-  try { return await reacaoFluxer(dados); }
+  try { return await reacaoPainel(dados); }
   catch {
     log.warn('CALL', 'Falha ao processar reação de voz.');
     return true;

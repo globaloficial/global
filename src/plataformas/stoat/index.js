@@ -19,6 +19,7 @@ async function iniciarStoat(token) {
 }
 
 async function encerrarStoat() {
+  require('./status').parar();
   if (gateway) gateway.parar();
   gateway = null;
 }

@@ -69,7 +69,6 @@ function emojisDoPainel() {
 }
 
 function estadoDoWebhook(config, webhook) {
-  if (config.plataforma === 'stoat') return { valor: 'Não usado', tom: 'mudo' };
   if (!webhook) return { valor: 'Desligado', tom: 'mudo' };
   if (config.webhookId && config.webhookCanalId === (config.canalPaiId || config.canalId)) return { valor: 'Ativo', tom: 'ok' };
   return { valor: 'Pendente', tom: 'mudo' };
@@ -111,7 +110,7 @@ function montarDados(config, { guildId, plataforma = 'fluxer', servidor = null, 
   const conectado = Boolean(config.canalId);
   const privada = Boolean(config.ponteId);
   const discord = plataforma === 'discord';
-  const modo = !webhook ? 'Embed' : plataforma === 'stoat' ? 'Máscara' : 'Webhook';
+  const modo = !webhook ? 'Embed' : 'Webhook';
   const instrucao = discord ? 'Use os botões para alterar.' : 'Reaja com os ícones para alterar.';
   const descricaoIcone = plataforma === 'stoat' ? 'Exibe o ícone em outras plataformas.' : 'Aparece no rodapé dos embeds.';
   const estado = estadoDoWebhook({ ...config, plataforma }, webhook);

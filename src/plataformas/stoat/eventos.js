@@ -1,13 +1,11 @@
 const { APRESENTACAO } = require('../../util/respostas');
 const { espelharReacao, removerReacao } = require('../../services/reacoes');
 const { PREFIXO } = require('../../config');
-const Guild = require('../../models/Guild');
 const { removerConexaoDeGuild } = require('../../services/destinos');
 const { desconectarCanalRemovido, varrerCanaisInexistentes } = require('../../services/canaisRemovidos');
 const { sincronizarEdicao } = require('../../services/chat/sincronizacao');
 const { retransmitirMensagemGlobal } = require('../../services/chat/retransmissao');
 const { aoApagarOriginal } = require('../../services/chat/exclusao');
-const { pontePorCanal } = require('../../services/pontes');
 const { tratarComando } = require('../../handlers/commandHandler');
 const { log, errMsg, descreverContexto } = require('../../util/logger');
 const api = require('./api');
@@ -20,6 +18,7 @@ const { tratarReacaoPainelStoat } = require('./paineis');
 const CATEGORIAS = ['conexao', 'geral'];
 
 const COMANDOS_STOAT = new Set([
+  'call', 'painel',
   'conectar', 'connect',
   'desconectar',
   'atualizar', 'refresh', 'tentar',
@@ -47,7 +46,8 @@ async function aoCriarMensagem(raw) {
   if (raw.system || raw.webhook || !raw.author || raw.author === dados.meuId()) return;
 
   const canal = await dados.obterCanal(raw.channel);
-  if (!canal || !canal.server) return;
+  if (!canal) return;
+  if (!canal.server) return require('../../services/suporte/stoat').responder(raw, canal);
 
   const autor = await dados.obterUsuario(raw.author);
   if (!autor || autor.bot || raw.masquerade) return;
@@ -55,27 +55,25 @@ async function aoCriarMensagem(raw) {
   const message = await criarMensagemCompat(raw);
   const conteudo = raw.content ? raw.content.trim() : '';
 
+  if (conteudo.toLowerCase().split(/\s+/)[0] === PREFIXO + 'vincular') {
+    await message.reply('Envie `g.vincular` na minha DM para receber seu código de acesso.');
+    return;
+  }
+
   if (conteudo === `<@${dados.meuId()}>`) {
     log.info('MENCAO', descreverContexto(message));
     await message.channel.send(APRESENTACAO);
     return;
   }
 
+  if (await require('../../services/call/interacoes').resposta(message)) return;
   if (await tratarRespostaEnquete(message)) return;
 
   if (comandoDisponivel(conteudo) && await tratarComando(message, conteudo, CATEGORIAS)) return;
 
-  const ponte = await pontePorCanal(raw.channel);
-  if (ponte) {
-    await retransmitirMensagemGlobal(message, ponte);
-    return;
-  }
-
-  const row = await Guild.findOne({ guildId: String(message.guildId) }).lean();
-  if (!row || row.plataforma !== 'stoat') return;
-  if (String(raw.channel) !== String(row.canalId) || row.pausado) return;
-
-  await retransmitirMensagemGlobal(message);
+  message.topico = await require('./topicos').vinculo(canal);
+  const rota = await require('../../services/chat/topicos').rotaDaMensagem(message);
+  if (rota) await retransmitirMensagemGlobal(message, rota.ponte, { grupoTopico: rota.grupoTopico });
 }
 
 async function aoAtualizarMensagem(evento) {
@@ -104,11 +102,17 @@ async function dadosDaReacao(evento) {
 }
 
 async function aoEvento(evento) {
+  if (evento.type === 'Bulk') {
+    for (const item of evento.v || []) await aoEvento(item);
+    return;
+  }
+  require('./voz').evento(evento);
   switch (evento.type) {
     case 'Authenticated':
       return;
     case 'Ready':
       dados.aplicarPronto(evento);
+      require('./status').iniciar();
       log.ok('STOAT', `Pronto | ${(evento.servers || []).length} servidor(es)`);
       varrerCanaisInexistentes('stoat', (id) => api.obterCanalApi(id)).catch((e) => log.warn('LIMPEZA', `Falha na varredura de canais: ${errMsg(e)}`));
       return;
@@ -119,15 +123,19 @@ async function aoEvento(evento) {
       await aoAtualizarMensagem(evento);
       return;
     case 'MessageDelete':
+      require('../../services/call/sessoes').mensagemRemovida('stoat', evento.id);
       await aoApagarOriginal(evento.id);
       return;
     case 'BulkMessageDelete':
-      for (const id of evento.ids || []) await aoApagarOriginal(id);
+      for (const id of evento.ids || []) await aoEvento({ type: 'MessageDelete', id });
       return;
-    case 'MessageReact':
+    case 'MessageReact': {
+      const reacao = await dadosDaReacao(evento);
+      if (await require('../../services/call/interacoes').reacao(reacao)) return;
       if (await tratarReacaoPainelStoat(evento)) return;
-      await espelharReacao(await dadosDaReacao(evento));
+      await espelharReacao(reacao);
       return;
+    }
     case 'MessageUnreact': {
       const reacao = await dadosDaReacao(evento);
       if (!reacao.bot) await removerReacao(reacao);
@@ -142,12 +150,14 @@ async function aoEvento(evento) {
       dados.atualizarServidor(evento.id, evento.data, evento.clear);
       return;
     case 'ServerDelete':
+      require('../../services/call/sessoes').canalRemovido('stoat', '', evento.id);
       dados.removerServidor(evento.id);
       await removerConexaoDeGuild(evento.id);
       return;
     case 'ServerMemberLeave':
       dados.esquecerMembro(evento.id, evento.user);
       if (evento.user === dados.meuId()) {
+        require('../../services/call/sessoes').canalRemovido('stoat', '', evento.id);
         dados.removerServidor(evento.id);
         await removerConexaoDeGuild(evento.id);
       }
@@ -162,8 +172,9 @@ async function aoEvento(evento) {
       dados.atualizarCanal(evento.id, evento.data, evento.clear);
       return;
     case 'ChannelDelete':
+      require('../../services/call/sessoes').canalRemovido('stoat', evento.id);
       dados.removerCanal(evento.id);
-      await desconectarCanalRemovido(evento.id);
+      await desconectarCanalRemovido(evento.id, 'stoat');
       return;
     case 'UserUpdate':
       dados.atualizarUsuario(evento.id, evento.data, evento.clear);

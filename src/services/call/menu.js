@@ -1,7 +1,7 @@
 const { opcoes } = require('./gestao');
 const { acoes, rotulos, organizar, reacaoDe, controles } = require('./painel');
 const { participantes } = require('./sala');
-const { LETRAS, IDS_DISCORD, emojiDaOpcao } = require('../enquete/emojis');
+const { LETRAS, IDS_DISCORD, reacaoDaOpcao, emojiDaOpcao } = require('../enquete/emojis');
 
 const descricoes = {
   encerrar: 'Desconecta todos os servidores após a confirmação do dono.',
@@ -51,13 +51,13 @@ function menu(sala, local, tipo = 'inicio', pagina = 0) {
   const linhas = itens.slice(pagina * 5, pagina * 5 + 5).map((item, i) => ({ ...item, icone: String.fromCharCode(65 + i) }));
   const opcoesMenu = [];
   linhas.forEach((item, i) => opcoesMenu.push({
-    item, emoji: { name: LETRAS[i], id: IDS_DISCORD[i] }, fluxer: emojiDaOpcao(i).slice(2, -1)
+    item, emoji: { name: LETRAS[i], id: IDS_DISCORD[i] }, fluxer: emojiDaOpcao(i).slice(2, -1), stoat: reacaoDaOpcao('stoat', i).slice(1, -1)
   }));
   for (const acao of ['anterior', 'proxima']) {
     const alvo = acao === 'anterior' ? pagina - 1 : pagina + 1;
     if (alvo < 0 || alvo >= total) continue;
     const c = controles[acao];
-    opcoesMenu.push({ item: { abrir: tipo, pagina: alvo }, emoji: { name: c.nome, id: c.discord }, fluxer: reacaoDe(acao) });
+    opcoesMenu.push({ item: { abrir: tipo, pagina: alvo }, emoji: { name: c.nome, id: c.discord }, fluxer: reacaoDe(acao), stoat: reacaoDe(acao, 'stoat') });
   }
   return { titulo, linhas, opcoesMenu };
 }

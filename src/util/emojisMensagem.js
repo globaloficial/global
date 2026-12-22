@@ -1,28 +1,34 @@
 const { converterConteudo } = require('./conversao');
 
-const EMOJI = /<(a?):([\w~]+):(\d+)>/g;
-const INICIO = /^\s*((?:<a?:[\w~]+:\d+>\s*)+)/;
-const FIM = /((?:\s*<a?:[\w~]+:\d+>)+)\s*$/;
-const MAX_EMOJIS = 5;
-const JANELA_FINAL = 600;
-const PLATAFORMAS = new Set(['fluxer', 'discord']);
-
-function textoBruto(message) {
-  const bruto = message.contentBruto === undefined || message.contentBruto === null ? message.content : message.contentBruto;
-  return String(bruto || '');
+function formato(emoji) {
+  return {
+    emoji,
+    inicio: new RegExp(`^\\s*((?:${emoji.source}\\s*)+)`),
+    fim: new RegExp(`((?:\\s*${emoji.source})+)\\s*$`)
+  };
 }
 
-function listar(grupo) {
-  return [...grupo.matchAll(EMOJI)].map(([, animado, nome, id]) => ({ animado: animado === 'a', nome, id }));
+const PADRAO = formato(/<(a?):([\w~]+):(\d+)>/g);
+const STOAT = formato(/:([0-9A-HJKMNP-TV-Z]{26}):/g);
+const MAX_EMOJIS = 5;
+const JANELA_FINAL = 600;
+const PLATAFORMAS = new Set(['fluxer', 'discord', 'stoat']);
+
+function listar(grupo, padrao) {
+  return [...grupo.matchAll(padrao.emoji)].map(([, primeiro, nome, id]) => {
+    if (padrao === STOAT) return { animado: false, nome: primeiro, id: primeiro };
+    return { animado: primeiro === 'a', nome, id };
+  });
 }
 
 function emojisDasPontas(message) {
-  const bruto = textoBruto(message);
-  const inicio = bruto.match(INICIO);
+  const bruto = String(message.contentBruto ?? message.content ?? '');
+  const padrao = message.plataforma === 'stoat' ? STOAT : PADRAO;
+  const inicio = bruto.match(padrao.inicio);
   const resto = inicio ? bruto.slice(inicio[0].length) : bruto;
-  const fim = resto.slice(-JANELA_FINAL).match(FIM);
-  const antes = inicio ? listar(inicio[1]).slice(0, MAX_EMOJIS) : [];
-  const depois = fim ? listar(fim[1]).slice(0, MAX_EMOJIS - antes.length) : [];
+  const fim = resto.slice(-JANELA_FINAL).match(padrao.fim);
+  const antes = inicio ? listar(inicio[1], padrao).slice(0, MAX_EMOJIS) : [];
+  const depois = fim ? listar(fim[1], padrao).slice(0, MAX_EMOJIS - antes.length) : [];
   return { antes, depois };
 }
 

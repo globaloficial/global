@@ -6,7 +6,7 @@ function opcoes(dados) {
   const lista = [];
   lista.push({ acao: 'bots', nome: (dados.botsAtivos ? 'Desligar' : 'Ligar') + ' áudio dos bots', ativo: !dados.botsAtivos });
   for (const local of dados.servidores) {
-    const origem = local.plataforma === 'discord' ? 'Discord' : 'Fluxer';
+    const origem = local.plataforma[0].toUpperCase() + local.plataforma.slice(1);
     const nome = local.nome.slice(0, 40) + ' · ' + origem;
     if (local.chave !== dados.dono.plataforma + ':' + dados.dono.guildId) {
       lista.push({ acao: 'remover', chave: local.chave, nome: 'Remover ' + nome });

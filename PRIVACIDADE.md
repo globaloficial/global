@@ -23,7 +23,7 @@ O Global é um bot do [Fluxer](https://fluxer.app) criado para o público brasil
 | Registros (logs) do bot: nome de usuário, ID, nome e ID do servidor, IDs de canal, comandos usados, erros e horários. Os logs não guardam o texto das mensagens | Corrigir erros e investigar abusos | 30 dias, depois apagados automaticamente |
 | Denúncias feitas com `g.report`: conteúdo da mensagem denunciada, link da mídia, motivo, ID de quem denunciou e do denunciado | Moderação | Ficam no canal privado da equipe e são apagadas em até 90 dias |
 
-O bot lê os comandos (prefixo `g.`) e as mensagens do canal conectado. Ele não lê mensagens privadas e não processa as mensagens dos outros canais além de verificar se são comandos ou respostas a um controle da sala de voz.
+O bot lê os comandos (prefixo `g.`) e as mensagens do canal conectado. Na DM do Stoat, o Global identifica o comando g.vincular e envia um código de uso único. O código fica em memória por até três minutos. O vínculo guarda IDs, nomes e preferências de badges até a desvinculação. O perfil público do Stoat exibe nome, usuário, avatar, mês de criação da conta, badges e total de mensagens. Ele não lista contas vinculadas ou servidores.
 
 ## Salas de voz
 
@@ -53,7 +53,7 @@ O chat global é compartilhado entre comunidades que podem ter menores de idade.
 
 ## Com quem compartilhamos
 
-- Nas salas de voz do Discord e do Fluxer, compartilhamos os dados descritos acima com os servidores da sala.
+- Nas salas de voz do Discord, Fluxer e Stoat, compartilhamos os dados descritos acima com os servidores da sala.
 - No chat global do Fluxer, Discord ou Stoat, compartilhamos as mensagens do chat global, com nome, avatar e nome/ícone do servidor de origem, como o próprio chat já exige.
 - Com o serviço de verificação NSFW descrito acima.
 - Não vendemos dados e não os usamos para publicidade.

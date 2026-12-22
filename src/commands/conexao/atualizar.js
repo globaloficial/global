@@ -11,6 +11,7 @@ const ESPERA_MS = 5000;
 const ultimasTentativas = new Map();
 
 function gerenciadorDaPlataforma(message) {
+  if (message.plataforma === 'stoat') return require('../../plataformas/stoat/webhooks');
   if (message.plataforma === 'discord') return require('../../plataformas/discord/webhooks');
   return require('../../services/webhooks');
 }
@@ -64,11 +65,6 @@ module.exports = {
       return;
     }
     ultimasTentativas.set(chave, Date.now());
-
-    if (message.plataforma === 'stoat') {
-      await message.reply(`${EMOJI.info} No Stoat o Global não usa webhook.\n-# As mensagens chegam direto no canal.`);
-      return;
-    }
 
     const { destino, modo } = await destinoDaConexao(conexao);
 

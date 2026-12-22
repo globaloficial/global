@@ -7,7 +7,6 @@ const { LETRAS, IDS_USUARIOS, USUARIOS, TITULO, emojiDaOpcao, IDS_DISCORD } = re
 const COR = 0x0330EF;
 const ROTULO_PLATAFORMA = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
 const LIMITE_VOTANTES = 20;
-const PERFIL_STOAT = 'https://stoat.chat';
 
 function etiqueta(plataforma, destino) {
   return plataforma === destino ? '' : `[${ROTULO_PLATAFORMA[plataforma] || plataforma}] `;
@@ -28,7 +27,7 @@ function tituloCurto(texto) {
 }
 
 function urlDoPerfilOuStoat(plataforma, id) {
-  return plataforma === 'stoat' ? PERFIL_STOAT : urlDoPerfil(plataforma, id);
+  return urlDoPerfil(plataforma, id);
 }
 
 function linkDaCopia(copia) {

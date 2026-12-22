@@ -225,8 +225,8 @@ test('servidor com ocultarInfoRecebida recebe a mensagem sem nome do servidor e 
 
   await retransmitirMensagemGlobal({ ...H.mensagemDe({ guildIdx: 1, conteudo: 'oi pessoal' }), plataforma: 'fluxer' });
 
-  const limpa = chamadas.find((c) => c.url.includes('01HXE00000000000000000000E'));
-  const completa = chamadas.find((c) => c.url.includes('01HXG00000000000000000000G'));
+  const limpa = chamadas.find((c) => c.corpo && c.url.includes('01HXE00000000000000000000E'));
+  const completa = chamadas.find((c) => c.corpo && c.url.includes('01HXG00000000000000000000G'));
   assert.equal(limpa.corpo.content, 'oi pessoal');
   assert.match(completa.corpo.content, /^oi pessoal\n\*Servidor g1 · \[Ver perfil\]/);
 });

@@ -189,6 +189,7 @@ const gerenciadorFluxer = criarGerenciadorWebhooks({
 });
 
 module.exports = {
+  salvarCredencial,
   criarGerenciadorWebhooks,
   carregarCredenciais,
   esquecerWebhook,

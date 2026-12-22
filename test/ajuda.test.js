@@ -8,7 +8,7 @@ test('ajuda envia o painel e o link para a lista completa', async () => {
   assert.equal(respostas.length, 2);
   const { content, files } = respostas[0];
   assert.equal(content, undefined);
-  assert.equal(respostas[1], '-# **Dica:** Acesse o [site](<https://globalbot.site>) do Global para acessar todos os comandos.');
+  assert.equal(respostas[1], '-# **Dica:** Salas de voz em `g.call ajuda`. Veja os comandos no [site do Global](<https://globalbot.site/comandos>).');
   assert.equal(files[0].name, 'ajuda.png');
   assert.equal(files[0].data.readUInt32BE(16), 1600);
   assert.equal(files[0].data.readUInt32BE(20), 900);

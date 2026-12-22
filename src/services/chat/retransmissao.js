@@ -323,6 +323,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
         msgId: String(valor.msgId),
         autorId: String(autor.id),
         webhookId: valor.webhookId || null,
+        anexosExtras: valor.anexosExtras,
         ponteId,
         criadoEm
       };
@@ -373,6 +374,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
         msgId: String(r.value.msgId),
         autorId: String(autor.id),
         webhookId: r.value.webhookId || null,
+        anexosExtras: r.value.anexosExtras,
         ponteId,
         criadoEm
       });

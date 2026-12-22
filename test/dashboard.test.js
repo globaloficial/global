@@ -373,3 +373,49 @@ test('anúncios usam só webhooks, respeitam o destino e não repetem canais', a
   assert.equal(api.enviarArquivo.mock.callCount(), 1);
   assert.deepEqual(entregas.at(-1), { content: 'Teste' });
 });
+
+test('login pelo Stoat exige origem do site, valida a sessão do suporte e impede reuso', async () => {
+  const { tratarRotaSuporte } = require('../src/services/suporte/rotas');
+  const { emitir } = require('../src/services/suporte/stoat');
+  const usuario = { id: '01HXA00000000000000000000B', plataforma: 'stoat', nome: 'Nina', avatar: null };
+  const codigo = emitir(usuario);
+  async function entrar(origin) {
+    const req = Readable.from([Buffer.from(JSON.stringify({ codigo }))]);
+    req.method = 'POST';
+    req.headers = { origin };
+    const res = { writeHead(status, headers) { this.status = status; this.headers = headers; }, end() {} };
+    await tratarRotaSuporte(req, res, new URL('/auth/stoat', SITE));
+    return res;
+  }
+  assert.equal((await entrar('https://outro.example')).status, 403);
+  const r = await entrar(SITE);
+  assert.equal(r.status, 200);
+  const cookie = r.headers['Set-Cookie'].split(';')[0];
+  assert.deepEqual(sessao.usuarioDaRequisicao({ headers: { cookie } }), { ...usuario, equipe: false });
+  assert.equal((await entrar(SITE)).status, 400);
+  const eu = await solicitar('eu', 'GET', null, SITE, cookie);
+  assert.equal(eu.data.usuario.plataforma, 'stoat');
+  assert.equal(eu.data.usuario.administrador, false);
+});
+
+test('vincular Stoat exige confirmar a identidade atual e mantém as três redes separadas', async t => {
+  const { emitir } = require('../src/services/suporte/stoat');
+  const stoat = { id: '01HXA00000000000000000000B', plataforma: 'stoat', nome: 'Nina' };
+  const inicio = await solicitar('perfil/iniciar', 'POST', { plataforma: 'stoat', codigo: emitir(stoat) });
+  assert.equal(inicio.status, 200);
+  const req = { headers: { cookie: cookie + '; ' + inicio.headers['Set-Cookie'].split(';')[0] } };
+  const sid = sessao.idSessao(req);
+  assert.equal(login.pendente(sid), null);
+  t.mock.method(global, 'fetch', async url => ({
+    ok: true, json: async () => url.endsWith('/token') ? { access_token: 'teste' } : pessoa
+  }));
+  const url = new URL('/?code=teste&state=' + new URL(inicio.data.url).searchParams.get('state'), SITE);
+  await login.concluirLogin(req, 'fluxer', url);
+  assert.deepEqual(login.pendente(sid, true), stoat);
+  const vinculo = { stoat, fluxer: pessoa, discord: { id: 'outro' }, ordem: [], destaque: 'partner' };
+  H.dados.get('User').push({ userId: 'outro', badges: ['partner'] });
+  const perfil = await contas.perfil('stoat', stoat.id, { badges: ['active'] }, vinculo);
+  assert.equal(perfil.selectedBadge, 'partner');
+  assert.ok(perfil.badges.includes('active'));
+  assert.equal(perfil.equipe, undefined);
+});

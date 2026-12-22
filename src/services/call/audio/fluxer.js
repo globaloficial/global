@@ -4,7 +4,8 @@ const {
 } = require('@livekit/rtc-node');
 const { AMOSTRAS } = require('./mixer');
 
-function idUsuario(identity) {
+function idUsuario(identity, plataforma = 'fluxer') {
+  if (plataforma === 'stoat') return /^[0-9A-HJKMNP-TV-Z]{26}$/.test(identity) ? identity : undefined;
   return /^(?:m:|user_)?(\d+)(?:_.*)?$/.exec(identity)?.[1];
 }
 
@@ -45,7 +46,7 @@ class FilaAudio {
   }
 }
 
-function conectarFluxer(local, mixer, emitir) {
+function conectarLiveKit(local, mixer, emitir) {
   const { chave } = local;
   const sala = new Room();
   const fonte = new AudioSource(48000, 1, 1000);
@@ -67,7 +68,7 @@ function conectarFluxer(local, mixer, emitir) {
   }
 
   async function ouvir(track, pub, participante) {
-    const id = idUsuario(participante.identity);
+    const id = idUsuario(participante.identity, local.plataforma);
     if (track.kind !== TrackKind.KIND_AUDIO || !id || !mixer.permite(chave, id) || encerrada) return;
     cancelar(pub.sid);
     const stream = new AudioStream(track, { sampleRate: 48000, numChannels: 1, frameSizeMs: 20 });
@@ -91,7 +92,7 @@ function conectarFluxer(local, mixer, emitir) {
       fonte.clearQueue();
     }
     for (const p of sala.remoteParticipants.values()) {
-      const id = idUsuario(p.identity);
+      const id = idUsuario(p.identity, local.plataforma);
       for (const pub of p.trackPublications.values()) {
         if (pub.kind !== TrackKind.KIND_AUDIO || pub.source === TrackSource.SOURCE_SCREENSHARE_AUDIO) continue;
         const permitir = !!id && mixer.permite(chave, id);
@@ -158,4 +159,4 @@ function conectarFluxer(local, mixer, emitir) {
   };
 }
 
-module.exports = { conectarFluxer, idUsuario, FilaAudio };
+module.exports = { conectarLiveKit, idUsuario, FilaAudio };

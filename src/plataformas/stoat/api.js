@@ -145,8 +145,8 @@ const apagarMensagem = (canalId, msgId) =>
 const reagirMensagem = (canalId, msgId, emoji) =>
   requisitar('PUT', `/channels/${encodeURIComponent(canalId)}/messages/${encodeURIComponent(msgId)}/reactions/${encodeURIComponent(emoji)}`);
 
-const removerReacao = (canalId, msgId, emoji) =>
-  requisitar('DELETE', `/channels/${encodeURIComponent(canalId)}/messages/${encodeURIComponent(msgId)}/reactions/${encodeURIComponent(emoji)}`);
+const removerReacao = (canalId, msgId, emoji, usuario = '') =>
+  requisitar('DELETE', `/channels/${encodeURIComponent(canalId)}/messages/${encodeURIComponent(msgId)}/reactions/${encodeURIComponent(emoji)}` + (usuario ? '?user_id=' + encodeURIComponent(usuario) : ''));
 
 async function enviarArquivo(dados, nome, categoria = 'attachments') {
   const autumn = urlDosArquivos();
@@ -166,6 +166,7 @@ async function enviarArquivo(dados, nome, categoria = 'attachments') {
 
 module.exports = {
   ErroStoat,
+  respeitarJanelaDoCanal,
   definirToken,
   definirBase,
   urlBase,

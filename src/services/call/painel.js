@@ -57,12 +57,19 @@ function acoes(status) {
   return status === 'Encerrada' ? [] : ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda'];
 }
 
+const stoat = {
+  encerrar: '⏹️', pausar: '⏸️', retomar: '▶️', gerenciar: '➡️', ajuda: '❓',
+  anterior: '⬅️', proxima: '➡️', volume: '🔊', musica: '🎵'
+};
+
 function icone(acao, plataforma) {
+  if (plataforma === 'stoat') return stoat[acao];
   const c = controles[acao];
   return '<:' + c.nome + ':' + c[plataforma] + '>';
 }
 
-function reacaoDe(acao) {
+function reacaoDe(acao, plataforma = 'fluxer') {
+  if (plataforma === 'stoat') return stoat[acao];
   const c = controles[acao];
   return c.nome + ':' + c.fluxer;
 }

@@ -206,7 +206,7 @@ test('g.config funciona em ponte e a config do participante vale na entrega', as
   assert.equal(destinos[0].ocultarInfoRecebida, true);
 });
 
-test('atualizar numa ponte lê o modo da própria ponte e não usa webhook no Stoat', async () => {
+test('atualizar numa ponte lê o modo da própria ponte e cria o webhook no Stoat', async t => {
   await limpar();
   H.popularDestinos(0);
   const atualizar = require('../src/commands/conexao/atualizar');
@@ -227,8 +227,15 @@ test('atualizar numa ponte lê o modo da própria ponte e não usa webhook no St
 
   const stoat = ctx('g9', 'c9', 'stoat');
   await comando.execute(stoat, ['entrar', codigo]);
+  const api = require('../src/plataformas/stoat/api');
+  t.mock.method(api, 'requisitar', async (metodo, caminho) => {
+    assert.equal(caminho, '/channels/c9/webhooks');
+    return metodo === 'GET' ? [] : { id: 'wh9', channel_id: 'c9', token: 'teste' };
+  });
   await atualizar.execute(stoat);
-  assert.match(stoat.respostas[stoat.respostas.length - 1], /Stoat o Global não usa webhook/);
+  assert.match(stoat.respostas.at(-1), /webhook está configurado/);
+  const ponte = await pontes.pontePorCodigo(codigo);
+  assert.equal(ponte.participantes.find(p => p.guildId === 'g9').webhookId, 'wh9');
 });
 
 test('participante com canal inexistente é removido da ponte depois de várias falhas', async () => {

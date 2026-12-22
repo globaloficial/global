@@ -33,7 +33,7 @@ class Voz {
       const { chave, tipo, dados } = Object(msg);
       if (tipo === 'qualidade') {
         log.warn('CALL', 'Último minuto de áudio | interrupções de bots=' + dados.interrupcoes +
-          ' | descartes de bots=' + dados.entrada + ' | descartes no Fluxer=' + dados.saida +
+          ' | descartes de bots=' + dados.entrada + ' | descartes LiveKit=' + dados.saida +
           ' | atraso máximo do processo=' + dados.maiorAtraso + 'ms | Discord recebido=' +
           Math.round(dados.discord.amostras / 48) + 'ms | pacotes=' + dados.discord.pacotes +
           ' | cadência=' + Math.round(dados.discord.cadencia / 48) + 'ms | lacunas RTP=' + dados.discord.perdidos +
@@ -110,6 +110,11 @@ class Voz {
       });
     }
     this.enviar(chave, 'abrir', { chave, plataforma, guildId, canalId });
+    if (plataforma === 'stoat') {
+      require('../../plataformas/stoat/voz').credenciais(canalId).then(dados => {
+        if (this.canais.get(chave) === c && !c.falhou) this.enviar(chave, 'servidor', dados);
+      }).catch(() => { c.falhou = true; });
+    }
   }
 
   estadoFluxer(dados) {

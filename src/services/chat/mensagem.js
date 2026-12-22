@@ -46,7 +46,7 @@ const URL_PERFIL_INDISPONIVEL = 'https://globalbot.site/blog/16';
 const TEXTO_PERFIL_INDISPONIVEL = `Perfil indisponível. [Por quê?](<${URL_PERFIL_INDISPONIVEL}>)`;
 
 function urlDoPerfil(plataforma, autorId) {
-  if (plataforma === 'stoat') return null;
+  if (plataforma === 'stoat') return 'https://globalbot.site/perfil/stoat/' + encodeURIComponent(autorId);
   return plataforma === 'discord'
     ? `https://discord.com/users/${autorId}`
     : `https://fluxer.com/users/${autorId}`;

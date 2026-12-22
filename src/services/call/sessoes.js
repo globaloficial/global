@@ -86,7 +86,7 @@ async function avisarEntrada(sala) {
     '-# Silencie o microfone para só ouvir. ' + (dados.botsAtivos ? 'Áudio de bots ligado.' : 'Áudio de bots desligado.')
   ].join('\n');
   await Promise.all(dados.servidores.map(async local => {
-    if (local.plataforma === 'discord') {
+    if (local.plataforma === 'discord' || local.plataforma === 'stoat') {
       const canal = await canalLocal(local);
       const msg = await canal.send(mensagemSegura(aviso));
       setTimeout(() => msg.delete().catch(() => {}), 30000).unref();

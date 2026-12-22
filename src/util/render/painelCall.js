@@ -146,7 +146,7 @@ async function desenhar(dados) {
   visiveis.forEach((s, i) => {
     const x = 42 + (i % colunas) * (largura + 18);
     const y = 374 + Math.floor(i / colunas) * (altura + 18);
-    const plataforma = s.plataforma === 'discord' ? 'DISCORD' : 'FLUXER';
+    const plataforma = s.plataforma.toUpperCase();
     escrever(ctx, plataforma, x, y - 16, 17, FONTE_SEMI, COR.mudo);
     caixa(ctx, x + 94, y - 22, largura - 94, 1, 0, COR.linha);
     cartao(ctx, s, x, y, largura, altura, compacto);

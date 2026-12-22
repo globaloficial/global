@@ -88,12 +88,17 @@ class Publicacao {
         const painel = painelFluxer(call, pagina, arquivo);
         if (arquivo) {
           this.imagem ||= await buscar(canal, local, 'imagemId');
-          if (this.imagem) {
+          const recriar = !this.imagem;
+          if (local.plataforma === 'stoat') {
+            this.imagem = await require('../../plataformas/stoat/voz').imagem(destino(local), this.imagem, painel.imagem);
+          } else if (this.imagem) {
             await editarMensagem(destino(local), this.imagem.id, { content: painel.imagem.content, allowed_mentions: { parse: [] }, attachments: [{ id: 0, filename: 'call.png' }] }, painel.imagem.files);
           } else if (!final) {
             this.imagem = await canal.send(painel.imagem);
+          }
+          if (this.imagem) {
             local.imagemId = this.imagem.id;
-            if (msg) {
+            if (msg && recriar) {
               this.mensagem = null;
               local.mensagemId = null;
               await msg.delete().catch(() => {});
@@ -107,14 +112,14 @@ class Publicacao {
         if (!nova && (redesenhar || fala !== this.ultimaFala || final || !this.assinatura)) await this.mensagem.edit(texto);
         if (nova) this.emojis = [];
         else if (!this.assinatura) {
-          this.emojis = [...new Set(['❓', ...Object.keys(controles).map(reacaoDe)])].filter(e => this.mensagem.reactions?.cache?.get(e)?.me);
+          this.emojis = [...new Set(['❓', ...Object.keys(controles).map(a => reacaoDe(a, local.plataforma))])].filter(e => this.mensagem.reactions?.cache?.get(e)?.me);
         }
-        const emojis = painel.reacoes.map(r => r.emoji);
+        const emojis = painel.reacoes.map(r => reacaoDe(r.acao, local.plataforma));
         for (const emoji of this.emojis) {
           if (!emojis.includes(emoji)) await this.mensagem.removeReaction(emoji).catch(() => {});
         }
         const faltam = emojis.filter(e => !this.emojis.includes(e));
-        const falhas = await reagir('fluxer', destino(local), local.mensagemId, faltam, e => this.mensagem.react(e));
+        const falhas = await reagir(local.plataforma, destino(local), local.mensagemId, faltam, e => this.mensagem.react(e));
         if (!falhas) this.emojis = emojis;
       }
     } catch (e) {
