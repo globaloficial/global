@@ -90,12 +90,12 @@ test('detecta o canal, avisa antes do áudio, troca painéis e preserva a sala a
   sessoes.atualizarVoz(sala);
   assert.equal(sala.voz.saidas.flatMap(s => s.usuarios).length, 2);
   assert.match(await abrirPainel(fora), /Entre no canal/);
-  assert.match(await abrirPainel(d), /Abrir painel/);
+  await abrirPainel({ ...d, reply: assert.fail });
   const painel = sala.paineis.get('discord:111').mensagem;
   assert.match(await abrirPainel(d), /Aguarde/);
   const outro = { ...d, author: { id: '555' } };
   d.guild.voiceStates.cache.set('555', { id: '555', channelId: voz.id, member: { user: outro.author } });
-  assert.match(await abrirPainel(outro), /Somente leitura/);
+  await abrirPainel({ ...outro, reply: assert.fail });
   const copia = [...d.mensagens.values()].at(-1);
   assert.ok(copia.payload.components.filter(c => c.type === 1).every(c => c.components.every(b => b.disabled)));
   assert.equal(sala.dados.servidores[0].mensagemId, painel.id);
@@ -104,7 +104,7 @@ test('detecta o canal, avisa antes do áudio, troca painéis e preserva a sala a
   assert.match(await abrirPainel(d), /Não consegui/);
   assert.equal(d.mensagens.has(painel.id), true);
   assert.equal(sala.dados.servidores[0].mensagemId, painel.id);
-  assert.match(await abrirPainel(d), /Abrir painel/);
+  await abrirPainel({ ...d, reply: assert.fail });
   assert.equal(d.mensagens.has(painel.id), false);
   const novo = sala.paineis.get('discord:111').mensagem;
   const i = {
@@ -129,7 +129,7 @@ test('detecta o canal, avisa antes do áudio, troca painéis e preserva a sala a
   assert.equal(registro.botsAtivos, false);
   await gerenciar(registro.codigo, autor, lista.find(item => item.id === f.author.id));
   assert.equal(registro.dono.plataforma, 'fluxer');
-  assert.match(await abrirPainel(f), /Abrir painel/);
+  await abrirPainel({ ...f, reply: assert.fail });
   const painelF = volta.paineis.get('fluxer:222').mensagem;
   const clicar = (msgId, id) => reacao({ msgId, usuarioId: f.author.id, emoji: { id } });
   await clicar(painelF.id, '1584680188640231426');
