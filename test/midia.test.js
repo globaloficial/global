@@ -1,0 +1,148 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const H = require('./harness/falsos');
+const fluxer = H.criarApi();
+const discord = H.criarApiDiscord();
+H.instalarApi(fluxer);
+H.instalarApiDiscord(discord);
+const { prepararAnexos, separarGif } = require('../src/services/chat/anexos');
+const { montarRodape, montarPayloadWebhook, montarEmbedJson } = require('../src/services/chat/mensagem');
+const { descricaoEmbed, tipoArquivo } = require('../src/services/chat/midia');
+const { registrarPlataforma } = require('../src/plataformas');
+const { retransmitirMensagemGlobal } = require('../src/services/chat/retransmissao');
+const { apagarCopiasDoGrupo } = require('../src/services/chat/sincronizacao');
+const api = require('../src/plataformas/stoat/api');
+const webhooks = require('../src/plataformas/stoat/webhooks');
+registrarPlataforma(require('../src/plataformas/discord/adaptador'));
+registrarPlataforma(require('../src/plataformas/stoat/adaptador'));
+
+const gif = 'https://media.tenor.com/abc/ola.gif';
+const info = { nomeServidor: '# **Olá** __Mundo__ #EventoPraCimaUhu', nickname: 'Lia', username: 'lia', authorText: '[Fluxer] Lia (lia)', avatarUrl: 'https://img.exemplo/lia.png' };
+const arquivo = name => ({ name, url: 'https://cdn.discordapp.com/attachments/' + name });
+
+test('nome do servidor sem título e sem marcação, preservando hashtags', () => {
+  assert.equal(montarRodape({ ...info, nomeServidor: '#Evento_Pra_Cima' }), '-# #Evento_Pra_Cima');
+  assert.equal(montarRodape(info), '-# Olá Mundo #EventoPraCimaUhu');
+  assert.equal(montarRodape({ ...info, nomeServidor: '## [Oi](https://exemplo.com)\n> ~~Teste~~' }), '-# Oi Teste');
+});
+
+test('GIF sozinho sai como arquivo, com legenda mantém link no webhook e sai da descrição do embed', async t => {
+  const pedido = t.mock.method(global, 'fetch', async () => new Response('GIF89a'));
+  const message = { content: gif };
+  const partes = await prepararAnexos(message);
+  const payload = montarPayloadWebhook(message, info, partes);
+  assert.deepEqual(separarGif(message, gif + '\n-# Meu servidor', partes, ''), { conteudo: gif, rodape: '-# Meu servidor' });
+  assert.equal(payload.content, '');
+  assert.equal(payload.files[0].name, 'animacao.gif');
+  assert.equal(descricaoEmbed(message), '*Mídia anexada*');
+  message.content = 'olha só ' + gif;
+  const anexos = await prepararAnexos(message);
+  assert.ok(montarPayloadWebhook(message, info, anexos).content.startsWith(message.content));
+  assert.equal(montarEmbedJson(message, info).description, 'olha só');
+  assert.deepEqual(anexos.linksEmbed, [gif]);
+  assert.equal(pedido.mock.callCount(), 1);
+});
+
+test('arquivos de voz mantêm os bytes, o tipo e a extensão', async t => {
+  t.mock.method(global, 'fetch', async () => new Response('audio'));
+  for (const nome of ['voz.wav', 'voz.mp3', 'voz.ogg', 'voz.flac', 'voz.m4a', 'voz.opus']) {
+    const { arquivos, links } = await prepararAnexos({ attachments: [arquivo(nome)] });
+    assert.equal(arquivos[0].name, nome);
+    assert.equal(arquivos[0].data.toString(), 'audio');
+    assert.match(tipoArquivo(nome), /^audio\//);
+    assert.deepEqual(links, []);
+  }
+  const semNome = await prepararAnexos({ attachments: [{ url: 'https://cdn.exemplo/voz', content_type: 'audio/ogg' }] });
+  assert.match(semNome.arquivos[0].name, /\.ogg$/);
+  assert.equal(descricaoEmbed({ attachments: [arquivo('texto.txt')] }), '*Arquivo anexado*');
+  assert.equal(descricaoEmbed({ attachments: [arquivo('a.zip'), arquivo('b.txt')] }), '*Arquivos anexados*');
+});
+
+test('links de áudio externos não causam downloads de endereços arbitrários', async t => {
+  const pedido = t.mock.method(global, 'fetch', async () => new Response('audio'));
+  const externo = 'https://externo.invalid/teste.mp3';
+  const message = { content: externo + ' https://cdn.discordapp.com/attachments/voz.wav?ex=123' };
+  const partes = await prepararAnexos(message);
+  const payload = montarPayloadWebhook(message, info, partes);
+  assert.equal(pedido.mock.callCount(), 1);
+  assert.equal(payload.files[0].name, 'voz.wav');
+  assert.ok(payload.content.startsWith(externo));
+  assert.ok(!payload.content.includes('voz.wav'));
+});
+
+function configurar(t, modoEnvio) {
+  H.popularDestinos(4);
+  const participantes = H.dados.get('Guild');
+  const canais = ['fluxer', 'fluxer', 'discord', 'stoat'];
+  participantes.forEach((p, i) => Object.assign(p, { plataforma: canais[i], modoEnvio }));
+  const stoat = new Map();
+  t.mock.method(global, 'fetch', async url => url.endsWith('/check')
+    ? Response.json({ nsfw: false, tipo: 'imagem', score: 0, ms: 1 }) : new Response('GIF89a'));
+  t.mock.method(api, 'enviarArquivo', async (_, nome) => nome);
+  t.mock.method(webhooks, 'enviar', async () => null);
+  t.mock.method(api, 'enviarMensagem', async (_, corpo) => {
+    const id = 's' + stoat.size;
+    stoat.set(id, corpo);
+    return { _id: id };
+  });
+  t.mock.method(api, 'apagarMensagem', async (_, id) => stoat.delete(id));
+  return { stoat, ponte: { codigo: 'MIDIA', participantes } };
+}
+
+test('embed seguido de duas imagens, com exclusão de ambas as mensagens em cada plataforma', async t => {
+  const { stoat, ponte } = configurar(t, 'embed');
+  const msg = H.mensagemDe({ guildIdx: 1, conteudo: '', anexos: [arquivo('foto.png'), arquivo('outra.jpg')] });
+  msg.author.displayAvatarURL = () => info.avatarUrl;
+  msg.guild.iconURL = () => 'https://img.exemplo/icone.png';
+  await retransmitirMensagemGlobal(msg, ponte);
+  const [f, fa] = [...fluxer.mensagens.values()].map(m => m.opcoes);
+  const [d, da] = [...discord.mensagens.values()].map(m => m.body);
+  for (const embed of [f.embeds[0].toJSON(), d.embeds[0]]) {
+    assert.equal(embed.description, '*Mídias anexadas*');
+    assert.equal(embed.thumbnail.url, info.avatarUrl);
+    assert.ok(embed.title.includes(msg.author.username));
+    assert.equal(embed.footer.text, msg.guild.name);
+    assert.ok(embed.footer.icon_url || embed.footer.iconURL);
+    assert.equal(embed.image, undefined);
+  }
+  assert.equal(fa.files.length, 2);
+  assert.equal(da.attachments.length, 2);
+  assert.equal(stoat.get('s0').embeds[0].icon_url, info.avatarUrl);
+  assert.deepEqual(stoat.get('s1').attachments, ['foto.png', 'outra.jpg']);
+  await apagarCopiasDoGrupo(msg.id);
+  assert.equal(fluxer.mensagens.size + discord.mensagens.size + stoat.size, 0);
+});
+
+test('GIF e informações são separados e apagados juntos em webhooks de três plataformas', async t => {
+  const { stoat, ponte } = configurar(t, 'webhook');
+  const msg = H.mensagemDe({ guildIdx: 1, conteudo: gif });
+  await retransmitirMensagemGlobal(msg, ponte);
+  for (const mensagens of [fluxer.mensagens, discord.mensagens, stoat]) {
+    const [principal, rodape] = [...mensagens.values()].map(m => m.opcoes || m);
+    assert.equal(principal.content, '');
+    assert.equal((principal.files || principal.attachments).length, 1);
+    assert.match(rodape.content, /Servidor g1 · .*Ver perfil/);
+  }
+  await apagarCopiasDoGrupo(msg.id);
+  assert.equal(fluxer.mensagens.size + discord.mensagens.size + stoat.size, 0);
+});
+
+test('áudio entre as três redes mantém o arquivo sem acrescentar o endereço à mensagem', async t => {
+  const { stoat, ponte } = configurar(t, 'embed');
+  const enviados = [];
+  t.mock.method(api, 'enviarArquivo', async (dados, nome) => {
+    enviados.push(nome);
+    assert.ok(Buffer.isBuffer(dados));
+    return nome;
+  });
+  for (const i of [2, 3, 4]) {
+    const msg = H.mensagemDe({ guildIdx: i, conteudo: '', anexos: [arquivo('audio.wav')] });
+    msg.plataforma = ponte.participantes[i - 1].plataforma;
+    await retransmitirMensagemGlobal(msg, ponte);
+    if (i !== 4) assert.equal(stoat.get('s1').attachments[0], 'audio.wav');
+    if (i !== 3) assert.equal([...discord.mensagens.values()][1].body.attachments[0].filename, 'audio.wav');
+    assert.ok([...fluxer.mensagens.values()].some(m => m.opcoes.files?.[0].filename === 'audio.wav'));
+    await apagarCopiasDoGrupo(msg.id);
+  }
+  assert.deepEqual(enviados, ['audio.wav', 'audio.wav']);
+});

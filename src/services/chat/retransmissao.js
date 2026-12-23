@@ -253,7 +253,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
   let origemReply = null;
   const copiasDoRespondido = new Map();
   if (refId) {
-    const r = await MensagemGlobal.findOne({ msgId: String(refId) }).select('grupoId').lean();
+    const r = await MensagemGlobal.findOne({ $or: [{ msgId: String(refId) }, { anexosExtras: String(refId) }] }).select('grupoId').lean();
     if (r) {
       grupoRespondido = r.grupoId;
       const linhasDoGrupo = await MensagemGlobal.find({ grupoId: grupoRespondido }).lean();
@@ -309,6 +309,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
         nomeReply
       });
       if (enviada?.msgId) acompanhar(enviada.msgId);
+      for (const id of enviada?.anexosExtras || []) acompanhar(id);
       return enviada;
     });
   });

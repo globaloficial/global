@@ -1,3 +1,4 @@
+const { nomeServidor } = require('../chat/midia');
 const { ErroPainel } = require('./erros');
 const { autorPadrao, erroFormato, preencherFormato, modeloSalvo } = require('./linguagem');
 
@@ -32,6 +33,14 @@ function nomeAutor(info, limite = 256) {
   return montar().slice(0, limite).replace(/[\uD800-\uDBFF]$/, '');
 }
 
+function tituloEmbed(info, limite = 256) {
+  const tag = String(info.discriminator || '');
+  if (!/^[0-9]{4}$/.test(tag) || tag === '0000' || !info.username || info.username.endsWith('#' + tag)) {
+    return nomeAutor(info, limite);
+  }
+  return nomeAutor({ ...info, username: info.username + '#' + tag }, limite);
+}
+
 function formatar(layout, origem, conteudo, destino) {
   const local = destino && origem.plataforma === destino;
   const info = local ? { ...origem, rotuloOrigem: null } : origem;
@@ -40,7 +49,7 @@ function formatar(layout, origem, conteudo, destino) {
   const { autor, corpo } = modeloSalvo(layout);
   if (erroFormato(autor, corpo)) return { info, conteudo };
   const limpar = v => String(v || '').replace(/[@<>`*_[\]~|\\\p{C}]/gu, ' ');
-  const dados = { ...identidade(info), servername: info.ocultarServidor ? '' : info.nomeServidor };
+  const dados = { ...identidade(info), servername: info.ocultarServidor ? '' : nomeServidor(info.nomeServidor) };
   const perfil = !info.ocultarPerfil && info.perfilUrl && !(destino === 'discord' && info.plataforma === 'discord');
   const valores = Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, limpar(v)]));
   const modelo = preencherFormato(corpo, { ...valores, message: '\0' }, texto => perfil ? '[' + texto + '](<' + info.perfilUrl + '>)' : '');
@@ -53,4 +62,4 @@ function formatar(layout, origem, conteudo, destino) {
   };
 }
 
-module.exports = { validarLayout, formatar, nomeAutor };
+module.exports = { validarLayout, formatar, nomeAutor, tituloEmbed };

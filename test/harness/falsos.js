@@ -29,7 +29,7 @@ function casa(doc, filtro = {}) {
       if ('$ne' in v && doc[k] === v.$ne) return false;
       if ('$in' in v && !v.$in.includes(doc[k])) return false;
       if ('$lt' in v && !(doc[k] < v.$lt)) return false;
-    } else if (doc[k] !== v) return false;
+    } else if (Array.isArray(doc[k]) ? !doc[k].includes(v) : doc[k] !== v) return false;
   }
   return true;
 }
@@ -120,6 +120,8 @@ class EmbedBuilder {
   setAuthor(v) { this.data.author = v; return this; }
   setFooter(v) { this.data.footer = v; return this; }
   setImage(v) { this.data.image = v; return this; }
+  setThumbnail(url) { this.data.thumbnail = { url }; return this; }
+  setURL(url) { this.data.url = url; return this; }
   setTitle(v) { this.data.title = v; return this; }
   addFields(...c) { this.data.fields = [...(this.data.fields || []), ...c.flat()]; return this; }
   toJSON() { return { ...this.data }; }

@@ -6,17 +6,14 @@ const Guild = require('../../models/Guild');
 const { configDoParticipante } = require('../pontes');
 const { corDaBadge, badgeAtiva } = require('../badges');
 const { limitar } = require('../../util/conversao');
-const { nomeAutor } = require('../dashboard/layout');
-const { urlDaFigurinha } = require('./anexos');
+const { nomeAutor, tituloEmbed } = require('../dashboard/layout');
+const { descricaoEmbed, nomeServidor: limparServidor } = require('./midia');
+const { urlDaFigurinha, separarGif, textoWebhook } = require('./anexos');
 
 const CONTEUDO_MAX = 2000;
 const DESCRICAO_EMBED_MAX = 4096;
 const RESERVA_MENCAO = 40;
 const ROTULO_PLATAFORMA = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
-
-function escaparMarkdown(texto) {
-  return String(texto).replace(/[\\`*_~|[\]<>]/g, '\\$&');
-}
 
 function obterIconeServidor(g) {
   if (!g) return null;
@@ -118,7 +115,8 @@ async function infoMensagem(message, ponteId = null) {
 
 function montarRodape(info) {
   const partes = [];
-  if (!info.ocultarServidor) partes.push(escaparMarkdown(info.nomeServidor));
+  const servidor = limparServidor(info.nomeServidor);
+  if (!info.ocultarServidor && servidor) partes.push(servidor);
   if (!info.ocultarPerfil && info.perfilUrl) partes.push(`[Ver perfil](<${info.perfilUrl}>)`);
   if (!info.ocultarPerfil && info.perfilIndisponivel) partes.push(TEXTO_PERFIL_INDISPONIVEL);
   return partes.length ? `-# ${partes.join(' · ')}` : '';
@@ -126,7 +124,7 @@ function montarRodape(info) {
 
 function rodapeSeparado(anexos, opcoes = {}) {
   const emojis = anexos && anexos.emojis;
-  return Boolean(opcoes.rotulo && emojis && !emojis.somente && emojis.depois.length > 0);
+  return Boolean(anexos?.gifSo || opcoes.rotulo && emojis && !emojis.somente && emojis.depois.length > 0);
 }
 
 function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
@@ -142,9 +140,15 @@ function montarPayloadWebhook(message, info, anexos = { arquivos: [], links: [],
   const infoPrincipal = rodapeSeparado(anexos, opcoes) ? semInfoDoServidor(info) : info;
   const payload = {
     username: nomeAutor(info, NOME_WEBHOOK_MAX),
-    content: montarConteudoWebhook(message, infoPrincipal, anexos.links, opcoes),
+    content: montarConteudoWebhook(message, infoPrincipal, anexos.links, {
+      ...opcoes, conteudo: textoWebhook(separarGif(message, opcoes.conteudo ?? message.content, anexos, null).conteudo, anexos)
+    }),
     allowedMentions: { parse: [] }
   };
+  if (anexos.imagemGif) {
+    payload.content = payload.content.replace(anexos.imagemGif, '').trim();
+    payload.embeds = [{ image: { url: anexos.imagemGif } }];
+  }
   if (info.avatarUrl) payload.avatarUrl = info.avatarUrl;
   const emojis = opcoes.rotulo && anexos.emojis && anexos.emojis.somente ? anexos.emojis.antes : [];
   const arquivos = [...anexos.arquivos, ...emojis];
@@ -160,40 +164,25 @@ function montarCorpoEdicaoWebhook(message, info, opcoes = {}) {
 }
 
 function montarEmbedGlobal(message, info, opcoes = {}) {
-  const autor = message.author;
-  const avatarUrl = autor.displayAvatarURL ? autor.displayAvatarURL() : null;
-  const conteudo = opcoes.conteudo === undefined ? message.content : opcoes.conteudo;
-
-  const embed = new EmbedBuilder()
-    .setDescription(conteudo ? conteudo : null)
-    .setColor(info.corEmbed)
-    .setAuthor({ name: info.authorText, iconURL: avatarUrl, ...(info.ocultarPerfil || !info.perfilUrl ? {} : { url: info.perfilUrl }) });
-  if (!info.ocultarServidor) {
-    const footer = { text: info.nomeServidor };
-    if (info.iconeServidor) footer.iconURL = info.iconeServidor;
-    embed.setFooter(footer);
-  }
-  if (info.urlMidia) embed.setImage(info.urlMidia);
+  const dados = montarEmbedJson(message, info, opcoes);
+  const embed = new EmbedBuilder().setTitle(dados.title).setColor(dados.color);
+  if (dados.description) embed.setDescription(dados.description);
+  if (dados.thumbnail) embed.setThumbnail(dados.thumbnail.url);
+  if (dados.url) embed.setURL(dados.url);
+  if (dados.footer) embed.setFooter({ text: dados.footer.text, iconURL: dados.footer.icon_url });
   return embed;
 }
 
 function montarEmbedJson(message, info, opcoes = {}) {
-  const autor = message.author;
-  const avatarUrl = autor.displayAvatarURL ? autor.displayAvatarURL() : null;
-  const conteudo = opcoes.conteudo === undefined ? message.content : opcoes.conteudo;
-
-  const embed = {
-    color: info.corEmbed,
-    author: { name: limitar(info.authorText, 256) }
-  };
-  if (!info.ocultarPerfil && info.perfilUrl) embed.author.url = info.perfilUrl;
-  if (!info.ocultarServidor) {
+  const embed = { color: info.corEmbed, title: info.username ? tituloEmbed(info) : limitar(info.authorText, 256) };
+  const texto = descricaoEmbed(message, opcoes.conteudo);
+  if (texto) embed.description = limitar(texto, DESCRICAO_EMBED_MAX);
+  if (!info.ocultarPerfil && info.perfilUrl) embed.url = info.perfilUrl;
+  if (!info.ocultarServidor && info.nomeServidor) {
     embed.footer = { text: limitar(info.nomeServidor, 2048) };
     if (info.iconeServidor) embed.footer.icon_url = info.iconeServidor;
   }
-  if (conteudo) embed.description = limitar(conteudo, DESCRICAO_EMBED_MAX);
-  if (avatarUrl) embed.author.icon_url = avatarUrl;
-  if (info.urlMidia) embed.image = { url: info.urlMidia };
+  if (info.avatarUrl) embed.thumbnail = { url: info.avatarUrl };
   return embed;
 }
 

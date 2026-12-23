@@ -205,11 +205,12 @@ test('o Stoat recebe figurinhas e emojis em lotes de cinco e apaga todas as part
     })
   };
   const copia = await stoat.entregar({ ...local, modoEnvio: 'embed' }, { preparo });
-  assert.deepEqual(envios.map(c => c.attachments.length), [5, 5, 1]);
-  assert.equal(envios[0].attachments[0], 'emoji.png');
-  assert.equal(envios[2].replies[0].id, '1');
+  assert.equal(envios[0].attachments, undefined);
+  assert.ok(envios[0].embeds[0].description.startsWith('oi'));
+  assert.deepEqual(envios.slice(1).map(c => c.attachments.length), [5, 5, 1]);
+  assert.equal(envios[1].attachments[0], 'emoji.png');
   await stoat.apagarCopia(copia);
-  assert.deepEqual(apagadas.sort(), ['1', '2', '3']);
+  assert.deepEqual(apagadas.sort(), ['1', '2', '3', '4']);
 });
 
 test('um emoji inválido chega como texto sem anexo quebrado', async t => {

@@ -1,3 +1,4 @@
+const { separarGif, enviarComplemento, apagarPartes } = require('../../services/chat/anexos');
 const { Routes } = require('discord.js');
 const { discordClient } = require('../../lib/discordClient');
 const { MODO_ENVIO, COR_PADRAO_ANUNCIO } = require('../../config');
@@ -31,6 +32,7 @@ function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotu
         return {
           username: nomeWebhookDiscord(base.username),
           content: base.content,
+          ...(base.embeds && { embeds: base.embeds }),
           avatarURL: base.avatarUrl,
           files: (base.files || []).map((a) => ({ name: a.name, attachment: a.data })),
           allowedMentions: { parse: [] }
@@ -44,13 +46,14 @@ function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotu
     const anexos = await obterAnexos();
     const emojis = opcoes.rotulo && anexos.emojis && !anexos.emojis.somente ? anexos.emojis : null;
     return {
+      gifSo: anexos.gifSo,
       antes: emojis ? emojis.antes : [],
       depois: emojis ? emojis.depois : [],
-      rodape: rodapeSeparado(anexos, opcoes) ? montarRodape(info) : ''
+      rodape: rodapeSeparado(anexos, opcoes) ? separarGif(message, conteudo, anexos, montarRodape(info)).rodape : ''
     };
   };
 
-  return { embed, payloadWebhook, emojisExtras, conteudo };
+  return { embed, payloadWebhook, emojisExtras, conteudo, obterAnexos };
 }
 
 function webhookInvalido(e) {
@@ -143,18 +146,19 @@ function conteudoWebhookDoDestino(base, alvoReply, destino, previa, origemReply,
   return limitar(`${prefixoReply}${base.content}`, LIMITE_CONTEUDO);
 }
 
-async function enviarEmojisSolto(destino, base, arquivos, rodape = '') {
+async function enviarExtra(destino, base, arquivos, rodape = '') {
   if (arquivos.length === 0 && !rodape) return;
   try {
-    await executarWebhook(destino, {
+    const extra = await executarWebhook(destino, {
       username: base.username,
       avatarURL: base.avatarURL,
       files: arquivos.map((a) => ({ name: a.name, attachment: a.data })),
       ...(rodape ? { content: rodape, flags: FLAG_SEM_EMBEDS } : {}),
       allowedMentions: { parse: [] }
     });
+    return extra?.mensagem?.id;
   } catch (e) {
-    log.warn('GLOBAL', `Falha ao enviar emojis no servidor ${destino.guildId}: ${errMsg(e)}`);
+    log.warn('GLOBAL', `Falha ao enviar complemento no servidor ${destino.guildId}: ${errMsg(e)}`);
   }
 }
 
@@ -166,20 +170,22 @@ async function entregarPorWebhook(destino, entrega) {
   const payload = {
     ...base,
     content: conteudoWebhookDoDestino(base, alvoReply, destino, previaReply, origemReply, nomeReply),
-    flags: FLAG_SEM_EMBEDS,
+    ...(extras.gifSo ? {} : { flags: FLAG_SEM_EMBEDS }),
     allowedMentions: pinga ? { parse: [], users: [origemReply.autorId] } : { parse: [] }
   };
 
-  await enviarEmojisSolto(destino, base, extras.antes);
+  const antes = await enviarExtra(destino, base, extras.antes);
   const enviada = await executarWebhook(destino, payload);
   if (!enviada) return null;
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
-  await enviarEmojisSolto(destino, base, extras.depois);
-  await enviarEmojisSolto(destino, base, [], extras.rodape);
+  const depois = await enviarExtra(destino, base, extras.depois);
+  const rodape = await enviarExtra(destino, base, [], extras.rodape);
+  const anexosExtras = [antes, depois, rodape].filter(Boolean).map(String);
   return {
     guildId: destino.guildId,
     canalId: destino.canalId,
     msgId: enviada.mensagem.id,
+    ...(anexosExtras.length ? { anexosExtras } : {}),
     comReply: false,
     webhookId: enviada.webhookId
   };
@@ -221,7 +227,18 @@ async function entregarPorEmbed(destino, entrega) {
   }
   if (!enviada) enviada = await enviarPelaApi(destino.canalId, corpo);
 
-  return { guildId: destino.guildId, canalId: destino.canalId, msgId: enviada.id, comReply };
+  const complemento = await enviarComplemento(preparo.obterAnexos, (arquivos, texto) => {
+    marcarEnvio(destino.canalId);
+    const body = {
+      allowed_mentions: { parse: [] },
+      ...(texto && { content: texto }),
+      ...(arquivos.length && { attachments: arquivos.map((a, id) => ({ id, filename: a.name })) })
+    };
+    return discordClient.rest.post(Routes.channelMessages(String(destino.canalId)), {
+      body, files: arquivos.map(({ name, data, contentType }) => ({ name, data, contentType }))
+    });
+  }, () => discordClient.rest.delete(Routes.channelMessage(String(destino.canalId), enviada.id)));
+  return { guildId: destino.guildId, canalId: destino.canalId, msgId: enviada.id, comReply, ...complemento };
 }
 
 async function entregar(destino, entrega) {
@@ -259,6 +276,10 @@ function editarCopia(copia, edicao, credenciais) {
 }
 
 function apagarCopia(copia, credenciais) {
+  return apagarPartes(copia, parte => apagarMensagem(parte, credenciais));
+}
+
+function apagarMensagem(copia, credenciais) {
   fila.cancelarPendente(copia.canalId, `edit:${copia.msgId}`);
   const webhook = copia.webhookId ? webhooks.webhookDaCopia(copia, credenciais) : null;
 
