@@ -2,6 +2,7 @@ const { DASH_SITE, LIMITES, suporteAtivo } = require('../suporte/config');
 const sessao = require('../suporte/sessao');
 const login = require('../suporte/login');
 const contas = require('./contas');
+const { contaComAvatar } = require('./avatar');
 const aoVivo = require('./aoVivo');
 const { criarLimitador } = require('../../util/limiteRequisicoes');
 const { log } = require('../../util/logger');
@@ -215,8 +216,8 @@ async function tratarRotaDash(req, res, url) {
       const outra = usuario.plataforma === 'discord' ? 'fluxer' : 'discord';
       if (req.method === 'GET') {
         const visual = await contas.perfil(usuario.plataforma, usuario.id, usuario.conta, usuario.vinculo);
-        const vinculadas = contas.redes.filter(rede => rede !== usuario.plataforma && usuario.ids[rede])
-          .map(rede => ({ ...usuario.vinculo[rede], plataforma: rede }));
+        const vinculadas = await Promise.all(contas.redes.filter(rede => rede !== usuario.plataforma && usuario.ids[rede])
+          .map(rede => contaComAvatar({ ...usuario.vinculo[rede], plataforma: rede })));
         return json(res, 200, { ...visual, outra, conta: usuario.vinculo?.[outra] || null, vinculadas, confirmar: login.pendente(sid) });
       }
       if (req.method === 'PATCH') return json(res, 200, await contas.preferencias(usuario, corpo));

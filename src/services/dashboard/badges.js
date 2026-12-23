@@ -4,6 +4,7 @@ const { ehSnowflake, ehUlid } = require('../../util/ids');
 const redes = require('../../plataformas');
 const { catalogo, salvar, azuis } = require('../catalogoBadges');
 const { badgesDoUsuario, concederBadge, removerBadge, esquecerConversador } = require('../badges');
+const { avatarDoUsuario } = require('./avatar');
 const { perfil } = require('./contas');
 const { registrar } = require('./equipe');
 const { ErroPainel } = require('./erros');
@@ -34,7 +35,7 @@ async function resumo(plataforma, id, alvo) {
   for (const chave of automaticas) if (!diretas.includes(chave)) diretas.push(chave);
   return {
     id, plataforma, nome: alvo.nome || alvo.globalName || alvo.displayName || alvo.username || id,
-    username: alvo.username, badges: visual.badges, diretas, automaticas
+    avatar: avatarDoUsuario(plataforma, alvo), username: alvo.username, badges: visual.badges, selectedBadge: visual.selectedBadge, diretas, automaticas
   };
 }
 

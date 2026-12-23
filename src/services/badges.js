@@ -1,4 +1,4 @@
-const { COR_BADGE, PRIORIDADE_BADGES, CONVERSADOR_MENSAGENS, CONVERSADOR_JANELA_MS } = require('../config');
+const { DONO_ID, MUBI_ID, COR_EMBED_MUBI, COR_BADGE, PRIORIDADE_BADGES, CONVERSADOR_MENSAGENS, CONVERSADOR_JANELA_MS } = require('../config');
 const MensagemGlobal = require('../models/MensagemGlobal');
 const User = require('../models/User');
 const { log } = require('../util/logger');
@@ -46,6 +46,12 @@ function corDaBadge(usuario) {
   return badge ? COR_BADGE[badge] ?? null : null;
 }
 
+function corPadraoDoUsuario(id, visual) {
+  if (id === DONO_ID) return 0xC0B29D;
+  if (id === MUBI_ID) return COR_EMBED_MUBI;
+  return corDaBadge(visual);
+}
+
 async function concederBadge(userId, badge, plataforma) {
   const campo = plataforma ? 'badgesPorPlataforma.' + plataforma : 'badges';
   await User.updateOne({ userId: String(userId) }, { $addToSet: { [campo]: badge } }, { upsert: true });
@@ -90,6 +96,7 @@ module.exports = {
   badgesDoUsuario,
   badgeAtiva,
   corDaBadge,
+  corPadraoDoUsuario,
   concederBadge,
   removerBadge,
   verificarConversador,

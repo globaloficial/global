@@ -215,7 +215,7 @@ test('catálogo e entrega de badges exigem equipe e preservam a identidade de ca
   historico.create = async dados => operacoes.push(dados);
   t.after(() => { usuario.staff = false; delete historico.create; });
   t.mock.method(redes, 'obterPlataforma', rede => ({
-    buscarUsuario: async alvo => alvo === id || alvo === stoat ? { id: alvo, username: rede } : null
+    buscarUsuario: async alvo => alvo === id || alvo === stoat ? { id: alvo, username: rede, displayAvatarURL: () => 'https://cdn.exemplo/' + rede } : null
   }));
   t.mock.method(User, 'updateOne', async (filtro, op) => {
     const doc = H.dados.get('User').find(u => u.userId === filtro.userId);
@@ -247,7 +247,9 @@ test('catálogo e entrega de badges exigem equipe e preservam a identidade de ca
   const alvo = rota + '/discord/' + id;
   assert.equal((await requisitar(alvo, 'PATCH', { badge: 'staff', ativa: true })).status, 403);
   const mudar = ativa => requisitar(alvo, 'PATCH', { badge: nova.id, ativa });
-  assert.deepEqual((await mudar(true)).data.badges, [nova.id]);
+  const adicao = await mudar(true);
+  assert.deepEqual(adicao.data.badges, [nova.id]);
+  assert.equal(adicao.data.avatar, 'https://cdn.exemplo/discord');
   assert.deepEqual((await requisitar(rota + '/fluxer/' + id)).data.badges, []);
   assert.equal((await requisitar(rota + '/' + nova.id, 'PATCH', { ...dados, nome: 'Fundador' })).status, 200);
   const visual = await contas.perfil('discord', id, registro, null);
@@ -549,8 +551,8 @@ test('cores pessoais exigem administrador e ficam separadas por plataforma', asy
   const historico = require('../src/models/AlteracaoPainel');
   historico.create = async () => {};
   t.after(() => { delete historico.create; });
-  registrarPlataforma({ nome: 'discord', buscarUsuario: async () => ({ id, username: 'Lia' }) });
-  const conta = { userId: id, cores: { fluxer: 123 } };
+  registrarPlataforma({ nome: 'discord', buscarUsuario: async () => ({ id, username: 'Lia', displayAvatarURL: () => 'https://cdn.exemplo/lia.png' }) });
+  const conta = { userId: id, badges: ['verified'], cores: { fluxer: 123 } };
   H.dados.get('User').push(conta);
   t.mock.method(User, 'updateOne', async (filtro, mudanca) => {
     assert.equal(filtro.userId, id);
@@ -561,7 +563,10 @@ test('cores pessoais exigem administrador e ficam separadas por plataforma', asy
   assert.equal((await alterar(pessoa.id, '#000000')).status, 403);
   assert.equal((await alterar(DONO_ID, 'red')).status, 400);
   assert.equal((await alterar(DONO_ID, '#000000')).data.config.cor, '#000000');
-  assert.equal((await alterar(MUBI_ID, null)).data.config.cor, null);
+  const restaurada = (await alterar(MUBI_ID, null)).data;
+  assert.equal(restaurada.usuario.avatar, 'https://cdn.exemplo/lia.png');
+  assert.equal(restaurada.config.cor, null);
+  assert.equal(restaurada.config.corPadrao, '#3b9bf5');
   assert.deepEqual(conta.cores, { fluxer: 123 });
 });
 
@@ -575,4 +580,15 @@ test('administrador registra o logo por origem e destino', async () => {
   assert.equal(res.status, 200);
   assert.equal(res.data.logos.stoat.discord, discord);
   assert.equal(res.data.logos.fluxer.discord, '<:fluxer:1585336528765456516>');
+});
+
+test('fotos de contas vinculadas e de perfis sem avatar explícito', async t => {
+  const { contaComAvatar, avatarDoUsuario } = require('../src/services/dashboard/avatar');
+  const redes = require('../src/plataformas');
+  t.mock.method(redes, 'obterPlataforma', () => ({ buscarUsuario: async () => ({ displayAvatarURL: () => 'https://cdn.exemplo/avatar' }) }));
+  for (const plataforma of ['discord', 'fluxer', 'stoat']) {
+    assert.equal((await contaComAvatar({ ...pessoa, plataforma })).avatar, 'https://cdn.exemplo/avatar');
+  }
+  assert.equal(avatarDoUsuario('fluxer', { ...pessoa, avatar: 'ab12' }), 'https://fluxerusercontent.com/avatars/' + pessoa.id + '/ab12.png?size=128');
+  assert.equal(avatarDoUsuario('discord', { avatar: 'javascript:teste' }), null);
 });
