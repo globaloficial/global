@@ -126,8 +126,10 @@ test('os controles de sala e de voz usam os emojis da plataforma em chamadas ati
     assert.deepEqual(botoes.map(b => b.custom_id.split(':')[2]), reacoes.map(r => r.acao));
     assert.deepEqual(botoes[3].emoji, { name: 'information2fill', id: '1571357856509333524' });
     assert.equal(reacoes[3].emoji, 'information2fill:1562606683371339784');
-    assert.deepEqual(botoes[2].emoji, { name: '⚙️' });
-    assert.equal(reacoes[2].emoji, '⚙️');
+    assert.deepEqual(botoes[2].emoji, { name: 'edit2fill', id: '1571357876507643954' });
+    assert.equal(reacoes[2].emoji, 'editfill:1571001388731731968');
+    assert.equal(new Set(reacoes.map(r => r.emoji)).size, reacoes.length);
+    assert.equal(new Set(botoes.map(b => b.emoji.id)).size, botoes.length);
     assert.equal(botoes[4].emoji.id, '1584679218275418162');
     assert.equal(reacoes[4].emoji, 'arrowrightsfill:1584680188640231426');
   }

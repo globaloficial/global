@@ -3,7 +3,7 @@ const { IDS, emojiDoStoat } = require('../../plataformas/stoat/emojis');
 const { FLAG_COMPONENTES_V2, separador } = require('../../plataformas/discord/componentes');
 
 const controles = {
-  gerenciar: { nome: '⚙️', discord: undefined, fluxer: '⚙' },
+  gerenciar: { nome: 'editfill', discord: EMOJIS.editfill[1], fluxer: '1571001388731731968' },
   ajuda: { nome: 'information2fill', discord: EMOJIS.information2fill[1], fluxer: '1562606683371339784' },
   volume:   { nome: 'volumeupfill',    discord: '1584679223875084328', fluxer: '1584680188640231428' },
   musica:   { nome: 'music2fill',      discord: '1584679212198002738', fluxer: '1584680188640231432' },
@@ -63,14 +63,13 @@ function acoes(status, paginas = 1) {
 
 function icone(acao, plataforma) {
   const c = controles[acao];
-  if (!c.discord) return c.nome;
   if (plataforma === 'stoat') return emojiDoStoat(c.nome);
-  return '<:' + c.nome + ':' + c[plataforma] + '>';
+  const nome = plataforma === 'discord' ? EMOJIS[c.nome]?.[0] || c.nome : c.nome;
+  return '<:' + nome + ':' + c[plataforma] + '>';
 }
 
 function reacaoDe(acao, plataforma = 'fluxer') {
   const c = controles[acao];
-  if (!c.discord) return c.nome;
   if (plataforma === 'stoat') return IDS[c.nome];
   return c.nome + ':' + c.fluxer;
 }
@@ -94,7 +93,7 @@ function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
     const { nome, discord } = controles[acao];
     return {
       type: 2, style: 2, custom_id: `call:${call.codigo}:${acao}`,
-      emoji: discord ? { name: nome, id: discord } : { name: nome },
+      emoji: { name: EMOJIS[nome]?.[0] || nome, id: discord },
       label: rotulos[acao], disabled: !!call.leitura
     };
   });
