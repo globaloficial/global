@@ -520,20 +520,59 @@ test('a cor exige uma das duas contas administrativas do Fluxer, inclusive via P
   }
 });
 
-test('modelos separados de embed e webhook respeitam as opções de privacidade', () => {
+test('personalização só se aplica ao webhook, mesmo com modelo antigo', () => {
   const { layoutPorModo } = require('../src/services/dashboard/layout');
-  const autor = '[$badge] $nickname';
-  const webhook = { autor, corpo: '$message · $servername' };
-  const embed = { autor, corpo: 'Texto · $message', avatar: false, servidor: true, icone: false, perfil: true };
-  const formato = validarLayout({ embed, webhook });
-  const origem = { nickname: 'Lia', ocultarServidor: true, ocultarPerfil: true, avatarUrl: 'foto', iconeServidor: 'icone' };
-  const envio = formatar(layoutPorModo(formato, 'embed'), origem, 'Oi');
-  assert.equal(envio.conteudo, 'Texto · Oi');
-  assert.equal(envio.info.avatarUrl, null);
-  assert.equal(envio.info.iconeServidor, null);
-  assert.ok(envio.info.ocultarPerfil && envio.info.ocultarServidor);
-  assert.deepEqual(layoutPorModo(formato, 'webhook'), webhook);
-  assert.deepEqual(layoutPorModo(webhook, 'embed'), webhook);
-  assert.throws(() => validarLayout({ embed: { ...embed, perfil: 'sim' } }), { status: 400 });
-  assert.throws(() => validarLayout({ embed: { ...embed, corpo: '@everyone' } }), { status: 400 });
+  const webhook = { autor: '[$badge] $nickname', corpo: '$message · $servername' };
+  const legado = { embed: { ...webhook, avatar: false }, webhook };
+  assert.equal(layoutPorModo(legado, 'embed'), null);
+  assert.equal(layoutPorModo(webhook, 'embed'), null);
+  assert.deepEqual(layoutPorModo(legado, 'webhook'), webhook);
+  assert.deepEqual(validarLayout({ webhook }), webhook);
+  assert.throws(() => validarLayout(legado), { status: 400 });
+});
+
+test('emojis das badges aceitam apenas o formato da rede', () => {
+  const { validarEmojis } = require('../src/services/catalogoBadges');
+  const emojis = { discord: '<:badge:1585321879877714043>', fluxer: '<:dev:1563670318453628929>', stoat: ':01M82FW4Q60SC3DXA3V3MBXVNH:' };
+  assert.deepEqual(validarEmojis(emojis), emojis);
+  for (const discord of ['@everyone', emojis.stoat, 'https://exemplo.com', emojis.discord + ' oi']) {
+    assert.throws(() => validarEmojis({ discord }), { status: 400 });
+  }
+});
+
+test('cores pessoais exigem administrador e ficam separadas por plataforma', async t => {
+  const { DONO_ID, MUBI_ID } = require('../src/config');
+  const { registrarPlataforma } = require('../src/plataformas');
+  const User = require('../src/models/User');
+  const id = '153456789012345679';
+  const rota = 'equipe/cores/discord/' + id;
+  const historico = require('../src/models/AlteracaoPainel');
+  historico.create = async () => {};
+  t.after(() => { delete historico.create; });
+  registrarPlataforma({ nome: 'discord', buscarUsuario: async () => ({ id, username: 'Lia' }) });
+  const conta = { userId: id, cores: { fluxer: 123 } };
+  H.dados.get('User').push(conta);
+  t.mock.method(User, 'updateOne', async (filtro, mudanca) => {
+    assert.equal(filtro.userId, id);
+    if (mudanca.$unset) delete conta.cores.discord;
+    else conta.cores.discord = mudanca.$set['cores.discord'];
+  });
+  const alterar = (userId, cor) => solicitar(rota, 'PATCH', { cor }, SITE, sessao.criarSessao({ ...pessoa, id: userId, equipe: true }).split(';')[0]);
+  assert.equal((await alterar(pessoa.id, '#000000')).status, 403);
+  assert.equal((await alterar(DONO_ID, 'red')).status, 400);
+  assert.equal((await alterar(DONO_ID, '#000000')).data.config.cor, '#000000');
+  assert.equal((await alterar(MUBI_ID, null)).data.config.cor, null);
+  assert.deepEqual(conta.cores, { fluxer: 123 });
+});
+
+test('administrador registra o logo por origem e destino', async () => {
+  const { DONO_ID } = require('../src/config');
+  const sessaoAdmin = sessao.criarSessao({ ...pessoa, id: DONO_ID }).split(';')[0];
+  const rota = 'equipe/logos/stoat';
+  const discord = '<:stoat:1585321879877714043>';
+  assert.equal((await solicitar(rota, 'PATCH', { discord })).status, 403);
+  const res = await solicitar(rota, 'PATCH', { discord }, SITE, sessaoAdmin);
+  assert.equal(res.status, 200);
+  assert.equal(res.data.logos.stoat.discord, discord);
+  assert.equal(res.data.logos.fluxer.discord, '<:fluxer:1585321879877714043>');
 });

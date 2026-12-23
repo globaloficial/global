@@ -85,7 +85,7 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
       { name: `${chave(config.filtrarPalavroes === true)} Filtro de Palavrões:`, value: `${config.filtrarPalavroes === true ? 'Ativo' : 'Desativado'} *(por padrão)*`, inline: true },
       { name: `${chave(!webhook && !!config.mostrarIcone)} Ícone do Servidor (Embed):`, value: icone, inline: true },
       { name: `${chave(infoVisivel(config))} Informações de Mensagens:`, value: informacoes, inline: true },
-      { name: `${chave(!config.ocultarInfoRecebida)} Info. dos Outros Servidores:`, value: `${config.ocultarInfoRecebida ? 'Oculta' : 'Visível'} *(nome do servidor e link do perfil nas mensagens que chegam neste canal, oculte para deixar cada mensagem mais limpa)*`, inline: true }
+      { name: `${chave(!webhook || !config.ocultarInfoRecebida)} Info. dos Outros Servidores (webhook):`, value: `${webhook && config.ocultarInfoRecebida ? 'Oculta' : 'Visível'} *(nome do servidor e link do perfil nas mensagens que chegam neste canal, oculte para deixar cada mensagem mais limpa)*`, inline: true }
     );
 
   const guia = new EmbedBuilder()
@@ -95,7 +95,7 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
       { name: 'Alterar Modo de Envio:', value: `${verbo(plataforma, REACAO_MODO)} para habilitar/desabilitar`, inline: true },
       { name: 'Alterar Ícone de Servidores:', value: `${verbo(plataforma, REACAO_ICONE)} para habilitar/desabilitar`, inline: true },
       { name: 'Alterar Info. de Mensagens:', value: `${verbo(plataforma, REACAO_INFO)} para habilitar/desabilitar`, inline: true },
-      { name: 'Info. dos Outros Servidores:', value: `${verbo(plataforma, REACAO_RECEBIDAS)} para mostrar/ocultar nas mensagens que chegam aqui`, inline: true },
+      { name: 'Info. dos Outros Servidores (webhook):', value: `${verbo(plataforma, REACAO_RECEBIDAS)} para mostrar/ocultar em webhooks`, inline: true },
       { name: 'Remover a conexão global:', value: `\`${PREFIXO}desconectar\``, inline: true },
       { name: 'Alterar Filtro de Palavrões:', value: `\`${PREFIXO}automod\``, inline: true },
       { name: 'Alterar Filtro de Links:', value: `\`${PREFIXO}automod\``, inline: true }
@@ -179,7 +179,7 @@ const TIPOS = {
     alteracao(emoji, config) {
       if (mesmoEmoji(emoji, REACAO_MODO)) return { modoEnvio: modoDoServidor(config) === 'webhook' ? 'embed' : 'webhook' };
       if (mesmoEmoji(emoji, REACAO_ICONE)) return { mostrarIcone: !config.mostrarIcone };
-      if (mesmoEmoji(emoji, REACAO_RECEBIDAS)) return { ocultarInfoRecebida: !config.ocultarInfoRecebida };
+      if (mesmoEmoji(emoji, REACAO_RECEBIDAS)) return modoDoServidor(config) !== 'webhook' ? null : { ocultarInfoRecebida: !config.ocultarInfoRecebida };
       if (mesmoEmoji(emoji, REACAO_INFO)) {
         const esconder = infoVisivel(config);
         return { ocultarServidor: esconder, ocultarPerfil: esconder };
@@ -213,6 +213,10 @@ async function arquivoDoPainel(tipo, config, plataforma, servidor, ponteId) {
 
 async function respostaDiscord(tipo, config, servidor, userId, ponteId, legado = false) {
   const botoes = botoesDoPainel(tipo, userId, ponteId);
+  if (tipo === 'config' && modoDoServidor(config) !== 'webhook') {
+    const recebidas = botoes.find(botao => botao.id.includes('|recebidas|'));
+    if (recebidas) Object.assign(recebidas, { desabilitado: true });
+  }
   if (!legado) {
     const arquivo = await arquivoDoPainel(tipo, config, 'discord', servidor, ponteId);
     return { files: [arquivo], botoes };

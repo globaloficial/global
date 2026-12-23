@@ -57,6 +57,7 @@ module.exports = {
           displayName: alvo.globalName || alvo.username,
           avatar,
           badges: visual.badges,
+          plataforma: message.plataforma || 'fluxer',
           definicoes: visual.definicoes,
           destaque: visual?.selectedBadge,
           ordem: visual?.badges,

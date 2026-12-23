@@ -104,7 +104,7 @@ test('botões do Discord atualizam a imagem do painel e respeitam o autor', asyn
   const { tratarComponente } = require('../src/plataformas/discord/botoes');
   carregarComandos();
   for (const [tipo, arquivo, campo] of [['config', 'configuracoes.png', 'ocultarInfoRecebida'], ['automod', 'filtros.png', 'filtrarLinks']]) {
-    await Guild.findOneAndUpdate({ guildId: 'g3' }, { canalId: 'c3', plataforma: 'discord', [campo]: false }, { upsert: true });
+    await Guild.findOneAndUpdate({ guildId: 'g3' }, { canalId: 'c3', plataforma: 'discord', modoEnvio: 'webhook', [campo]: false }, { upsert: true });
     const i = interacaoFalsa();
     await tratarComando(criarInteracaoCompat(i, ''), 'g.' + tipo, ['conexao', 'geral']);
     const inicial = i.respostas[0];

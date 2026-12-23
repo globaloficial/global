@@ -167,6 +167,9 @@ async function montarAlteracoes(usuario, plataforma, guild, atual, corpo) {
     novo.modoEnvio = corpo.modoEnvio;
   }
 
+  if (novo.ocultarInfoRecebida && (novo.modoEnvio || atual.modoEnvio) !== 'webhook') {
+    throw new ErroPainel(400, 'Só é possível ocultar a origem recebida em webhooks.');
+  }
   if ('cor' in corpo) {
     if (!usuario.administrador) throw new ErroPainel(403, 'Só os administradores do Global podem alterar a cor.');
     if (corpo.cor === null) {

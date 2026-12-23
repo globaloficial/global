@@ -6,7 +6,7 @@ const discord = H.criarApiDiscord();
 H.instalarApi(fluxer);
 H.instalarApiDiscord(discord);
 const { prepararAnexos, separarGif } = require('../src/services/chat/anexos');
-const { montarRodape, montarPayloadWebhook, montarEmbedJson } = require('../src/services/chat/mensagem');
+const { montarRodape, montarPayloadWebhook } = require('../src/services/chat/mensagem');
 const { descricaoEmbed, tipoArquivo } = require('../src/services/chat/midia');
 const { registrarPlataforma } = require('../src/plataformas');
 const { retransmitirMensagemGlobal } = require('../src/services/chat/retransmissao');
@@ -38,7 +38,7 @@ test('GIF sozinho sai como arquivo, com legenda mantém link no webhook e sai da
   message.content = 'olha só ' + gif;
   const anexos = await prepararAnexos(message);
   assert.ok(montarPayloadWebhook(message, info, anexos).content.startsWith(message.content));
-  assert.equal(montarEmbedJson(message, info).description, 'olha só');
+  assert.equal(descricaoEmbed(message), 'olha só');
   assert.deepEqual(anexos.linksEmbed, [gif]);
   assert.equal(pedido.mock.callCount(), 1);
 });
@@ -97,14 +97,21 @@ test('embed seguido de duas imagens, com exclusão de ambas as mensagens em cada
   await retransmitirMensagemGlobal(msg, ponte);
   const [f, fa] = [...fluxer.mensagens.values()].map(m => m.opcoes);
   const [d, da] = [...discord.mensagens.values()].map(m => m.body);
-  for (const embed of [f.embeds[0].toJSON(), d.embeds[0]]) {
-    assert.equal(embed.description, '*Mídias anexadas*');
-    assert.equal(embed.thumbnail.url, info.avatarUrl);
-    assert.ok(embed.title.includes(msg.author.username));
-    assert.equal(embed.footer.text, msg.guild.name);
-    assert.ok(embed.footer.icon_url || embed.footer.iconURL);
-    assert.equal(embed.image, undefined);
-  }
+  const embed = f.embeds[0].toJSON();
+  assert.match(embed.description, /^### .*\n\*Mídias anexadas\*\n-# Servidor g1 · /);
+  assert.equal(embed.thumbnail.url, info.avatarUrl);
+  assert.equal(embed.title, undefined);
+  assert.equal(embed.footer, undefined);
+  assert.equal(d.flags, 32768);
+  assert.equal(d.embeds, undefined);
+  assert.equal(d.components[0].type, 17);
+  const secao = d.components[0].components[0];
+  assert.equal(secao.type, 9);
+  assert.equal(secao.accessory.media.url, info.avatarUrl);
+  assert.match(secao.components[0].content, /^### .*<:fluxer:1585321879877714043>/);
+  assert.equal(secao.components[1].content, '*Mídias anexadas*');
+  assert.match(secao.components[2].content, /^-# Servidor g1 · /);
+  assert.equal(d.components[1].type, 14);
   assert.equal(fa.files.length, 2);
   assert.equal(da.attachments.length, 2);
   assert.equal(stoat.get('s0').embeds[0].icon_url, info.avatarUrl);
@@ -145,4 +152,23 @@ test('áudio entre as três redes mantém o arquivo sem acrescentar o endereço 
     await apagarCopiasDoGrupo(msg.id);
   }
   assert.deepEqual(enviados, ['audio.wav', 'audio.wav']);
+});
+
+test('cartões ignoram a preferência de ocultar recebidas e respeitam a privacidade da origem', async t => {
+  const { stoat, ponte } = configurar(t, 'embed');
+  ponte.participantes.forEach(p => { p.ocultarInfoRecebida = true; });
+  const msg = H.mensagemDe({ guildIdx: 1, conteudo: 'Oi' });
+  ponte.participantes[0].ocultarServidor = true;
+  H.dados.get('User').push({ userId: msg.author.id, cores: { fluxer: 0 }, badges: ['verified'], selectedBadge: 'verified' });
+  await retransmitirMensagemGlobal(msg);
+  const discordMsg = [...discord.mensagens.values()][0].body;
+  const fluxerMsg = [...fluxer.mensagens.values()][0].opcoes.embeds[0].toJSON();
+  assert.equal(discordMsg.components[0].accent_color, 0);
+  assert.match(JSON.stringify(discordMsg), /<:fluxer:1585321879877714043> <:verificado:/);
+  for (const payload of [discordMsg, fluxerMsg, stoat.get('s0')]) {
+    assert.match(JSON.stringify(payload), /Recurso indisponível/);
+    assert.doesNotMatch(JSON.stringify(payload), /Servidor g1/);
+    assert.match(JSON.stringify(payload), /fluxer.com/);
+  }
+  await apagarCopiasDoGrupo(msg.id);
 });
