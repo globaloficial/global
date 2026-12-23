@@ -115,6 +115,12 @@ async function rotaDaEquipe(req, res, usuario, partes, corpo, url) {
   const [, , recurso, tipo, id] = partes;
 
   if (!usuario.equipe) throw new ErroPainel(403, 'Área restrita à equipe');
+  if (recurso === 'logos' && ((partes.length === 3 && req.method === 'GET') || (partes.length === 4 && req.method === 'PATCH'))) {
+    return json(res, 200, await require('./logos').gerenciar(usuario, req.method, tipo, corpo));
+  }
+  if (recurso === 'cores' && partes.length === 5 && ['GET', 'PATCH'].includes(req.method)) {
+    return json(res, 200, await require('./cores').corUsuario(usuario, req.method, tipo, id, corpo));
+  }
   if (recurso === 'anuncios' && partes.length === 3) {
     if (!usuario.administrador) throw new ErroPainel(403, 'Apenas administradores podem enviar anúncios.');
     const anuncios = require('./anuncios');

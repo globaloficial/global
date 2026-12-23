@@ -81,9 +81,9 @@ test('painel em imagem abre com reações personalizadas e muda a config ao reag
 
   assert.equal(await reagir(canal.enviadas[1], '1583193120206487552'), true);
   assert.equal((await Guild.findOne({ guildId: 'g1' })).mostrarIcone, true);
-  assert.equal(await reagir(canal.enviadas[2], '1583194225292349440'), true);
-  assert.equal((await Guild.findOne({ guildId: 'g1' })).ocultarInfoRecebida, true);
-  assert.equal(await reagir(canal.enviadas[3], '1562606683371339784'), true);
+  assert.equal(await reagir(canal.enviadas[2], '1583194225292349440'), false);
+  assert.equal(Boolean((await Guild.findOne({ guildId: 'g1' })).ocultarInfoRecebida), false);
+  assert.equal(await reagir(canal.enviadas[2], '1562606683371339784'), true);
   assert.equal((await Guild.findOne({ guildId: 'g1' })).ocultarServidor, true);
 });
 

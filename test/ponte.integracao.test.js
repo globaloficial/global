@@ -196,13 +196,13 @@ test('g.config funciona em ponte e a config do participante vale na entrega', as
   const participante = (await pontes.pontePorCodigo(codigo)).participantes.find((p) => p.guildId === 'g1');
   assert.equal(participante.modoEnvio, 'embed');
   assert.equal(participante.ocultarPerfil, true);
-  assert.equal(participante.ocultarInfoRecebida, true);
+  assert.equal(Boolean(participante.ocultarInfoRecebida), false);
   assert.equal(participante.ocultarServidor, true);
 
   const destinos = pontes.destinosDaPonte(await pontes.pontePorCodigo(codigo), 'g3');
   assert.equal(destinos.length, 1);
   assert.equal(destinos[0].modoEnvio, 'embed');
-  assert.equal(destinos[0].ocultarInfoRecebida, true);
+  assert.equal(destinos[0].ocultarInfoRecebida, false);
 });
 
 test('atualizar numa ponte lê o modo da própria ponte e cria o webhook no Stoat', async t => {

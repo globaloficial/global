@@ -12,10 +12,10 @@ let versao = 0;
 
 async function carregar() {
   const registros = await Badge.find({}).lean();
-  const lista = new Map(originais.map(id => [id, { id, nome: ROTULO_BADGE[id], icone: id }]));
-  for (const { chave, nome, icone, versaoImagem } of registros) {
+  const lista = new Map(originais.map(id => [id, { id, nome: ROTULO_BADGE[id], icone: id, emojis: undefined }]));
+  for (const { chave, nome, icone, versaoImagem, emojis } of registros) {
     const imagem = versaoImagem ? '/api/dash/icones/' + versaoImagem : null;
-    lista.set(chave, { id: chave, nome, icone, ...(imagem && { imagem }) });
+    lista.set(chave, { id: chave, nome, icone, emojis, ...(imagem && { imagem }) });
   }
   return [...lista.values()].map(b => ({
     ...b, azul: azuis.includes(b.id), protegida: azuis.includes(b.id)
@@ -57,6 +57,19 @@ async function imagemBadge(versaoImagem) {
   return Buffer.isBuffer(doc.imagem) ? doc.imagem : Buffer.from(doc.imagem.buffer);
 }
 
+function validarEmojis(entrada) {
+  if (!entrada || typeof entrada !== 'object' || Array.isArray(entrada)) throw new ErroPainel(400, 'Confira os emojis.');
+  const emojis = {};
+  for (const rede of ['discord', 'fluxer', 'stoat']) {
+    const valor = entrada[rede];
+    if (valor === '' || valor == null) continue;
+    const formato = rede === 'stoat' ? /^:[0-9A-HJKMNP-TV-Z]{26}:$/ : /^<a?:[a-zA-Z0-9_]{2,32}:\d{15,25}>$/;
+    if (typeof valor !== 'string' || !formato.test(valor)) throw new ErroPainel(400, 'Emoji inválido para ' + rede + '.');
+    emojis[rede] = valor;
+  }
+  return emojis;
+}
+
 async function salvar(chave, dados) {
   const lista = await catalogo();
   if (chave && !lista.some(b => b.id === chave)) throw new ErroPainel(404, 'Badge não encontrada.');
@@ -79,6 +92,9 @@ async function salvar(chave, dados) {
     campos.imagem = await normalizarIcone(dados.imagem);
     campos.versaoImagem = randomUUID();
   }
+  if (dados.emojis !== undefined) {
+    campos.emojis = validarEmojis(dados.emojis);
+  }
   const remover = personalizado ? {} : { $unset: { imagem: 1, versaoImagem: 1 } };
   try {
     await Badge.updateOne({ chave: id }, { $set: campos, ...remover }, { upsert: true });
@@ -91,4 +107,4 @@ async function salvar(chave, dados) {
   return id;
 }
 
-module.exports = { azuis, brancas, originais, catalogo, salvar, imagemBadge, invalidarPerfil, versaoPerfil: () => versao };
+module.exports = { validarEmojis, azuis, brancas, originais, catalogo, salvar, imagemBadge, invalidarPerfil, versaoPerfil: () => versao };

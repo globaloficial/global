@@ -5,13 +5,13 @@ const User = require('../../models/User');
 const Guild = require('../../models/Guild');
 const { configDoParticipante } = require('../pontes');
 const { corDaBadge, badgeAtiva } = require('../badges');
-const { limitar } = require('../../util/conversao');
-const { nomeAutor, tituloEmbed } = require('../dashboard/layout');
-const { descricaoEmbed, nomeServidor: limparServidor } = require('./midia');
+const { nomeAutor } = require('../dashboard/layout');
+const { logosAtuais } = require('../dashboard/logos');
+const { descricaoFluxer } = require('./cartao');
+const { nomeServidor: limparServidor } = require('./midia');
 const { urlDaFigurinha, separarGif, textoWebhook } = require('./anexos');
 
 const CONTEUDO_MAX = 2000;
-const DESCRICAO_EMBED_MAX = 4096;
 const RESERVA_MENCAO = 40;
 const ROTULO_PLATAFORMA = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
 
@@ -64,11 +64,15 @@ async function infoMensagem(message, ponteId = null) {
   const nickname = autor.globalName || autor.displayName || autor.username;
   const username = autor.username;
 
-  const servidor = await Guild.findOne({ guildId }).select('ocultarServidor ocultarPerfil mostrarIcone cor').lean();
+  const [servidor, logos] = await Promise.all([
+    Guild.findOne({ guildId }).select('ocultarServidor ocultarPerfil mostrarIcone cor').lean(),
+    logosAtuais().catch(() => null)
+  ]);
   const config = ponteId ? await configDoParticipante(ponteId, guildId) : servidor;
-  const usuario = await User.findOne({ userId: String(autor.id) }).select('staff badges badgesPorPlataforma selectedBadge ordem').lean();
+  const usuario = await User.findOne({ userId: String(autor.id) }).select('staff badges badgesPorPlataforma selectedBadge ordem cores').lean();
   const visual = await require('../dashboard/contas').perfil(plataforma, String(autor.id), usuario);
-  const badge = plataforma === 'fluxer' && ehDev(autor.id) ? 'developer' : badgeAtiva(visual);
+  const badge = visual.selectedBadge || (plataforma === 'fluxer' && ehDev(autor.id) ? 'developer' : badgeAtiva(visual));
+  const definicao = visual.definicoes.find(b => b.id === badge);
 
   let urlMidia = null;
   if (message.attachments && message.attachments.size > 0) {
@@ -82,29 +86,31 @@ async function infoMensagem(message, ponteId = null) {
     }
   }
 
-  const rotuloBadge = visual.definicoes.find(b => b.id === badge)?.nome || ROTULO_BADGE[badge] || null;
+  const rotuloBadge = definicao?.nome || ROTULO_BADGE[badge] || null;
   const iconeServidor = !config || config.mostrarIcone !== false ? obterIconeServidor(g) : null;
   const rotuloOrigem = ROTULO_PLATAFORMA[plataforma] || plataforma;
   const authorText = nomeAutor({ nickname, username, rotuloBadge, rotuloOrigem });
   let corEmbed = corDaBadge(visual) ?? servidor?.cor ?? 0x0B0B0B;
   if (autor.id === DONO_ID) corEmbed = 0xC0B29D;
   else if (autor.id === MUBI_ID) corEmbed = COR_EMBED_MUBI;
+  corEmbed = usuario?.cores?.[plataforma] ?? corEmbed;
   const perfilUrl = urlDoPerfil(plataforma, autor.id);
   const avatarUrl = autor.displayAvatarURL ? autor.displayAvatarURL() : null;
 
   return {
     plataforma,
-    ocultarServidor: !!(config && config.ocultarServidor),
+    ocultarServidor: false,
     ocultarPerfil: !!(config && config.ocultarPerfil),
     rotuloOrigem,
     guildId,
-    nomeServidor,
+    nomeServidor: config?.ocultarServidor ? 'Recurso indisponível' : nomeServidor,
     urlMidia,
     nickname,
     username,
     discriminator: autor.discriminator,
-    rotuloBadge,
-    iconeServidor,
+    logos: logos?.[plataforma],
+    rotuloBadge, iconeBadge: definicao?.icone, emojisBadge: definicao?.emojis,
+    iconeServidor: config?.ocultarServidor ? null : iconeServidor,
     authorText,
     corEmbed,
     perfilUrl,
@@ -163,25 +169,8 @@ function montarCorpoEdicaoWebhook(message, info, opcoes = {}) {
 }
 
 function montarEmbedGlobal(message, info, opcoes = {}) {
-  const dados = montarEmbedJson(message, info, opcoes);
-  const embed = new EmbedBuilder().setTitle(dados.title).setColor(dados.color);
-  if (dados.description) embed.setDescription(dados.description);
-  if (dados.thumbnail) embed.setThumbnail(dados.thumbnail.url);
-  if (dados.url) embed.setURL(dados.url);
-  if (dados.footer) embed.setFooter({ text: dados.footer.text, iconURL: dados.footer.icon_url });
-  return embed;
-}
-
-function montarEmbedJson(message, info, opcoes = {}) {
-  const embed = { color: info.corEmbed, title: info.username ? tituloEmbed(info) : limitar(info.authorText, 256) };
-  const texto = descricaoEmbed(message, opcoes.conteudo);
-  if (texto) embed.description = limitar(texto, DESCRICAO_EMBED_MAX);
-  if (!info.ocultarPerfil && info.perfilUrl) embed.url = info.perfilUrl;
-  if (!info.ocultarServidor && info.nomeServidor) {
-    embed.footer = { text: limitar(info.nomeServidor, 2048) };
-    if (info.iconeServidor) embed.footer.icon_url = info.iconeServidor;
-  }
-  if (info.avatarUrl) embed.thumbnail = { url: info.avatarUrl };
+  const embed = new EmbedBuilder().setColor(info.corEmbed).setDescription(descricaoFluxer(message, info, opcoes));
+  if (info.avatarUrl) embed.setThumbnail(info.avatarUrl);
   return embed;
 }
 
@@ -193,7 +182,6 @@ module.exports = {
   infoMensagem,
   semInfoDoServidor,
   montarEmbedGlobal,
-  montarEmbedJson,
   montarPayloadWebhook,
   montarRodape,
   rodapeSeparado,

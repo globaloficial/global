@@ -213,4 +213,4 @@ async function apagarPartes(copia, apagar) {
   const principal = resultados.at(-1);
   return principal.status === 'fulfilled' ? principal.value : 'ausente';
 }
-module.exports = { prepararAnexos, urlDaFigurinha, partesEmbed, separarGif, textoWebhook, enviarComplemento, apagarPartes };
+module.exports = { urlDoEmoji, prepararAnexos, urlDaFigurinha, partesEmbed, separarGif, textoWebhook, enviarComplemento, apagarPartes };

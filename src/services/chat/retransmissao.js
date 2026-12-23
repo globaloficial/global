@@ -303,7 +303,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
 
       const enviada = await adaptador.entregar(destino, {
         message,
-        ...preparoDe(adaptador.nome, Boolean(destino.ocultarInfoRecebida), layoutPorModo(destino.layout, destino.modoEnvio || MODO_ENVIO)),
+        ...preparoDe(adaptador.nome, (destino.modoEnvio || MODO_ENVIO) === 'webhook' && Boolean(destino.ocultarInfoRecebida), layoutPorModo(destino.layout, destino.modoEnvio || MODO_ENVIO)),
         mencao,
         origemReply,
         alvoReply,

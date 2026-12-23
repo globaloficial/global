@@ -7,6 +7,7 @@ const userSchema = new Schema(
     badges: { type: [String], default: [] },
     badgesPorPlataforma: { fluxer: [String], discord: [String], stoat: [String] },
     ordem: [String],
+    cores: { discord: Number, fluxer: Number, stoat: Number },
     selectedBadge: { type: String, default: null },
   },
   { timestamps: true }

@@ -141,7 +141,7 @@ function montarDados(config, { guildId, plataforma = 'fluxer', servidor = null, 
       desativado: webhook
     },
     { icone: 'info', titulo: 'Informações', descricao: 'Servidor e perfil em cada mensagem.', tipo: 'interruptor', ligado: infoVisivel(config) },
-    { icone: 'cartao', titulo: 'Outros servidores', descricao: 'Mostra a info dos outros aqui.', tipo: 'interruptor', ligado: !config.ocultarInfoRecebida }
+    { icone: 'cartao', titulo: 'Outros servidores', descricao: 'Somente no modo webhook.', tipo: 'interruptor', ligado: !webhook || !config.ocultarInfoRecebida, desativado: !webhook }
   ];
 
   return {
@@ -205,6 +205,7 @@ function criarPainel(tipo, nome, opcoes, montar) {
     if (!opcao) return false;
     const { guildId, ponteId, userId } = painel;
     const config = await lerConfig(guildId, ponteId);
+    if (opcao.chave === 'recebidas' && modoDoServidor(config) !== 'webhook') return false;
     await gravarConfig(guildId, ponteId, opcao.alteracao(config));
     const destino = canal || message.channel;
     try {

@@ -1,7 +1,7 @@
 const User = require('../../models/User');
 const { ehDev } = require('../../config');
 const { ehSnowflake, ehUlid } = require('../../util/ids');
-const { obterPlataforma } = require('../../plataformas');
+const redes = require('../../plataformas');
 const { catalogo, salvar, azuis } = require('../catalogoBadges');
 const { badgesDoUsuario, concederBadge, removerBadge, esquecerConversador } = require('../badges');
 const { perfil } = require('./contas');
@@ -13,7 +13,7 @@ async function consultar(plataforma, id) {
       !(plataforma === 'stoat' ? ehUlid(id) : ehSnowflake(id))) {
     throw new ErroPainel(400, 'Confira o ID e a plataforma.');
   }
-  const rede = obterPlataforma(plataforma);
+  const rede = redes.obterPlataforma(plataforma);
   if (!rede) throw new ErroPainel(503, 'Plataforma indisponível.');
   let alvo;
   try {
@@ -71,4 +71,4 @@ async function gerenciar(usuario, metodo, partes, corpo) {
   throw new ErroPainel(404, 'Não encontrado');
 }
 
-module.exports = { gerenciar };
+module.exports = { consultar, gerenciar };

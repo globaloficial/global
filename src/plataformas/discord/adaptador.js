@@ -6,7 +6,8 @@ const { log, errMsg } = require('../../util/logger');
 const { ehRateLimit, marcarEnvio } = require('../../util/ratelimit');
 const { emojiDiscord } = require('./emojis');
 const { nomeWebhookDiscord, limitar, textoDoBotParaDiscord } = require('../../util/conversao');
-const { montarEmbedJson, montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor, infoParaDestinoDiscord, montarRodape, rodapeSeparado } = require('../../services/chat/mensagem');
+const { cartaoDiscord } = require('../../services/chat/cartao');
+const { montarPayloadWebhook, montarCorpoEdicaoWebhook, obterIconeServidor, infoParaDestinoDiscord, montarRodape, rodapeSeparado } = require('../../services/chat/mensagem');
 const { ErroSemWebhook } = require('../../services/entrega/semWebhook');
 const { statusDe } = require('../../services/entrega/fila');
 const fila = require('./fila');
@@ -23,7 +24,7 @@ function linkDaMensagem(guildId, canalId, msgId) {
 function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotulo }) {
   const info = infoParaDestinoDiscord(infoOriginal);
   const opcoes = { conteudo, rotulo };
-  const embed = montarEmbedJson(message, info, opcoes);
+  const cartao = mencao => cartaoDiscord(message, info, opcoes, mencao);
   let payloadPronto = null;
   const payloadWebhook = () => {
     if (!payloadPronto) {
@@ -53,7 +54,7 @@ function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotu
     };
   };
 
-  return { embed, payloadWebhook, emojisExtras, conteudo, obterAnexos };
+  return { cartao, payloadWebhook, emojisExtras, conteudo, obterAnexos };
 }
 
 function webhookInvalido(e) {
@@ -201,9 +202,8 @@ async function entregarPorEmbed(destino, entrega) {
   const mencao = mencaoDoAutorRespondido(origemReply, entrega.mencao);
 
   const corpo = {
-    embeds: [preparo.embed],
-    allowed_mentions: mencao ? { parse: [], users: [origemReply.autorId], replied_user: false } : { parse: [] },
-    ...(mencao ? { content: mencao } : {})
+    ...preparo.cartao(mencao),
+    allowed_mentions: mencao ? { parse: [], users: [origemReply.autorId], replied_user: false } : { parse: [] }
   };
 
   let enviada;
@@ -251,7 +251,7 @@ async function entregar(destino, entrega) {
 function montarEdicao(message, infoOriginal, opcoes) {
   const info = infoParaDestinoDiscord(infoOriginal);
   return {
-    corpoEmbed: { embeds: [montarEmbedJson(message, info, opcoes)], allowed_mentions: { parse: [] } },
+    corpoEmbed: { ...cartaoDiscord(message, info, opcoes), embeds: [], content: null, allowed_mentions: { parse: [] } },
     corpoWebhook: montarCorpoEdicaoWebhook(message, info, opcoes)
   };
 }

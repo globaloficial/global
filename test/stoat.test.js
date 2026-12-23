@@ -252,7 +252,7 @@ test('reações no Stoat substituem a imagem na mesma mensagem', async (t) => {
   t.mock.method(dados, 'obterServidor', async () => ({ _id: ID_SERVIDOR, owner: ID_USUARIO, name: 'Comunidade' }));
   const msg = { plataforma: 'stoat', author: { id: ID_USUARIO }, guild: { name: 'Comunidade' }, channelId: ID_CANAL };
   for (const [tipo, nome, emoji, campo] of [['config', 'configuracoes.png', IDS.infocardfill1, 'ocultarInfoRecebida'], ['automod', 'filtros.png', IDS.linkm, 'filtrarLinks']]) {
-    await Guild.findOneAndUpdate({ guildId: ID_SERVIDOR }, { canalId: ID_CANAL, plataforma: 'stoat', [campo]: false }, { upsert: true });
+    await Guild.findOneAndUpdate({ guildId: ID_SERVIDOR }, { canalId: ID_CANAL, plataforma: 'stoat', modoEnvio: 'webhook', [campo]: false }, { upsert: true });
     assert.equal(await abrirPainel(msg, tipo, ID_SERVIDOR), true);
     assert.ok(reacoes.includes(emoji));
     if (tipo === 'config') {

@@ -21,7 +21,13 @@ function iconeBadge(chave) {
 
 ORDEM.forEach(iconeBadge);
 
-async function iconeDoPerfil(chave, badge) {
+async function iconeDoPerfil(chave, badge, plataforma) {
+  const emoji = badge?.emojis?.[plataforma];
+  if (emoji) {
+    const url = require('../../services/chat/anexos').urlDoEmoji(plataforma, plataforma === 'stoat' ? emoji.slice(1, -1) : emoji.split(':')[2].slice(0, -1), false);
+    const imagem = await carregarFoto(url, 1800);
+    if (imagem) return imagem;
+  }
   if (!badge?.imagem) return iconeBadge(badge?.icone || chave);
   const dados = await require('../../services/catalogoBadges').imagemBadge(badge.imagem.split('/').pop());
   return dados ? loadImage(dados).catch(() => null) : null;
@@ -103,7 +109,7 @@ async function gerarCardPerfil(dados) {
     .sort((a, b) => Number(DESTAQUES.includes(b)) - Number(DESTAQUES.includes(a)));
   const [foto, imagens] = await Promise.all([
     carregarFoto(avatar, 3000),
-    Promise.all(badges.slice(0, 24).map(b => iconeDoPerfil(b, definicoes.get(b))))
+    Promise.all(badges.slice(0, 24).map(b => iconeDoPerfil(b, definicoes.get(b), dados.plataforma)))
   ]);
   const canvas = createCanvas(LARGURA * ESCALA, ALTURA * ESCALA);
   const ctx = canvas.getContext('2d');
