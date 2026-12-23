@@ -144,11 +144,11 @@ test('chat global e pontes retransmitem sem apagar a origem se o verificador fal
       }).sort(), redes.filter(r => r !== plataforma).sort());
     }
   }
-  await t.waitFor(() => assert.equal(consulta.mock.callCount(), 12), { timeout: 3000 });
-  assert.equal(consulta.mock.callCount(), 12);
+  await t.waitFor(() => assert.equal(consulta.mock.callCount(), 6), { timeout: 3000 });
+  assert.equal(consulta.mock.callCount(), 6);
 });
 
-test('o resultado NSFW chega depois da entrega e remove o grupo certo no global e nas pontes', { timeout: 5000 }, async t => {
+test('NSFW remove apenas o grupo global e não consulta mídias das pontes', { timeout: 5000 }, async t => {
   const { registrarPlataforma } = require('../src/plataformas');
   const { retransmitirMensagemGlobal } = require('../src/services/chat/retransmissao');
   const redes = ['discord', 'fluxer', 'stoat'];
@@ -156,7 +156,7 @@ test('o resultado NSFW chega depois da entrega e remove o grupo certo no global 
   const participantes = H.dados.get('Guild');
   const removidas = [];
   let resultado;
-  t.mock.method(global, 'fetch', () => resultado.promise);
+  const consulta = t.mock.method(global, 'fetch', () => resultado.promise);
   redes.forEach((nome, i) => {
     participantes[i].plataforma = nome;
     registrarPlataforma({
@@ -177,9 +177,15 @@ test('o resultado NSFW chega depois da entrega e remove o grupo certo no global 
       const msg = H.mensagemDe({ guildIdx: i + 1, anexos: [{ url: 'https://cdn.exemplo/filme.mp4' }] });
       msg.plataforma = plataforma;
       msg.delete = async () => { removidas.push(msg.id); };
+      const antes = consulta.mock.callCount();
       await retransmitirMensagemGlobal(msg, ponte);
       assert.equal(registros().filter(m => m.grupoId === msg.id).length, 3);
       assert.deepEqual(removidas, []);
+      if (ponte) {
+        assert.equal(consulta.mock.callCount(), antes);
+        registros().splice(1);
+        continue;
+      }
       resultado.resolve({ ok: true, json: async () => ({ nsfw: true, tipo: 'video', score: 1, ms: 123 }) });
       await t.waitFor(() => assert.equal(registros().length, 1));
       assert.deepEqual(removidas.splice(0).sort(), [msg.id, ...redes.filter(r => r !== plataforma).map(r => msg.id + '-' + r)].sort());
@@ -198,7 +204,7 @@ test('NSFW durante a entrega cancela a fila e remove a cópia que estava sendo e
   t.mock.method(global, 'fetch', () => resultado.promise);
   const msg = H.mensagemDe({ guildIdx: 1, anexos: [{ url: 'https://cdn.exemplo/foto.jpg' }] });
   msg.delete = async () => { bloqueada.resolve(); throw new Error('Sem permissão'); };
-  const participantes = [1, 2, 3].map(i => ({ ...H.guild(i), plataforma: 'fluxer' }));
+  H.popularDestinos(3);
   const enviadas = [];
   registrarPlataforma({
     nome: 'fluxer',
@@ -215,7 +221,7 @@ test('NSFW durante a entrega cancela a fila e remove a cópia que estava sendo e
     },
     async apagarCopia(copia) { removidas.push(copia.msgId); return 'apagada'; }
   });
-  const envio = retransmitirMensagemGlobal(msg, { codigo: 'TESTE', participantes });
+  const envio = retransmitirMensagemGlobal(msg);
   await envioIniciado.promise;
   resultado.resolve({ ok: true, json: async () => ({ nsfw: true, tipo: 'imagem', score: 1, ms: 123 }) });
   await envio;

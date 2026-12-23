@@ -279,7 +279,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
     : permitidos;
   const grupoId = String(message.id);
   retransmissoesEmAndamento.set(grupoId, estado);
-  if (!staff) {
+  if (!staff && !ponte) {
     moderarMidia(message, estado).catch(e => log.error('NSFW', `Erro ao moderar mensagem ${grupoId}`, e));
   }
 
