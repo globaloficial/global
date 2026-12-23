@@ -1,4 +1,4 @@
-const { nomeArquivo, tipoArquivo, linksDeMidia, gifDireto } = require('./midia');
+const { nomeArquivo, tipoArquivo, linksDeMidia } = require('./midia');
 const { ANEXO_LIMITE_BYTES, ANEXO_TOTAL_BYTES, ANEXO_MAX_ARQUIVOS, ANEXO_TIMEOUT_MS } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
 const { emojisDasPontas, removerDoTexto } = require('../../util/emojisMensagem');
@@ -131,16 +131,14 @@ async function prepararAnexos(message) {
   const midias = linksDeMidia(message);
   const gifs = midias.filter(m => m.gif).map(m => m.texto);
   const texto = String(message.content || '').trim();
-  const gifSo = (itens.length === 0 && gifs.length === 1 && texto === gifs[0]) ||
-    (!texto && itens.length === 1 && tipoArquivo(itens[0].nome) === 'image/gif');
+  const gifSo = !texto && itens.length === 1 && tipoArquivo(itens[0].nome) === 'image/gif';
   const removidos = [];
-  for (const link of midias.slice(0, ANEXO_MAX_ARQUIVOS)) {
-    if (link.gif && !gifSo) continue;
-    const url = link.gif ? await gifDireto(message, link) : link.texto;
+  for (const link of midias.filter(m => !m.gif).slice(0, ANEXO_MAX_ARQUIVOS)) {
+    const url = link.texto;
     if (itens.some(item => item.url === url)) {
       removidos.push(link.texto);
     } else if (url) {
-      itens.push({ url, proxy: null, nome: link.gif ? 'animacao.gif' : link.nome, direto: link.texto, tamanho: null });
+      itens.push({ url, proxy: null, nome: link.nome, direto: link.texto, tamanho: null });
     }
   }
   for (const item of itens) {
@@ -150,7 +148,6 @@ async function prepararAnexos(message) {
 
     let dados = cabe ? await baixar(item.url, Boolean(item.direto)) : null;
     if (!dados && cabe && item.proxy && item.proxy !== item.url) dados = await baixar(item.proxy);
-    if (item.direto && gifSo && dados?.toString('ascii', 0, 3) !== 'GIF') dados = null;
     if (dados && total + dados.byteLength <= ANEXO_TOTAL_BYTES) {
       if (item.direto) removidos.push(item.direto);
       arquivos.push({ name: item.nome, filename: item.nome, data: dados, contentType: tipoArquivo(item.nome), url: item.url });
@@ -162,14 +159,14 @@ async function prepararAnexos(message) {
 
   const emojis = await prepararEmojis(message, arquivos.length > 0 || links.length > 0);
 
-  const linksEmbed = [...links, ...midias.filter(m => m.gif || !removidos.includes(m.texto)).map(m => m.texto)];
+  const linksEmbed = [...links, ...midias.filter(m => !m.gif && !removidos.includes(m.texto)).map(m => m.texto)];
+  const gifsEmbed = [...gifs];
   const arquivosEmbed = arquivos.filter(a => {
     if (a.contentType !== 'image/gif') return true;
-    if (!gifs.length || !gifSo) linksEmbed.push(a.url);
+    if (!gifsEmbed.includes(a.url)) gifsEmbed.push(a.url);
     return false;
   });
-  const imagemGif = gifSo && !arquivos.length && gifs[0] && /\.gif(?:[?#]|$)/i.test(gifs[0]) ? gifs[0] : null;
-  return { arquivos, links, emojis, gifSo, imagemGif, removidos, linksEmbed, arquivosEmbed };
+  return { arquivos, links, emojis, gifSo, gifs, gifsEmbed, removidos, linksEmbed, arquivosEmbed };
 }
 
 function textoWebhook(conteudo, anexos) {
@@ -179,28 +176,45 @@ function textoWebhook(conteudo, anexos) {
 }
 
 function separarGif(message, conteudo, anexos, rodape) {
-  if (!anexos.gifSo) return { conteudo, rodape };
+  const gifs = [...(anexos.gifs || [])];
+  if (!gifs.length && !anexos.gifSo) return { conteudo, rodape, gifs, principalGif: false };
   const original = String(message.content || '').trim();
-  const personalizado = String(conteudo ?? '').replace(original, '').trim();
-  return { conteudo: original, rodape: personalizado || rodape };
+  let texto = String(conteudo ?? original).trim();
+  if (original && texto.includes(original)) {
+    rodape = texto.replace(original, '').trim() || rodape;
+    texto = original;
+  } else if (!original) {
+    rodape = texto || rodape;
+    texto = '';
+  }
+  for (const url of gifs) texto = texto.replace('<' + url + '>', '').replace(url, '');
+  const legenda = textoWebhook(texto, anexos);
+  const principalGif = !legenda && !anexos.arquivos.length && !anexos.links.length && gifs.length > 0;
+  return { conteudo: principalGif ? gifs.shift() : texto.trim(), rodape, gifs, principalGif };
 }
 
 function partesEmbed(anexos) {
   const arquivos = anexos.arquivosEmbed || anexos.arquivos;
   const links = anexos.linksEmbed || anexos.links;
-  return { arquivos, links };
+  return { arquivos, links, gifs: anexos.gifsEmbed || [] };
 }
 
-
 async function enviarComplemento(anexos, enviar, desfazer) {
-  try {
-    const { arquivos, links } = partesEmbed(await anexos());
-    if (!arquivos.length && !links.length) return {};
-    const enviada = await enviar(arquivos, links.join('\n'));
+  const ids = [];
+  async function publicar(arquivos, texto) {
+    const enviada = await enviar(arquivos, texto);
     if (!enviada?.id) throw new Error('Complemento sem ID');
-    return { anexosExtras: [String(enviada.id)] };
+    ids.push(String(enviada.id));
+  }
+  try {
+    const { arquivos, links, gifs } = partesEmbed(await anexos());
+    if (arquivos.length || links.length) await publicar(arquivos, links.join('\n'));
+    for (const gif of gifs) await publicar([], gif);
+    return ids.length ? { anexosExtras: ids } : {};
   } catch (e) {
-    await desfazer().catch(erro => log.error('ANEXO', 'Falha ao desfazer entrega incompleta', erro));
+    for (const id of [...ids, undefined]) {
+      await desfazer(id).catch(erro => log.error('ANEXO', 'Falha ao desfazer entrega incompleta', erro));
+    }
     throw e;
   }
 }

@@ -46,11 +46,13 @@ function criarPreparo({ message, info, obterAnexos, conteudo, rotulo }) {
   const emojisExtras = async () => {
     const anexos = await obterAnexos();
     const emojis = rotulo && anexos.emojis && !anexos.emojis.somente ? anexos.emojis : null;
+    const partes = separarGif(message, conteudo, anexos, montarRodape(info));
     return {
-      gifSo: anexos.gifSo,
+      gifs: partes.gifs,
+      gifSo: partes.principalGif || anexos.gifSo,
       antes: emojis ? emojis.antes : [],
       depois: emojis ? emojis.depois : [],
-      rodape: rodapeSeparado(anexos, opcoes) ? separarGif(message, conteudo, anexos, montarRodape(info)).rodape : ''
+      rodape: rodapeSeparado(anexos, opcoes) ? partes.rodape : ''
     };
   };
 
@@ -93,7 +95,7 @@ async function entregarPorEmbed(destino, entrega) {
       ...(texto ? { content: texto } : {}), ...(arquivos.length ? { files: arquivos } : {}),
       allowedMentions: { parse: [] }
     });
-  }, () => client.rest.delete(Routes.channelMessage(String(destino.canalId), enviada.id)));
+  }, id => client.rest.delete(Routes.channelMessage(String(destino.canalId), id || enviada.id)));
   return { guildId: destino.guildId, canalId: destino.canalId, msgId: enviada.id, comReply, ...complemento };
 }
 
@@ -123,8 +125,10 @@ async function entregarPorWebhookFluxer(destino, entrega) {
   if (!enviada) throw new ErroSemWebhook(destino);
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
   const depois = await enviarExtra(destino, base, extras.depois);
+  const gifs = [];
+  for (const gif of extras.gifs || []) gifs.push(await enviarExtra(destino, base, [], gif));
   const rodape = await enviarExtra(destino, base, [], extras.rodape);
-  const anexosExtras = [antes, depois, rodape].filter(Boolean).map(String);
+  const anexosExtras = [antes, depois, ...gifs, rodape].filter(Boolean).map(String);
 
   return {
     guildId: destino.guildId,

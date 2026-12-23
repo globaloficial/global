@@ -26,21 +26,21 @@ test('nome do servidor sem título e sem marcação, preservando hashtags', () =
   assert.equal(montarRodape({ ...info, nomeServidor: '## [Oi](https://exemplo.com)\n> ~~Teste~~' }), '-# Oi Teste');
 });
 
-test('GIF sozinho sai como arquivo, com legenda mantém link no webhook e sai da descrição do embed', async t => {
+test('Link de GIF não exige download e fica separado do texto', async t => {
   const pedido = t.mock.method(global, 'fetch', async () => new Response('GIF89a'));
   const message = { content: gif };
   const partes = await prepararAnexos(message);
   const payload = montarPayloadWebhook(message, info, partes);
-  assert.deepEqual(separarGif(message, gif + '\n-# Meu servidor', partes, ''), { conteudo: gif, rodape: '-# Meu servidor' });
-  assert.equal(payload.content, '');
-  assert.equal(payload.files[0].name, 'animacao.gif');
+  assert.deepEqual(separarGif(message, gif + '\n-# Meu servidor', partes, ''), { conteudo: gif, rodape: '-# Meu servidor', gifs: [], principalGif: true });
+  assert.equal(payload.content, gif);
+  assert.equal(payload.files, undefined);
   assert.equal(descricaoEmbed(message), '*Mídia anexada*');
   message.content = 'olha só ' + gif;
   const anexos = await prepararAnexos(message);
-  assert.ok(montarPayloadWebhook(message, info, anexos).content.startsWith(message.content));
+  assert.equal(montarPayloadWebhook(message, info, anexos).content, 'olha só');
   assert.equal(descricaoEmbed(message), 'olha só');
-  assert.deepEqual(anexos.linksEmbed, [gif]);
-  assert.equal(pedido.mock.callCount(), 1);
+  assert.deepEqual(anexos.gifsEmbed, [gif]);
+  assert.equal(pedido.mock.callCount(), 0);
 });
 
 test('arquivos de voz mantêm os bytes, o tipo e a extensão', async t => {
@@ -71,6 +71,7 @@ test('links de áudio externos não causam downloads de endereços arbitrários'
 });
 
 function configurar(t, modoEnvio) {
+  fluxer.canalJanela.clear();
   H.popularDestinos(4);
   const participantes = H.dados.get('Guild');
   const canais = ['fluxer', 'fluxer', 'discord', 'stoat'];
@@ -127,8 +128,8 @@ test('GIF e informações são separados e apagados juntos em webhooks de três 
   await retransmitirMensagemGlobal(msg, ponte);
   for (const mensagens of [fluxer.mensagens, discord.mensagens, stoat]) {
     const [principal, rodape] = [...mensagens.values()].map(m => m.opcoes || m);
-    assert.equal(principal.content, '');
-    assert.equal((principal.files || principal.attachments).length, 1);
+    assert.equal(principal.content, gif);
+    assert.ok(!(principal.flags & 4));
     assert.match(rodape.content, /Servidor g1 · .*Ver perfil/);
   }
   await apagarCopiasDoGrupo(msg.id);
@@ -183,4 +184,37 @@ test('logos e badges padrão têm dez emojis distintos por plataforma', async ()
     for (const codigo of codigos) assert.match(codigo, /^<:\w+:\d{19}>$/);
   }
   assert.equal(logos.fluxer.fluxer, '<:fluxer:1585336173188882437>');
+});
+
+for (const modo of ['embed', 'webhook']) {
+  test(modo + ' envia a legenda, cada GIF e as informações em ordem nas três redes', async t => {
+    const { stoat, ponte } = configurar(t, modo);
+    const outro = 'https://tenor.com/view/teste-gif-12345';
+    const msg = H.mensagemDe({ guildIdx: 1, conteudo: 'olha ' + gif + ' ' + outro });
+    await retransmitirMensagemGlobal(msg, ponte);
+    for (const mensagens of [fluxer.mensagens, discord.mensagens, stoat]) {
+      const partes = [...mensagens.values()].map(m => m.opcoes || m.body || m);
+      assert.equal(partes.length, modo === 'embed' ? 3 : 4);
+      assert.match(JSON.stringify(partes[0]), /olha/);
+      assert.doesNotMatch(JSON.stringify(partes[0]), /tenor/);
+      assert.equal(partes[1].content, gif);
+      assert.equal(partes[2].content, outro);
+      assert.ok(!(partes[1].flags & 4));
+      if (modo === 'webhook') assert.match(partes[3].content, /Servidor g1/);
+    }
+    await apagarCopiasDoGrupo(msg.id);
+    assert.equal(fluxer.mensagens.size + discord.mensagens.size + stoat.size, 0);
+  });
+}
+test('GIF sem informações não gera mensagem vazia no webhook', async t => {
+  const { stoat, ponte } = configurar(t, 'webhook');
+  ponte.participantes.forEach(p => { p.ocultarInfoRecebida = true; });
+  const msg = H.mensagemDe({ guildIdx: 1, conteudo: gif });
+  await retransmitirMensagemGlobal(msg, ponte);
+  for (const mensagens of [fluxer.mensagens, discord.mensagens, stoat]) {
+    assert.equal(mensagens.size, 1);
+    const [m] = mensagens.values();
+    assert.equal((m.opcoes || m).content, gif);
+  }
+  await apagarCopiasDoGrupo(msg.id);
 });

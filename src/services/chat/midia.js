@@ -44,37 +44,6 @@ function linksDeMidia(message) {
   return links;
 }
 
-async function gifDireto(message, link) {
-  if (link.cdn && extensao(link.nome) === 'gif') return link.texto;
-  const cards = message.embeds || message.raw?.embeds || [];
-  for (const card of cards) {
-    if (card.url !== link.texto) continue;
-    for (const valor of [card.image?.url, card.video?.url, card.thumbnail?.url]) {
-      const url = endereco(valor);
-      if (url && CDN.test(url.hostname) && extensao(url.pathname) === 'gif') return url.href;
-    }
-  }
-  const url = endereco(link.texto);
-  if (url && /^(?:www\.)?tenor\.com$/.test(url.hostname)) {
-    try {
-      const res = await fetch(url.href, { redirect: 'error', signal: AbortSignal.timeout(4500) });
-      if (!res.ok) return null;
-      let pagina = '';
-      for await (const parte of res.body) {
-        pagina += Buffer.from(parte).toString();
-        const gif = /https:\/\/media\d*\.tenor\.com\/[\w./-]+\.gif\b/i.exec(pagina);
-        if (gif) return gif[0];
-        if (pagina.length > 262144) break;
-      }
-    } catch { return null; }
-  }
-  if (url && /^(?:www\.)?giphy\.com$/.test(url.hostname)) {
-    const id = /(?:-|\/)([a-zA-Z0-9]+)\/?$/.exec(url.pathname)?.[1];
-    if (id) return 'https://media.giphy.com/media/' + id + '/giphy.gif';
-  }
-  return null;
-}
-
 function descricaoEmbed(message, conteudo) {
   let texto = String(conteudo ?? message.content ?? '');
   const itens = [...(message.attachments?.values?.() || [])];
@@ -85,7 +54,7 @@ function descricaoEmbed(message, conteudo) {
   };
   let midias = itens.filter(ehMidia).length + [...(message.stickers?.values?.() || [])].length;
   for (const link of linksDeMidia(message)) {
-    texto = texto.replace(link.texto, '');
+    texto = texto.replace('<' + link.texto + '>', '').replace(link.texto, '');
     midias++;
   }
   if (texto.trim()) return texto.trim();
@@ -102,4 +71,4 @@ function nomeServidor(texto) {
     .replace(/\s+/g, ' ').trim();
 }
 
-module.exports = { nomeArquivo, tipoArquivo, linksDeMidia, gifDireto, descricaoEmbed, nomeServidor };
+module.exports = { nomeArquivo, tipoArquivo, linksDeMidia, descricaoEmbed, nomeServidor };
