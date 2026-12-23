@@ -8,8 +8,11 @@ const WebhookAnuncio = require('../../models/WebhookAnuncio');
 const { registrar } = require('./equipe');
 const { ErroPainel } = require('./erros');
 const { log } = require('../../util/logger');
+const { ehRateLimit } = require('../../util/ratelimit');
+const { statusDe } = require('../entrega/fila');
 
 const nome = 'Anúncio do Global';
+const autor = 'Anúncios do Global';
 const avatar = SITE + '/assets/anuncio.png';
 let ultimo = null;
 let preparando = false;
@@ -76,21 +79,49 @@ async function criarStoat(api, canalId) {
   return credencial;
 }
 
-async function enviarStoat(canalId, corpo, id) {
+async function enviarStoat(canalId, corpo, id, renovar = false) {
   const api = require('../../plataformas/stoat/api');
-  const salvo = await WebhookAnuncio.findOne({ canalId }).select('+token').lean();
-  const webhook = salvo || await criarStoat(api, canalId);
+  const salvo = renovar ? null : await WebhookAnuncio.findOne({ canalId }).select('+token').lean();
+  const webhook = salvo || await criarStoat(api, canalId).catch(e => {
+    if (ehRateLimit(e) || statusDe(e) === 429) throw e;
+    return null;
+  });
+  if (!webhook) return false;
   try {
     await api.requisitar('POST', '/webhooks/' + encodeURIComponent(webhook.webhookId) + '/' + encodeURIComponent(webhook.token), {
       corpo, cabecalhos: { 'Idempotency-Key': id }
     });
+    return true;
   } catch (e) {
     if (salvo && [401, 404].includes(e.status)) {
       await WebhookAnuncio.deleteOne({ canalId, webhookId: webhook.webhookId });
-      return enviarStoat(canalId, corpo, id);
+      return enviarStoat(canalId, corpo, id, true);
     }
     throw e;
   }
+}
+
+async function enviarWebhook(d, corpo, id) {
+  if (d.plataforma === 'stoat') return enviarStoat(d.canalId, corpo, id);
+  const comum = { ...corpo, username: nome, allowedMentions: { parse: [] } };
+  if (d.plataforma === 'fluxer') {
+    const { enviarPorWebhook } = require('../entrega/transporte');
+    return Boolean(await enviarPorWebhook(d, { ...comum, avatarUrl: avatar }, null));
+  }
+  if (d.plataforma !== 'discord') throw new Error('Plataforma inválida');
+  const webhooks = require('../../plataformas/discord/webhooks');
+  const webhook = await webhooks.obterWebhook(d);
+  if (!webhook) return false;
+  await webhook.send({ ...comum, avatarURL: avatar, threadId: d.canalPaiId ? d.canalId : undefined });
+  return true;
+}
+
+function webhookRecusado(erro) {
+  const status = statusDe(erro);
+  if (status === 429 || ehRateLimit(erro)) return false;
+  if ([401, 403, 404].includes(status)) return true;
+  const codigo = Number(erro?.code ?? erro?.rawError?.code);
+  return [10015, 30007, 50013, 50027, 60003].includes(codigo);
 }
 
 async function publicar(d, anuncio) {
@@ -98,20 +129,26 @@ async function publicar(d, anuncio) {
   if (!rede) throw new Error('Plataforma indisponível');
   const corpo = conteudo(anuncio, d.plataforma);
   const id = randomUUID();
-  return rede.enfileirar(d.canalId, async () => {
-    if (d.plataforma === 'stoat') return enviarStoat(d.canalId, corpo, id);
-    const comum = { ...corpo, username: nome, allowedMentions: { parse: [] } };
-    if (d.plataforma === 'fluxer') {
-      const { enviarPorWebhook } = require('../entrega/transporte');
-      if (!await enviarPorWebhook(d, { ...comum, avatarUrl: avatar }, null)) throw new Error('Sem webhook');
-      return;
-    }
-    if (d.plataforma !== 'discord') throw new Error('Plataforma inválida');
-    const webhooks = require('../../plataformas/discord/webhooks');
-    const webhook = await webhooks.obterWebhook(d);
-    if (!webhook) throw new Error('Sem webhook');
-    await webhook.send({ ...comum, avatarURL: avatar, threadId: d.canalPaiId ? d.canalId : undefined });
-  }, { prioridade: 'baixa' });
+  const prioridade = { prioridade: 'baixa' };
+  try {
+    const enviado = await rede.enfileirar(d.canalId, () => enviarWebhook(d, corpo, id), prioridade);
+    if (enviado) return;
+  } catch (e) {
+    if (!webhookRecusado(e)) throw e;
+  }
+
+  const embed = corpo.embeds?.[0];
+  const texto = embed?.description ?? corpo.content;
+  const cor = anuncio.cor || '#0330ef';
+  if (d.plataforma === 'stoat') {
+    const api = require('../../plataformas/stoat/api');
+    const description = embed?.title ? '**' + embed.title + '**\n\n' + texto : texto;
+    const aviso = { title: autor, icon_url: avatar, description, colour: cor };
+    return rede.enfileirar(d.canalId, () => api.enviarMensagem(d.canalId, { embeds: [aviso] }), prioridade);
+  }
+  return rede.enviarEmbed(d.canalId, {
+    ...embed, description: texto, color: parseInt(cor.slice(1), 16), author: { name: autor, icon_url: avatar }
+  });
 }
 
 async function distribuir(canais, anuncio, estado) {

@@ -18,7 +18,7 @@ const { tratarReacaoPainelStoat } = require('./paineis');
 const CATEGORIAS = ['conexao', 'geral'];
 
 const COMANDOS_STOAT = new Set([
-  'call', 'painel',
+  'call', 'painel', 'deletar', 'delete',
   'conectar', 'connect',
   'desconectar',
   'atualizar', 'refresh', 'tentar',

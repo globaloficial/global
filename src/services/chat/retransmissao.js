@@ -7,6 +7,7 @@ const { tratarFalhaDestino, tratarFalhaDestinoPonte, registrarSucessoDestino, re
 const { destinosDoTopico } = require('./topicos');
 const { destinosDaPonte } = require('../pontes');
 const Bloqueio = require('../../models/Bloqueio');
+const { apagarCopiasDoGrupo } = require('./sincronizacao');
 const { checarMidia } = require('../filtros/nsfw');
 const { origemAdulta } = require('../filtros/adulto');
 const { analisarConteudo, configDaGuild, motivoFiltroGuild, bloquearPorFiltro } = require('../filtros/moderacao');
@@ -143,6 +144,20 @@ async function aguardarRegistro(id) {
   await registrosPendentes.get(String(id));
 }
 
+async function moderarMidia(message, estado) {
+  const motivo = await checarMidia(message);
+  if (!motivo) return;
+  estado.cancelado = true;
+  const removerCopias = async () => {
+    await estado.envio;
+    await apagarCopiasDoGrupo(message.id);
+  };
+  await Promise.all([
+    bloquearPorFiltro(message, motivo, { retransmitida: true }),
+    removerCopias()
+  ]);
+}
+
 function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   const atrasadas = [];
   const ids = new Set();
@@ -150,15 +165,17 @@ function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
     ids.add(String(id));
     registrosPendentes.set(String(id), registro);
   }
-  const envio = transmitir(message, ponte, opcoes, acompanhar, atrasadas);
-  const registro = envio.catch(() => {}).then(() => Promise.allSettled(atrasadas)).finally(() => {
+  const estado = { cancelado: false, envio: null };
+  const envio = transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado);
+  estado.envio = envio.catch(() => {});
+  const registro = estado.envio.then(() => Promise.allSettled(atrasadas)).finally(() => {
     for (const id of ids) if (registrosPendentes.get(id) === registro) registrosPendentes.delete(id);
   });
-  if (plataformaDaMensagem(message) === 'fluxer') acompanhar(message.id);
+  acompanhar(message.id);
   return envio;
 }
 
-async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
+async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado) {
   const reenvio = Boolean(opcoes?.reenvio);
   const grupoTopico = opcoes?.grupoTopico;
   const autor = message.author;
@@ -203,14 +220,6 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
     const motivoSpam = reenvio ? null : verificarSpam(autor.id, message.content);
     if (motivoSpam) {
       await bloquearPorFiltro(message, motivoSpam);
-      return;
-    }
-  }
-
-  if (!staff) {
-    const motivoMidia = await checarMidia(message);
-    if (motivoMidia) {
-      await bloquearPorFiltro(message, motivoMidia);
       return;
     }
   }
@@ -269,8 +278,10 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
     ? await destinosDoTopico(grupoTopico, ponteId, permitidos)
     : permitidos;
   const grupoId = String(message.id);
-  const estado = { cancelado: false };
   retransmissoesEmAndamento.set(grupoId, estado);
+  if (!staff) {
+    moderarMidia(message, estado).catch(e => log.error('NSFW', `Erro ao moderar mensagem ${grupoId}`, e));
+  }
 
   const inicioEntrega = performance.now();
   const entregas = destinos.map((destino) => {
@@ -297,7 +308,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
         previaReply,
         nomeReply
       });
-      if (enviada?.msgId && adaptador.nome === 'fluxer') acompanhar(enviada.msgId);
+      if (enviada?.msgId) acompanhar(enviada.msgId);
       return enviada;
     });
   });
@@ -327,12 +338,15 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
         ponteId,
         criadoEm
       };
+      if (!estado.cancelado) {
+        await MensagemGlobal.updateOne({ msgId: linha.msgId }, { $setOnInsert: linha }, { upsert: true });
+      }
       if (estado.cancelado) {
         const credenciais = await carregarCredenciais([linha]);
         await apagarCopia(linha, credenciais);
+        await MensagemGlobal.deleteMany({ grupoId, msgId: linha.msgId });
         return;
       }
-      await MensagemGlobal.updateOne({ msgId: linha.msgId }, { $setOnInsert: linha }, { upsert: true });
       if (!ponte) registrarSucessoDestino(destino.guildId);
       else registrarSucessoPonte(ponteId, destino.guildId);
     }).catch(async (e) => {
@@ -397,9 +411,14 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
   if (estado.cancelado) {
     const jaEnviadas = linhas.filter((l) => l.msgId !== grupoId);
     const credenciais = await carregarCredenciais(jaEnviadas);
-    await Promise.allSettled(jaEnviadas.map((l) => apagarCopia(l, credenciais)));
+    const exclusoes = await Promise.allSettled(jaEnviadas.map(l => apagarCopia(l, credenciais)));
+    const falharam = jaEnviadas.filter((_, i) => exclusoes[i].status === 'rejected');
+    for (const linha of falharam) {
+      log.warn('SYNC', `Falha ao apagar cópia ${linha.msgId} durante cancelamento da mensagem ${grupoId}`);
+      await MensagemGlobal.updateOne({ msgId: linha.msgId }, { $setOnInsert: linha }, { upsert: true });
+    }
     await Promise.allSettled(tratamentos);
-    log.info('GLOBAL', `msg ${message.id} apagada durante a retransmissão | ${cancelados} envio(s) cancelado(s), ${jaEnviadas.length} cópia(s) já enviada(s) removida(s)`);
+    log.info('GLOBAL', `msg ${message.id} apagada durante a retransmissão | ${cancelados} envio(s) cancelado(s), ${jaEnviadas.length - falharam.length} cópia(s) removida(s)`);
     return;
   }
 
