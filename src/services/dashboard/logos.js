@@ -5,9 +5,14 @@ const { ErroPainel } = require('./erros');
 let cache;
 
 async function carregar() {
-  const logos = { discord: {}, fluxer: { discord: '<:fluxer:1585321879877714043>' }, stoat: {} };
+  const logos = {
+    discord: { discord: '<:discord:1585336526932279397>', fluxer: '<:discord:1585336173188882436>' },
+    fluxer: { discord: '<:fluxer:1585336528765456516>', fluxer: '<:fluxer:1585336173188882437>' },
+    stoat: { discord: '<:stoat:1585336536839364771>', fluxer: '<:stoat:1585336173188882441>' }
+  };
   for (const { origem, discord, fluxer } of await Logo.find({}).lean()) {
-    logos[origem] = { discord, fluxer };
+    if (discord) logos[origem].discord = discord;
+    if (fluxer) logos[origem].fluxer = fluxer;
   }
   return logos;
 }

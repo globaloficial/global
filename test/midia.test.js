@@ -99,6 +99,7 @@ test('embed seguido de duas imagens, com exclusão de ambas as mensagens em cada
   const [d, da] = [...discord.mensagens.values()].map(m => m.body);
   const embed = f.embeds[0].toJSON();
   assert.match(embed.description, /^### .*\n\*Mídias anexadas\*\n-# Servidor g1 · /);
+  assert.match(embed.description, /<:fluxer:1585336173188882437>/);
   assert.equal(embed.thumbnail.url, info.avatarUrl);
   assert.equal(embed.title, undefined);
   assert.equal(embed.footer, undefined);
@@ -108,7 +109,7 @@ test('embed seguido de duas imagens, com exclusão de ambas as mensagens em cada
   const secao = d.components[0].components[0];
   assert.equal(secao.type, 9);
   assert.equal(secao.accessory.media.url, info.avatarUrl);
-  assert.match(secao.components[0].content, /^### .*<:fluxer:1585321879877714043>/);
+  assert.match(secao.components[0].content, /^### .*<:fluxer:1585336528765456516>/);
   assert.equal(secao.components[1].content, '*Mídias anexadas*');
   assert.match(secao.components[2].content, /^-# Servidor g1 · /);
   assert.equal(d.components[1].type, 14);
@@ -164,11 +165,22 @@ test('cartões ignoram a preferência de ocultar recebidas e respeitam a privaci
   const discordMsg = [...discord.mensagens.values()][0].body;
   const fluxerMsg = [...fluxer.mensagens.values()][0].opcoes.embeds[0].toJSON();
   assert.equal(discordMsg.components[0].accent_color, 0);
-  assert.match(JSON.stringify(discordMsg), /<:fluxer:1585321879877714043> <:verificado:/);
+  assert.match(JSON.stringify(discordMsg), /<:fluxer:1585336528765456516> <:verificado:1585336538877657330>/);
   for (const payload of [discordMsg, fluxerMsg, stoat.get('s0')]) {
     assert.match(JSON.stringify(payload), /Recurso indisponível/);
     assert.doesNotMatch(JSON.stringify(payload), /Servidor g1/);
     assert.match(JSON.stringify(payload), /fluxer.com/);
   }
   await apagarCopiasDoGrupo(msg.id);
+});
+test('logos e badges padrão têm dez emojis distintos por plataforma', async () => {
+  const { catalogo, originais } = require('../src/services/catalogoBadges');
+  const lista = (await catalogo()).filter(b => originais.includes(b.id));
+  const logos = await require('../src/services/dashboard/logos').logosAtuais();
+  for (const rede of ['discord', 'fluxer']) {
+    const codigos = [...lista.map(b => b.emojis[rede]), ...Object.values(logos).map(l => l[rede])];
+    assert.equal(new Set(codigos).size, 10);
+    for (const codigo of codigos) assert.match(codigo, /^<:\w+:\d{19}>$/);
+  }
+  assert.equal(logos.fluxer.fluxer, '<:fluxer:1585336173188882437>');
 });

@@ -1,5 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const Badge = require('../models/Badge');
+const { badges } = require('../util/emojis');
+const { trocarEmojis } = require('../plataformas/discord/emojis');
 const { ROTULO_BADGE } = require('../config');
 const { ErroPainel } = require('./dashboard/erros');
 
@@ -17,9 +19,11 @@ async function carregar() {
     const imagem = versaoImagem ? '/api/dash/icones/' + versaoImagem : null;
     lista.set(chave, { id: chave, nome, icone, emojis, ...(imagem && { imagem }) });
   }
-  return [...lista.values()].map(b => ({
-    ...b, azul: azuis.includes(b.id), protegida: azuis.includes(b.id)
-  }));
+  return [...lista.values()].map(b => {
+    const fluxer = badges[b.icone];
+    const emojis = fluxer ? { fluxer, discord: trocarEmojis(fluxer), ...b.emojis } : b.emojis;
+    return { ...b, emojis, azul: azuis.includes(b.id), protegida: azuis.includes(b.id) };
+  });
 }
 
 function catalogo() {
