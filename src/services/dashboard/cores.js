@@ -1,4 +1,5 @@
 const User = require('../../models/User');
+const { corPadraoDoUsuario } = require('../badges');
 const { consultar } = require('./badges');
 const { registrar } = require('./equipe');
 const { ErroPainel } = require('./erros');
@@ -19,7 +20,9 @@ async function corUsuario(usuario, metodo, plataforma, id, corpo) {
   const conta = await User.findOne({ userId: id }).select('cores').lean();
   const valor = conta?.cores?.[plataforma];
   const cor = valor == null ? null : '#' + valor.toString(16).padStart(6, '0');
-  return { usuario: pessoa, config: { cor } };
+  const padrao = corPadraoDoUsuario(id, pessoa);
+  const corPadrao = padrao == null ? null : '#' + padrao.toString(16).padStart(6, '0');
+  return { usuario: pessoa, config: { cor, corPadrao } };
 }
 
 module.exports = { corUsuario };

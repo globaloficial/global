@@ -1,10 +1,10 @@
 const { EmbedBuilder } = require('@fluxerjs/core');
 const { client } = require('../../lib/client');
-const { DONO_ID, MUBI_ID, COR_EMBED_MUBI, ROTULO_BADGE, ehDev, NOME_WEBHOOK_MAX } = require('../../config');
+const { ROTULO_BADGE, ehDev, NOME_WEBHOOK_MAX } = require('../../config');
 const User = require('../../models/User');
 const Guild = require('../../models/Guild');
 const { configDoParticipante } = require('../pontes');
-const { corDaBadge, badgeAtiva } = require('../badges');
+const { corPadraoDoUsuario, badgeAtiva } = require('../badges');
 const { nomeAutor } = require('../dashboard/layout');
 const { logosAtuais } = require('../dashboard/logos');
 const { descricaoFluxer } = require('./cartao');
@@ -90,10 +90,7 @@ async function infoMensagem(message, ponteId = null) {
   const iconeServidor = !config || config.mostrarIcone !== false ? obterIconeServidor(g) : null;
   const rotuloOrigem = ROTULO_PLATAFORMA[plataforma] || plataforma;
   const authorText = nomeAutor({ nickname, username, rotuloBadge, rotuloOrigem });
-  let corEmbed = corDaBadge(visual) ?? servidor?.cor ?? 0x0B0B0B;
-  if (autor.id === DONO_ID) corEmbed = 0xC0B29D;
-  else if (autor.id === MUBI_ID) corEmbed = COR_EMBED_MUBI;
-  corEmbed = usuario?.cores?.[plataforma] ?? corEmbed;
+  const corEmbed = usuario?.cores?.[plataforma] ?? corPadraoDoUsuario(autor.id, visual) ?? servidor?.cor ?? 0x0B0B0B;
   const perfilUrl = urlDoPerfil(plataforma, autor.id);
   const avatarUrl = autor.displayAvatarURL ? autor.displayAvatarURL() : null;
 
