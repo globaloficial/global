@@ -28,15 +28,15 @@ const EMOJIS = {
   discussfill: ['discussfill', '1571357897521234090'],
   terminalwindowfill: ['terminalwindowfill', '1571357900444803092'],
   pingpongfill: ['pingpongfill', '1571357902571307048'],
-  contribuidor: ['contribuidor', '1571549798979346726'],
-  otobank: ['otobank', '1571549827098087454'],
+  contribuidor: ['contribuidor', '1585336540685402153'],
+  otobank: ['otobank', '1585336530631786496'],
   reply_l: ['reply_l', '1572363999369109688'],
   reply_r: ['reply_r', '1572364084970528818'],
-  conversador: ['conversador', '1571357903980597258'],
-  developer: ['developer', '1571357906077618296'],
-  parceiro: ['parceiro', '1571357847877451876'],
-  staff: ['staff', '1571357849987063808'],
-  verificado: ['verificado', '1571357852189200495']
+  conversador: ['conversador', '1585336523006550086'],
+  developer: ['developer', '1585336525040787577'],
+  parceiro: ['parceiro', '1585336533055971338'],
+  staff: ['staff', '1585336534968832161'],
+  verificado: ['verificado', '1585336538877657330']
 };
 
 const PADRAO = /<a?:([\w~]+):\d+>/g;

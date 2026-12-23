@@ -574,5 +574,5 @@ test('administrador registra o logo por origem e destino', async () => {
   const res = await solicitar(rota, 'PATCH', { discord }, SITE, sessaoAdmin);
   assert.equal(res.status, 200);
   assert.equal(res.data.logos.stoat.discord, discord);
-  assert.equal(res.data.logos.fluxer.discord, '<:fluxer:1585321879877714043>');
+  assert.equal(res.data.logos.fluxer.discord, '<:fluxer:1585336528765456516>');
 });

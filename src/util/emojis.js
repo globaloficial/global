@@ -4,14 +4,13 @@ const emojis = {
 } 
 
 const badges = {
-    active: "<:conversador:1563670318453628928>",
-    developer: "<:developer:1563670318453628929>",
-    partner: "<:parceiro:1563670318453628930>",
-    staff: "<:staff:1563670318453628931>",
-    verified: "<:verificado:1563670318453628932>",
-    contributor: "<:contribuidor:1564813701633015808>",
-    otobank:
-"<:otobank:1570242889479364608>"
+    active: "<:conversador:1585336173188882434>",
+    developer: "<:developer:1585336173188882435>",
+    partner: "<:parceiro:1585336173188882439>",
+    staff: "<:staff:1585336173188882440>",
+    verified: "<:verificado:1585336173188882442>",
+    contributor: "<:contribuidor:1585336173188882433>",
+    otobank: "<:otobank:1585336173188882438>"
 }
 
 module.exports = { emojis, badges };
