@@ -64,9 +64,8 @@ async function infoMensagem(message, ponteId = null) {
   const nickname = autor.globalName || autor.displayName || autor.username;
   const username = autor.username;
 
-  const config = ponteId
-    ? await configDoParticipante(ponteId, guildId)
-    : await Guild.findOne({ guildId }).select('ocultarServidor ocultarPerfil mostrarIcone cor').lean();
+  const servidor = await Guild.findOne({ guildId }).select('ocultarServidor ocultarPerfil mostrarIcone cor').lean();
+  const config = ponteId ? await configDoParticipante(ponteId, guildId) : servidor;
   const usuario = await User.findOne({ userId: String(autor.id) }).select('staff badges badgesPorPlataforma selectedBadge ordem').lean();
   const visual = await require('../dashboard/contas').perfil(plataforma, String(autor.id), usuario);
   const badge = plataforma === 'fluxer' && ehDev(autor.id) ? 'developer' : badgeAtiva(visual);
@@ -87,7 +86,7 @@ async function infoMensagem(message, ponteId = null) {
   const iconeServidor = !config || config.mostrarIcone !== false ? obterIconeServidor(g) : null;
   const rotuloOrigem = ROTULO_PLATAFORMA[plataforma] || plataforma;
   const authorText = nomeAutor({ nickname, username, rotuloBadge, rotuloOrigem });
-  let corEmbed = corDaBadge(visual) ?? (config && config.cor != null ? config.cor : 0x0B0B0B);
+  let corEmbed = corDaBadge(visual) ?? servidor?.cor ?? 0x0B0B0B;
   if (autor.id === DONO_ID) corEmbed = 0xC0B29D;
   else if (autor.id === MUBI_ID) corEmbed = COR_EMBED_MUBI;
   const perfilUrl = urlDoPerfil(plataforma, autor.id);

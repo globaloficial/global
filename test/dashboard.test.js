@@ -495,3 +495,45 @@ test('vincular Stoat exige confirmar a identidade atual e mantém as três redes
   assert.ok(perfil.badges.includes('active'));
   assert.equal(perfil.equipe, undefined);
 });
+
+test('a cor exige uma das duas contas administrativas do Fluxer, inclusive via PATCH direto', async t => {
+  const { DONO_ID, MUBI_ID } = require('../src/config');
+  const id = '153456789012345678';
+  const caminho = 'servidores/discord/' + id;
+  t.mock.method(plataformas, 'guildDe', async () => ({ id, name: 'Teste' }));
+  t.mock.method(plataformas, 'permissoesDoUsuario', async () => ({ pode: true, dono: true }));
+  t.mock.method(plataformas, 'listarCanais', async () => []);
+  const registros = require('../src/models/AlteracaoPainel');
+  t.after(() => { delete registros.insertMany; });
+  registros.insertMany = async () => {};
+  const alterar = (usuario, cor) => solicitar(caminho, 'PATCH', { cor }, SITE, sessao.criarSessao(usuario).split(';')[0]);
+  for (const usuario of [pessoa, { ...pessoa, equipe: true }, { ...pessoa, plataforma: 'discord', id: DONO_ID }]) {
+    assert.equal((await alterar(usuario, '#0330ef')).status, 403);
+  }
+  for (const userId of [DONO_ID, MUBI_ID]) {
+    const usuario = { ...pessoa, id: userId };
+    assert.equal((await alterar(usuario, '#fff')).status, 400);
+    const resposta = await alterar(usuario, '#0330ef');
+    assert.equal(resposta.status, 200);
+    assert.equal(resposta.data.config.cor, '#0330ef');
+    assert.equal((await alterar(usuario, null)).data.config.cor, null);
+  }
+});
+
+test('modelos separados de embed e webhook respeitam as opções de privacidade', () => {
+  const { layoutPorModo } = require('../src/services/dashboard/layout');
+  const autor = '[$badge] $nickname';
+  const webhook = { autor, corpo: '$message · $servername' };
+  const embed = { autor, corpo: 'Texto · $message', avatar: false, servidor: true, icone: false, perfil: true };
+  const formato = validarLayout({ embed, webhook });
+  const origem = { nickname: 'Lia', ocultarServidor: true, ocultarPerfil: true, avatarUrl: 'foto', iconeServidor: 'icone' };
+  const envio = formatar(layoutPorModo(formato, 'embed'), origem, 'Oi');
+  assert.equal(envio.conteudo, 'Texto · Oi');
+  assert.equal(envio.info.avatarUrl, null);
+  assert.equal(envio.info.iconeServidor, null);
+  assert.ok(envio.info.ocultarPerfil && envio.info.ocultarServidor);
+  assert.deepEqual(layoutPorModo(formato, 'webhook'), webhook);
+  assert.deepEqual(layoutPorModo(webhook, 'embed'), webhook);
+  assert.throws(() => validarLayout({ embed: { ...embed, perfil: 'sim' } }), { status: 400 });
+  assert.throws(() => validarLayout({ embed: { ...embed, corpo: '@everyone' } }), { status: 400 });
+});

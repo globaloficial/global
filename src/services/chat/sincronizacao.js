@@ -96,9 +96,9 @@ async function editarCopias(id, completa, origem, ponteId, info, analise, copias
   const porId = new Map(destinos.map(d => [d.guildId, d]));
 
   const edicoes = new Map();
-  const edicaoPara = (plataforma, destino) => {
+  const edicaoPara = (plataforma, destino, modo) => {
     const semInfo = destino?.ocultarInfoRecebida;
-    const layout = ehPonte ? ponteAtual?.layout : destino?.layout;
+    const layout = require('../dashboard/layout').layoutPorModo(ehPonte ? ponteAtual?.layout : destino?.layout, modo);
     const chaveEdicao = `${plataforma}:${semInfo ? 1 : 0}:${JSON.stringify(layout)}`;
     if (!edicoes.has(chaveEdicao)) {
       const dados = require('../dashboard/layout').formatar(layout, semInfo ? semInfoDoServidor(info) : info, conteudoParaDestino(completa, origem, plataforma), plataforma);
@@ -117,7 +117,7 @@ async function editarCopias(id, completa, origem, ponteId, info, analise, copias
     }
     const adaptador = obterPlataforma(c.plataforma);
     if (!adaptador) return 'sem-plataforma';
-    return adaptador.editarCopia(c, edicaoPara(adaptador.nome, porId.get(c.guildId)), credenciais);
+    return adaptador.editarCopia(c, edicaoPara(adaptador.nome, porId.get(c.guildId), c.webhookId ? 'webhook' : 'embed'), credenciais);
   }));
 
   const contar = (valor) => resultados.filter((x) => x.status === 'fulfilled' && x.value === valor).length;

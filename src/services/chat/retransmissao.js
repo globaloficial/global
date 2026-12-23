@@ -1,3 +1,5 @@
+const { MODO_ENVIO } = require('../../config');
+const { layoutPorModo } = require('../dashboard/layout');
 const { medir } = require('../desempenho');
 const { emojis } = require('../../util/emojis');
 const MensagemGlobal = require('../../models/MensagemGlobal');
@@ -301,7 +303,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
 
       const enviada = await adaptador.entregar(destino, {
         message,
-        ...preparoDe(adaptador.nome, Boolean(destino.ocultarInfoRecebida), destino.layout),
+        ...preparoDe(adaptador.nome, Boolean(destino.ocultarInfoRecebida), layoutPorModo(destino.layout, destino.modoEnvio || MODO_ENVIO)),
         mencao,
         origemReply,
         alvoReply,
