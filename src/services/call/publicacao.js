@@ -114,6 +114,8 @@ class Publicacao {
         else if (!this.assinatura) {
           const anteriores = new Set(Object.keys(controles).map(a => reacaoDe(a, local.plataforma)));
           anteriores.add('❓');
+          anteriores.add('⚙');
+          anteriores.add('⚙️');
           if (local.plataforma === 'stoat') {
             for (const emoji of ['⏹', '⏸', '▶', '➡']) {
               anteriores.add(emoji);

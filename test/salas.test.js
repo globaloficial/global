@@ -132,7 +132,7 @@ test('detecta o canal, avisa antes do áudio, troca painéis e preserva a sala a
   await abrirPainel({ ...f, reply: assert.fail });
   const painelF = volta.paineis.get('fluxer:222').mensagem;
   const clicar = (msgId, id) => reacao({ msgId, usuarioId: f.author.id, emoji: { id } });
-  await reacao({ msgId: painelF.id, usuarioId: f.author.id, emoji: { name: '⚙️' } });
+  await clicar(painelF.id, '1571001388731731968');
   const menu = [...f.mensagens.values()].at(-1);
   assert.equal(menu.payload.respostaA, painelF.id);
   assert.equal(menu.payload.files[0].name, 'gerenciar.png');

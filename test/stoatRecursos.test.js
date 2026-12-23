@@ -122,7 +122,7 @@ test('painel Stoat mantém os IDs ao editar e recria os controles sob a imagem a
   assert.deepEqual(reacoes, [
     ['2', '01MAF98NM6C66P3V5V7NAGEJGZ'],
     ['2', '01MAF9AX9NQ3GNJDAKZEZJG8F4'],
-    ['2', '⚙️'],
+    ['2', '01M82G464X31TGVHNWS5YW2PZW'],
     ['2', '01M82GBT86BHY5416M1ZA9YS9Q']
   ]);
   painel.tentativa = 0;
@@ -139,13 +139,12 @@ test('controles do Stoat usam IDs nas reações e dois-pontos no texto', () => {
   const { icone, reacaoDe, controles } = require('../src/services/call/painel');
   assert.equal(reacaoDe('retomar', 'stoat'), '01MAF9ABM4GCHF3STZTMA6WBBJ');
   assert.equal(reacaoDe('anterior', 'stoat'), '01MAF9DQX48GJRD2JVVGGBNGF8');
-  assert.equal(reacaoDe('gerenciar', 'stoat'), '⚙️');
+  assert.equal(reacaoDe('gerenciar', 'stoat'), '01M82G464X31TGVHNWS5YW2PZW');
   assert.equal(reacaoDe('proxima', 'stoat'), '01MAF9CPDZJBBF6B2AN36PC686');
   assert.equal(icone('volume', 'stoat'), ':01MAF99K2Q06FWFGHYJER4BFXD:');
   assert.equal(icone('musica', 'stoat'), ':01MAF9B827TR0ZJRYTATA2VEM9:');
   for (const acao of Object.keys(controles)) {
     const emoji = reacaoDe(acao, 'stoat');
-    if (acao === 'gerenciar') continue;
     assert.ok(dados.ehUlid(emoji));
     assert.equal(icone(acao, 'stoat'), ':' + emoji + ':');
   }
@@ -154,7 +153,7 @@ test('controles do Stoat usam IDs nas reações e dois-pontos no texto', () => {
 test('ao recuperar um painel pausado, substitui apenas os controles antigos do Global', async t => {
   const removidas = [], adicionadas = [];
   t.mock.method(api, 'obterMensagemApi', async (_, id) => ({
-    _id: id, reactions: { '⏹️': [eu], '▶': [eu], '➡️': [eu], '❓': [eu], '⏸': [bot], '❤️': [eu] }
+    _id: id, reactions: { '⚙️': [eu], '⏹️': [eu], '▶': [eu], '➡️': [eu], '❓': [eu], '⏸': [bot], '❤️': [eu] }
   }));
   t.mock.method(api, 'enviarArquivo', async () => 'arquivo');
   t.mock.method(api, 'editarMensagem', async () => {});
@@ -163,9 +162,10 @@ test('ao recuperar um painel pausado, substitui apenas os controles antigos do G
   const origem = { ...local, imagemId: '1', mensagemId: '2' };
   const call = { ...novaSala(dono), servidores: [{ ...local, participantes: [dono] }], status: 'Pausada', duracao: '00:01:00' };
   await new Publicacao().atualizar(call, origem);
-  assert.deepEqual(new Set(removidas), new Set(['⏹️', '▶', '➡️', '❓']));
+  assert.deepEqual(new Set(removidas), new Set(['⚙️', '⏹️', '▶', '➡️', '❓']));
   assert.ok(adicionadas.includes('01MAF9ABM4GCHF3STZTMA6WBBJ'));
   assert.equal(adicionadas.length, 4);
+  assert.equal(new Set(adicionadas).size, 4);
 });
 
 test('webhook nativo cria, edita e apaga a cópia pelo token correto', async t => {
