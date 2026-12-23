@@ -72,6 +72,7 @@ test('links de áudio externos não causam downloads de endereços arbitrários'
 
 function configurar(t, modoEnvio) {
   fluxer.canalJanela.clear();
+  require('../src/lib/cacheDestinos').invalidarDestinos();
   H.popularDestinos(4);
   const participantes = H.dados.get('Guild');
   const canais = ['fluxer', 'fluxer', 'discord', 'stoat'];
@@ -215,6 +216,18 @@ test('GIF sem informações não gera mensagem vazia no webhook', async t => {
     assert.equal(mensagens.size, 1);
     const [m] = mensagens.values();
     assert.equal((m.opcoes || m).content, gif);
+  }
+  await apagarCopiasDoGrupo(msg.id);
+});
+
+test('ocultar o servidor na origem também remove o perfil dos webhooks', async t => {
+  const { stoat, ponte } = configurar(t, 'webhook');
+  ponte.participantes[0].ocultarServidor = true;
+  const msg = H.mensagemDe({ guildIdx: 1, conteudo: 'Oi' });
+  await retransmitirMensagemGlobal(msg);
+  for (const mensagens of [fluxer.mensagens, discord.mensagens, stoat]) {
+    const [m] = mensagens.values();
+    assert.equal((m.opcoes || m).content, 'Oi');
   }
   await apagarCopiasDoGrupo(msg.id);
 });

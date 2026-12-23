@@ -171,7 +171,16 @@ function simbolo(ctx, tipo, x, y) {
   if (tipo === 'encerrar') caixa(ctx, -15, -15, 30, 30, 3, COR.azul);
   else if (tipo === 'pausar') {
     for (const dx of [-14, 4]) caixa(ctx, dx, -16, 10, 32, 2, COR.azul);
-  } else if (tipo === 'retomar' || tipo === 'gerenciar') {
+  } else if (tipo === 'gerenciar') {
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-4, -21, 8, 10);
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill('evenodd');
+  } else if (tipo === 'retomar' || tipo === 'proxima') {
     ctx.beginPath();
     ctx.moveTo(-9, -17);
     ctx.lineTo(12, 0);

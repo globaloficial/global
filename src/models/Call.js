@@ -9,7 +9,7 @@ const servidor = new Schema({
 
 const schema = new Schema({
   codigo: { type: String, required: true, unique: true },
-  inicio: Number, vaziaDesde: Number, pausada: Boolean,
+  inicio: Number, pausada: Boolean,
   dono: { id: String, guildId: String, plataforma: String, nome: String, avatarUrl: String },
   volume: { type: Number, min: 1, max: 100 },
   musica: { type: Number, min: 1, max: 100 },

@@ -132,7 +132,7 @@ test('detecta o canal, avisa antes do áudio, troca painéis e preserva a sala a
   await abrirPainel({ ...f, reply: assert.fail });
   const painelF = volta.paineis.get('fluxer:222').mensagem;
   const clicar = (msgId, id) => reacao({ msgId, usuarioId: f.author.id, emoji: { id } });
-  await clicar(painelF.id, '1584680188640231426');
+  await reacao({ msgId: painelF.id, usuarioId: f.author.id, emoji: { name: '⚙️' } });
   const menu = [...f.mensagens.values()].at(-1);
   assert.equal(menu.payload.respostaA, painelF.id);
   assert.equal(menu.payload.files[0].name, 'gerenciar.png');
@@ -170,4 +170,38 @@ test('painel apagado é reposto e o encerramento remove os controles', async () 
   assert.ok(painel.mensagem.payload.components.some(c => c.type === 1));
   await painel.atualizar({ ...call, status: 'Encerrada' }, local, true);
   assert.equal(painel.mensagem.payload.components.length, 1);
+});
+
+test('cinco minutos sem pessoas retiram só o servidor vazio e passam a sala a um humano', async t => {
+  const a = servidor('discord', '777', '71', '7');
+  const b = servidor('discord', '888', '81', '8');
+  const locais = [a, b].map(({ guildId, channel }) => ({
+    chave: 'discord:' + guildId, plataforma: 'discord', guildId, canalId: channel.id
+  }));
+  const dono = { id: '7', plataforma: 'discord', guildId: '777' };
+  const sala = sessoes.preparar({ codigo: 'TEST', dono, servidores: locais });
+  t.mock.method(Voz.prototype, 'sincronizar', () => true);
+  t.mock.method(Voz.prototype, 'configurar', () => {});
+  const gravar = t.mock.method(Call, 'replaceOne', async () => ({ matchedCount: 1 }));
+  const fechar = t.mock.method(Call, 'deleteOne', async () => ({}));
+  const cache = a.guild.voiceStates.cache;
+  const pessoa = cache.get('7');
+  cache.clear();
+  cache.set('9', { ...pessoa, id: '9', member: { user: { bot: true } } });
+  await sessoes.retirarVazios(sala, 0);
+  await sessoes.retirarVazios(sala, 299999);
+  assert.equal(gravar.mock.callCount(), 0);
+  cache.set('7', pessoa);
+  await sessoes.retirarVazios(sala, 300000);
+  cache.delete('7');
+  await sessoes.retirarVazios(sala, 301000);
+  assert.equal(sala.dados.servidores.length, 2);
+  await sessoes.retirarVazios(sala, 601000);
+  assert.deepEqual(sessoes.resumo(sala).servidores.map(s => s.guildId), ['888']);
+  assert.equal(sala.dados.dono.id, '8');
+  assert.equal(gravar.mock.callCount(), 1);
+  b.guild.voiceStates.cache.clear();
+  await sessoes.retirarVazios(sala, 602000);
+  await sessoes.retirarVazios(sala, 902000);
+  assert.equal(fechar.mock.callCount(), 1);
 });

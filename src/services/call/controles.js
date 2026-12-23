@@ -12,12 +12,12 @@ function aplicarControle(call, autor, acao, valor = '') {
   if (!local || local.mensagemId !== autor.mensagemId || !local.mensagemId) {
     throw new Error('Este painel não está mais ativo.');
   }
-  if (autor.id !== call.dono.id || autor.plataforma !== call.dono.plataforma || !autor.id) {
+  if (!autor.id || (acao !== 'proxima' && (autor.id !== call.dono.id || autor.plataforma !== call.dono.plataforma))) {
     throw new Error('Só o proprietário pode alterar a conexão.');
   }
   if (acao === 'anterior' || acao === 'proxima') {
     const { atual, paginas } = organizar(call.servidores, local.pagina);
-    const pagina = Math.max(1, Math.min(paginas, atual + (acao === 'anterior' ? -1 : 1)));
+    const pagina = acao === 'anterior' ? Math.max(1, atual - 1) : atual % paginas + 1;
     return { ...call, servidores: call.servidores.map(s => s === local ? { ...s, pagina } : s) };
   }
   switch (acao) {

@@ -19,7 +19,7 @@ function modoDoServidor(config) {
 }
 
 function infoVisivel(config) {
-  return !(config.ocultarServidor && config.ocultarPerfil);
+  return !config.ocultarServidor || (modoDoServidor(config) !== 'webhook' && !config.ocultarPerfil);
 }
 
 function emojiParaAPI(emoji) {

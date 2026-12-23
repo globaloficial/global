@@ -97,7 +97,7 @@ async function editarCopias(id, completa, origem, ponteId, info, analise, copias
 
   const edicoes = new Map();
   const edicaoPara = (plataforma, destino, modo) => {
-    const semInfo = modo === 'webhook' && destino?.ocultarInfoRecebida;
+    const semInfo = modo === 'webhook' && (info.ocultarInfoWebhook || destino?.ocultarInfoRecebida);
     const layout = require('../dashboard/layout').layoutPorModo(ehPonte ? ponteAtual?.layout : destino?.layout, modo);
     const chaveEdicao = `${plataforma}:${semInfo ? 1 : 0}:${JSON.stringify(layout)}`;
     if (!edicoes.has(chaveEdicao)) {

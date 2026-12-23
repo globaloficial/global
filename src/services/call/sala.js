@@ -39,7 +39,7 @@ function participantes(sala, falando, listar = presentes) {
 function novaSala(dono) {
   return {
     codigo: codigoNovo(), inicio: Date.now(), dono, volume: 75, musica: 40,
-    botsAtivos: true, pausada: false, bloqueados: [], servidores: [], vaziaDesde: null
+    botsAtivos: true, pausada: false, bloqueados: [], servidores: []
   };
 }
 

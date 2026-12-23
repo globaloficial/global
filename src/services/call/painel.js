@@ -3,7 +3,7 @@ const { IDS, emojiDoStoat } = require('../../plataformas/stoat/emojis');
 const { FLAG_COMPONENTES_V2, separador } = require('../../plataformas/discord/componentes');
 
 const controles = {
-  gerenciar: { nome: 'arrowrightsfill', discord: '1584679218275418162', fluxer: '1584680188640231426' },
+  gerenciar: { nome: '⚙️', discord: undefined, fluxer: '⚙' },
   ajuda: { nome: 'information2fill', discord: EMOJIS.information2fill[1], fluxer: '1562606683371339784' },
   volume:   { nome: 'volumeupfill',    discord: '1584679223875084328', fluxer: '1584680188640231428' },
   musica:   { nome: 'music2fill',      discord: '1584679212198002738', fluxer: '1584680188640231432' },
@@ -51,21 +51,26 @@ function atividade(servidores) {
 }
 
 const rotulos = {
-  encerrar: 'Encerrar', pausar: 'Pausar', retomar: 'Retomar', gerenciar: 'Gerenciar', ajuda: 'Ajuda'
+  encerrar: 'Encerrar', pausar: 'Pausar', retomar: 'Retomar', gerenciar: 'Gerenciar', ajuda: 'Ajuda', proxima: 'Próxima página'
 };
 
-function acoes(status) {
-  return status === 'Encerrada' ? [] : ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda'];
+function acoes(status, paginas = 1) {
+  if (status === 'Encerrada') return [];
+  const lista = ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda'];
+  if (paginas > 1) lista.push('proxima');
+  return lista;
 }
 
 function icone(acao, plataforma) {
   const c = controles[acao];
+  if (!c.discord) return c.nome;
   if (plataforma === 'stoat') return emojiDoStoat(c.nome);
   return '<:' + c.nome + ':' + c[plataforma] + '>';
 }
 
 function reacaoDe(acao, plataforma = 'fluxer') {
   const c = controles[acao];
+  if (!c.discord) return c.nome;
   if (plataforma === 'stoat') return IDS[c.nome];
   return c.nome + ':' + c.fluxer;
 }
@@ -85,11 +90,11 @@ function fala(call) {
 }
 
 function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
-  const botoes = acoes(call.status).map(acao => {
+  const botoes = acoes(call.status, pagina.paginas).map(acao => {
     const { nome, discord } = controles[acao];
     return {
       type: 2, style: 2, custom_id: `call:${call.codigo}:${acao}`,
-      emoji: { name: nome, id: discord },
+      emoji: discord ? { name: nome, id: discord } : { name: nome },
       label: rotulos[acao], disabled: !!call.leitura
     };
   });
@@ -101,7 +106,7 @@ function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
 }
 
 function painelFluxer(call, pagina, data) {
-  const reacoes = acoes(call.status).map(acao => ({ acao, emoji: reacaoDe(acao) }));
+  const reacoes = acoes(call.status, pagina.paginas).map(acao => ({ acao, emoji: reacaoDe(acao) }));
   const content = fala(call) + (call.leitura ? '\n-# Somente leitura' : '');
   return {
     imagem: { content: cabecalho(call), allowedMentions: { parse: [] }, files: [{ name: 'call.png', data }] },

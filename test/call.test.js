@@ -122,12 +122,14 @@ test('os controles de sala e de voz usam os emojis da plataforma em chamadas ati
     call.status = status;
     const botoes = painelDiscord(call, pagina, null).components.at(-1).components;
     const { reacoes } = painelFluxer(call, pagina, null);
-    assert.deepEqual(reacoes.map(r => r.acao), ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda']);
+    assert.deepEqual(reacoes.map(r => r.acao), ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda', 'proxima']);
     assert.deepEqual(botoes.map(b => b.custom_id.split(':')[2]), reacoes.map(r => r.acao));
     assert.deepEqual(botoes[3].emoji, { name: 'information2fill', id: '1571357856509333524' });
     assert.equal(reacoes[3].emoji, 'information2fill:1562606683371339784');
-    assert.equal(botoes[2].emoji.id, '1584679218275418162');
-    assert.equal(reacoes[2].emoji, 'arrowrightsfill:1584680188640231426');
+    assert.deepEqual(botoes[2].emoji, { name: '⚙️' });
+    assert.equal(reacoes[2].emoji, '⚙️');
+    assert.equal(botoes[4].emoji.id, '1584679218275418162');
+    assert.equal(reacoes[4].emoji, 'arrowrightsfill:1584680188640231426');
   }
 });
 
@@ -148,4 +150,17 @@ test('Discord mostra subcomandos de voz e pede código só para entrar', () => {
     comandos.clear();
     for (const [name, cmd] of originais) comandos.set(name, cmd);
   }
+});
+
+test('a seta percorre só as páginas do servidor local e volta à primeira', () => {
+  const call = conexao([1, 1, 1]);
+  const pessoa = { id: '2', plataforma: 'fluxer', guildId: 'g1', mensagemId: 'm1' };
+  Object.assign(call.servidores[0], { guildId: 'g1', mensagemId: 'm1' });
+  const segunda = aplicarControle(call, pessoa, 'proxima');
+  assert.equal(segunda.servidores[0].pagina, 2);
+  assert.equal(segunda.servidores[1].pagina, undefined);
+  assert.equal(aplicarControle(segunda, pessoa, 'proxima').servidores[0].pagina, 1);
+  assert.throws(() => aplicarControle(segunda, pessoa, 'pausar'), /proprietário/);
+  const unica = conexao([2, 2]);
+  assert.equal(painelFluxer(unica, organizar(unica.servidores), null).reacoes.length, 4);
 });

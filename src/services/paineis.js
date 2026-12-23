@@ -51,7 +51,7 @@ function modoDoServidor(config) {
 }
 
 function infoVisivel(config) {
-  return !(config.ocultarServidor && config.ocultarPerfil);
+  return !config.ocultarServidor || (modoDoServidor(config) !== 'webhook' && !config.ocultarPerfil);
 }
 
 function chave(ligado) {
@@ -72,7 +72,7 @@ function embedConfig(config = {}, plataforma = 'fluxer') {
   const icone = webhook
     ? 'Desativado automaticamente *(incompatibilidade por Webhooks, altere para o modo Embed para habilitar)*'
     : `${config.mostrarIcone ? 'Ativado' : 'Desativado'} *(aparece no rodapé das mensagens em embed)*`;
-  const informacoes = `${infoVisivel(config) ? 'Ativado' : 'Desativado'} *(mostra informações como nome do servidor, link para ver o perfil do usuário e entre outras informações, aparece sempre abaixo de cada mensagem)*`;
+  const informacoes = `${infoVisivel(config) ? 'Ativado' : 'Desativado'} *(ao ocultar o servidor, as embeds mostram “Recurso indisponível” e os webhooks ficam sem nome e sem link de perfil)*`;
 
   const principal = new EmbedBuilder()
     .setColor(COR)
