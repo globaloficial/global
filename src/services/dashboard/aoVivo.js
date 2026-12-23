@@ -83,7 +83,7 @@ async function moderar(usuario, id, acao, corpo) {
       para: { mensagem: id, autor: origem.autorId, motivo }
     });
     if (acao === 'banir') {
-      await require('./equipe').bloquear(usuario, { tipo: 'usuario', id: origem.autorId, motivo });
+      await require('./equipe').bloquear(usuario, { tipo: 'usuario', id: origem.autorId, motivo }, m);
       return { resultado: 'Usuário bloqueado no Global.' };
     }
     const msg = await obterPlataforma(m.plataforma).buscarMensagem(origem.canalId, id);

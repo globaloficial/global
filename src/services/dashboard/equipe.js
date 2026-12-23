@@ -3,12 +3,14 @@ const Bloqueio = require('../../models/Bloqueio');
 const User = require('../../models/User');
 const AlteracaoPainel = require('../../models/AlteracaoPainel');
 const { DONO_ID, SUPORTE_GUILD_ID } = require('../../config');
-const { ehIdDeEntidade } = require('../../util/ids');
+const { ehIdDeEntidade, ehUlid } = require('../../util/ids');
 const { log } = require('../../util/logger');
 const { recarregarPalavras, totalEntradas } = require('../filtros/palavras');
 const { normalizarTexto } = require('../filtros/normalizacao');
 const { ErroPainel } = require('./erros');
 const servidores = require('./servidores');
+const redes = require('../../plataformas');
+const { avatarDoUsuario } = require('./avatar');
 
 const ACOES_FILTRO = {
   add: { tipo: 'proibida', inserir: true },
@@ -81,11 +83,34 @@ async function listarBloqueios(usuario) {
   return lista.map((b) => ({ tipo: b.tipo, id: b.id, motivo: b.motivo, por: b.por, criadoEm: b.criadoEm }));
 }
 
+async function perfilBloqueado(usuario, id) {
+  exigirEquipe(usuario);
+  if (!ehIdDeEntidade(id)) throw new ErroPainel(400, 'ID inválido');
+  const registro = await Bloqueio.findOne({ tipo: 'usuario', id }).lean();
+  if (!registro) throw new ErroPainel(404, 'Bloqueio não encontrado');
+  const plataformas = registro.plataforma ? [registro.plataforma] : ehUlid(id) ? ['stoat'] : ['fluxer', 'discord'];
+  for (const plataforma of plataformas) {
+    try {
+      const pessoa = await redes.obterPlataforma(plataforma)?.buscarUsuario(id);
+      if (!pessoa || String(pessoa.id) !== id) continue;
+      return {
+        id, plataforma,
+        nome: pessoa.globalName || pessoa.displayName || pessoa.nome || pessoa.username,
+        username: pessoa.username,
+        avatar: avatarDoUsuario(plataforma, pessoa)
+      };
+    } catch {
+      continue;
+    }
+  }
+  return { id, plataforma: registro.plataforma, ...registro.perfil };
+}
+
 function ehDono(usuario) {
   return usuario.id === DONO_ID;
 }
 
-async function bloquear(usuario, corpo) {
+async function bloquear(usuario, corpo, mensagem = null) {
   exigirEquipe(usuario);
 
   const tipo = corpo.tipo;
@@ -105,7 +130,12 @@ async function bloquear(usuario, corpo) {
 
   await Bloqueio.findOneAndUpdate(
     { tipo, id },
-    { motivo, por: usuario.id, criadoEm: Date.now() },
+    {
+      motivo, por: usuario.id, criadoEm: Date.now(),
+      ...(mensagem && { plataforma: mensagem.plataforma, perfil: {
+        nome: mensagem.usuario.nome, username: mensagem.usuario.username, avatar: mensagem.usuario.avatar
+      } })
+    },
     { upsert: true }
   );
   await registrar(usuario, `bloqueio:${tipo}`, id);
@@ -134,6 +164,7 @@ module.exports = {
   listarFiltro,
   alterarFiltro,
   listarBloqueios,
+  perfilBloqueado,
   bloquear,
   desbloquear
 };

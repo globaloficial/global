@@ -152,7 +152,7 @@ async function entregar(destino, entrega) {
   const { ids, links } = await subirAnexos(embed ? partesEmbed(anexos) : anexos, emojis);
   const extras = ids.splice(embed ? 0 : MAX_ANEXOS);
   const linksExtras = embed ? links.filter(l => /^https?:/.test(l)) : [];
-  const separarRodape = !embed && anexos.gifSo;
+  const separarRodape = !embed && (anexos.gifSo || anexos.gifs?.length > 0);
   const webhook = separarGif(preparo.message || {}, preparo.conteudo, anexos, rodapeDe(preparo.info));
   const conteudo = embed
     ? descricaoEmbed(preparo.message || {}, preparo.conteudo)
@@ -179,9 +179,12 @@ async function entregar(destino, entrega) {
 
   const anexosExtras = [];
   try {
-    let texto = linksExtras.join('\n');
-    if (separarRodape && variacao.mascara) texto = webhook.rodape;
-    while (extras.length || texto) {
+    const textos = [linksExtras.join('\n')];
+    if (extras.length > MAX_ANEXOS) textos.length = Math.ceil(extras.length / MAX_ANEXOS);
+    textos.push(...(embed ? anexos.gifsEmbed || [] : webhook.gifs));
+    if (separarRodape && variacao.mascara && webhook.rodape) textos.push(webhook.rodape);
+    for (const texto of textos) {
+      if (!texto && !extras.length) continue;
       const corpo = {
         ...(texto && { content: texto }),
         ...(extras.length && { attachments: extras.splice(0, MAX_ANEXOS) }),
@@ -189,7 +192,6 @@ async function entregar(destino, entrega) {
       };
       const parte = await api.enviarMensagem(destino.canalId, corpo);
       anexosExtras.push(parte._id);
-      texto = '';
     }
   } catch (e) {
     await Promise.allSettled(anexosExtras.map(id => api.apagarMensagem(destino.canalId, id)));

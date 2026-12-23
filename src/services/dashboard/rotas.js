@@ -144,6 +144,9 @@ async function rotaDaEquipe(req, res, usuario, partes, corpo, url) {
   if (recurso === 'filtro' && req.method === 'POST') {
     return json(res, 200, await equipe.alterarFiltro(usuario, corpo));
   }
+  if (recurso === 'bloqueios' && tipo === 'usuario' && id && req.method === 'GET') {
+    return json(res, 200, await equipe.perfilBloqueado(usuario, id));
+  }
   if (recurso === 'bloqueios' && !tipo && req.method === 'GET') {
     return json(res, 200, { bloqueios: await equipe.listarBloqueios(usuario) });
   }

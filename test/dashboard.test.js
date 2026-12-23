@@ -592,3 +592,20 @@ test('fotos de contas vinculadas e de perfis sem avatar explícito', async t => 
   assert.equal(avatarDoUsuario('fluxer', { ...pessoa, avatar: 'ab12' }), 'https://fluxerusercontent.com/avatars/' + pessoa.id + '/ab12.png?size=128');
   assert.equal(avatarDoUsuario('discord', { avatar: 'javascript:teste' }), null);
 });
+
+test('somente a equipe consulta pessoas bloqueadas e mantém o perfil se a rede cair', async t => {
+  const { perfilBloqueado } = require('../src/services/dashboard/equipe');
+  const redes = require('../src/plataformas');
+  const id = '1000000000000000123';
+  const equipe = { equipe: true };
+  await assert.rejects(perfilBloqueado({}, id), /restrita/);
+  await assert.rejects(perfilBloqueado(equipe, id), /não encontrado/);
+  const bloqueio = { tipo: 'usuario', id };
+  H.dados.get('Bloqueio').push(bloqueio);
+  t.mock.method(redes, 'obterPlataforma', rede => ({
+    buscarUsuario: async () => rede === 'discord' ? { id, globalName: 'Lia', username: 'lia', avatar: 'https://cdn.exemplo/lia.png' } : null
+  }));
+  assert.deepEqual(await perfilBloqueado(equipe, id), { id, plataforma: 'discord', nome: 'Lia', username: 'lia', avatar: 'https://cdn.exemplo/lia.png' });
+  Object.assign(bloqueio, { plataforma: 'fluxer', perfil: { nome: 'Lia', username: 'lia' } });
+  assert.equal((await perfilBloqueado(equipe, id)).nome, 'Lia');
+});

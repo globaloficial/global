@@ -4,6 +4,8 @@ const { invalidarDestinos } = require('../lib/cacheDestinos');
 const bloqueioSchema = new Schema({
   tipo: { type: String, enum: ['usuario', 'servidor'], required: true },
   id: { type: String, required: true },
+  plataforma: { type: String, enum: ['discord', 'fluxer', 'stoat'] },
+  perfil: { nome: String, username: String, avatar: String },
   motivo: { type: String, default: null },
   por: { type: String, default: null },
   criadoEm: { type: Number, default: () => Date.now() }

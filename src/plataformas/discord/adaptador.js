@@ -46,11 +46,13 @@ function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotu
   const emojisExtras = async () => {
     const anexos = await obterAnexos();
     const emojis = opcoes.rotulo && anexos.emojis && !anexos.emojis.somente ? anexos.emojis : null;
+    const partes = separarGif(message, conteudo, anexos, montarRodape(info));
     return {
-      gifSo: anexos.gifSo,
+      gifs: partes.gifs,
+      gifSo: partes.principalGif || anexos.gifSo,
       antes: emojis ? emojis.antes : [],
       depois: emojis ? emojis.depois : [],
-      rodape: rodapeSeparado(anexos, opcoes) ? separarGif(message, conteudo, anexos, montarRodape(info)).rodape : ''
+      rodape: rodapeSeparado(anexos, opcoes) ? partes.rodape : ''
     };
   };
 
@@ -147,14 +149,14 @@ function conteudoWebhookDoDestino(base, alvoReply, destino, previa, origemReply,
   return limitar(`${prefixoReply}${base.content}`, LIMITE_CONTEUDO);
 }
 
-async function enviarExtra(destino, base, arquivos, rodape = '') {
+async function enviarExtra(destino, base, arquivos, rodape = '', gif = false) {
   if (arquivos.length === 0 && !rodape) return;
   try {
     const extra = await executarWebhook(destino, {
       username: base.username,
       avatarURL: base.avatarURL,
       files: arquivos.map((a) => ({ name: a.name, attachment: a.data })),
-      ...(rodape ? { content: rodape, flags: FLAG_SEM_EMBEDS } : {}),
+      ...(rodape ? { content: rodape, ...(!gif && { flags: FLAG_SEM_EMBEDS }) } : {}),
       allowedMentions: { parse: [] }
     });
     return extra?.mensagem?.id;
@@ -180,8 +182,10 @@ async function entregarPorWebhook(destino, entrega) {
   if (!enviada) return null;
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
   const depois = await enviarExtra(destino, base, extras.depois);
+  const gifs = [];
+  for (const gif of extras.gifs || []) gifs.push(await enviarExtra(destino, base, [], gif, true));
   const rodape = await enviarExtra(destino, base, [], extras.rodape);
-  const anexosExtras = [antes, depois, rodape].filter(Boolean).map(String);
+  const anexosExtras = [antes, depois, ...gifs, rodape].filter(Boolean).map(String);
   return {
     guildId: destino.guildId,
     canalId: destino.canalId,
@@ -237,7 +241,7 @@ async function entregarPorEmbed(destino, entrega) {
     return discordClient.rest.post(Routes.channelMessages(String(destino.canalId)), {
       body, files: arquivos.map(({ name, data, contentType }) => ({ name, data, contentType }))
     });
-  }, () => discordClient.rest.delete(Routes.channelMessage(String(destino.canalId), enviada.id)));
+  }, id => discordClient.rest.delete(Routes.channelMessage(String(destino.canalId), id || enviada.id)));
   return { guildId: destino.guildId, canalId: destino.canalId, msgId: enviada.id, comReply, ...complemento };
 }
 

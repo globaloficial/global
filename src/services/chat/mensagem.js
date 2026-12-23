@@ -126,7 +126,7 @@ function montarRodape(info) {
 
 function rodapeSeparado(anexos, opcoes = {}) {
   const emojis = anexos && anexos.emojis;
-  return Boolean(anexos?.gifSo || opcoes.rotulo && emojis && !emojis.somente && emojis.depois.length > 0);
+  return Boolean(anexos?.gifs?.length || anexos?.gifSo || opcoes.rotulo && emojis && !emojis.somente && emojis.depois.length > 0);
 }
 
 function montarConteudoWebhook(message, info, links = [], opcoes = {}) {
@@ -147,10 +147,6 @@ function montarPayloadWebhook(message, info, anexos = { arquivos: [], links: [],
     }),
     allowedMentions: { parse: [] }
   };
-  if (anexos.imagemGif) {
-    payload.content = payload.content.replace(anexos.imagemGif, '').trim();
-    payload.embeds = [{ image: { url: anexos.imagemGif } }];
-  }
   if (info.avatarUrl) payload.avatarUrl = info.avatarUrl;
   const emojis = opcoes.rotulo && anexos.emojis && anexos.emojis.somente ? anexos.emojis.antes : [];
   const arquivos = [...anexos.arquivos, ...emojis];
