@@ -31,7 +31,8 @@ module.exports = {
 
     await aguardarRegistro(ref);
     const alvo = await MensagemGlobal.findOne({
-      msgId: String(ref), plataforma, guildId: String(message.guildId || message.guild?.id), canalId: String(message.channel.id)
+      $or: [{ msgId: String(ref) }, { anexosExtras: String(ref) }],
+      plataforma, guildId: String(message.guildId || message.guild?.id), canalId: String(message.channel.id)
     }).lean();
     if (!acessoGlobal && (!alvo || !await donoDaPonte(message, alvo))) return;
     if (!alvo) return message.reply(erro('Mensagem não encontrada.', 'Responda a uma mensagem recente do Global neste canal.'));

@@ -1,3 +1,5 @@
+const { Routes } = require('@fluxerjs/core');
+const { separarGif, enviarComplemento, apagarPartes } = require('../services/chat/anexos');
 const { reagir: reagirEnquete } = require('../services/controlePainel');
 const { client } = require('../lib/client');
 const { MODO_ENVIO } = require('../config');
@@ -45,13 +47,14 @@ function criarPreparo({ message, info, obterAnexos, conteudo, rotulo }) {
     const anexos = await obterAnexos();
     const emojis = rotulo && anexos.emojis && !anexos.emojis.somente ? anexos.emojis : null;
     return {
+      gifSo: anexos.gifSo,
       antes: emojis ? emojis.antes : [],
       depois: emojis ? emojis.depois : [],
-      rodape: rodapeSeparado(anexos, opcoes) ? montarRodape(info) : ''
+      rodape: rodapeSeparado(anexos, opcoes) ? separarGif(message, conteudo, anexos, montarRodape(info)).rodape : ''
     };
   };
 
-  return { embed, payloadWebhook, emojisExtras, conteudo };
+  return { embed, payloadWebhook, emojisExtras, conteudo, obterAnexos };
 }
 
 async function entregarPorEmbed(destino, entrega) {
@@ -84,21 +87,29 @@ async function entregarPorEmbed(destino, entrega) {
   }
   if (!enviada) enviada = await client.channels.send(destino.canalId, { ...payload, ...extraMencao });
 
-  return { guildId: destino.guildId, canalId: destino.canalId, msgId: enviada.id, comReply };
+  const complemento = await enviarComplemento(preparo.obterAnexos, (arquivos, texto) => {
+    marcarEnvio(destino.canalId);
+    return client.channels.send(destino.canalId, {
+      ...(texto ? { content: texto } : {}), ...(arquivos.length ? { files: arquivos } : {}),
+      allowedMentions: { parse: [] }
+    });
+  }, () => client.rest.delete(Routes.channelMessage(String(destino.canalId), enviada.id)));
+  return { guildId: destino.guildId, canalId: destino.canalId, msgId: enviada.id, comReply, ...complemento };
 }
 
-async function enviarEmojisSolto(destino, base, arquivos, rodape = '') {
+async function enviarExtra(destino, base, arquivos, rodape = '') {
   if (arquivos.length === 0 && !rodape) return;
   try {
-    await enviarPorWebhook(destino, {
+    const extra = await enviarPorWebhook(destino, {
       username: base.username,
       ...(base.avatarUrl ? { avatarUrl: base.avatarUrl } : {}),
       ...(arquivos.length > 0 ? { files: arquivos } : {}),
       ...(rodape ? { content: rodape } : {}),
       allowedMentions: { parse: [] }
     }, null);
+    return extra?.mensagem?.id;
   } catch (e) {
-    log.warn('GLOBAL', `Falha ao enviar emojis no servidor ${destino.guildId}: ${errMsg(e)}`);
+    log.warn('GLOBAL', `Falha ao enviar complemento no servidor ${destino.guildId}: ${errMsg(e)}`);
   }
 }
 
@@ -107,17 +118,19 @@ async function entregarPorWebhookFluxer(destino, entrega) {
 
   const base = await preparo.payloadWebhook();
   const extras = await preparo.emojisExtras();
-  await enviarEmojisSolto(destino, base, extras.antes);
+  const antes = await enviarExtra(destino, base, extras.antes);
   const enviada = await enviarPorWebhook(destino, payloadWebhookDoDestino(base, mencao, origemReply), alvoReply);
   if (!enviada) throw new ErroSemWebhook(destino);
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
-  await enviarEmojisSolto(destino, base, extras.depois);
-  await enviarEmojisSolto(destino, base, [], extras.rodape);
+  const depois = await enviarExtra(destino, base, extras.depois);
+  const rodape = await enviarExtra(destino, base, [], extras.rodape);
+  const anexosExtras = [antes, depois, rodape].filter(Boolean).map(String);
 
   return {
     guildId: destino.guildId,
     canalId: destino.canalId,
     msgId: enviada.mensagem.id,
+    ...(anexosExtras.length ? { anexosExtras } : {}),
     comReply: enviada.comReply,
     webhookId: enviada.webhookId
   };
@@ -143,7 +156,7 @@ async function editarCopia(copia, edicao, credenciais) {
 }
 
 function apagarCopia(copia, credenciais) {
-  return apagarCopiaNoTransporte(copia, credenciais);
+  return apagarPartes(copia, parte => apagarCopiaNoTransporte(parte, credenciais));
 }
 
 async function buscarMensagem(canalId, msgId) {

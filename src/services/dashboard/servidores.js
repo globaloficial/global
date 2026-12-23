@@ -168,11 +168,11 @@ async function montarAlteracoes(usuario, plataforma, guild, atual, corpo) {
   }
 
   if ('cor' in corpo) {
-    if (!usuario.equipe) throw new ErroPainel(403, 'Só a equipe altera a cor do servidor');
+    if (!usuario.administrador) throw new ErroPainel(403, 'Só os administradores do Global podem alterar a cor.');
     if (corpo.cor === null) {
       novo.cor = null;
     } else {
-      const m = COR_HEX.exec(String(corpo.cor));
+      const m = typeof corpo.cor === 'string' && COR_HEX.exec(corpo.cor);
       if (!m) throw new ErroPainel(400, 'Use uma cor no formato #RRGGBB');
       novo.cor = parseInt(m[1], 16);
     }

@@ -14,6 +14,7 @@ const mensagemGlobalSchema = new Schema({
   criadoEm: { type: Number, required: true, default: () => Date.now() }
 });
 
+mensagemGlobalSchema.index({ anexosExtras: 1 }, { sparse: true });
 mensagemGlobalSchema.index({ grupoId: 1, guildId: 1 });
 mensagemGlobalSchema.index({ criadoEm: 1 });
 mensagemGlobalSchema.index({ autorId: 1, criadoEm: 1 });

@@ -1,5 +1,7 @@
+const { descricaoEmbed, nomeServidor: limparServidor } = require('../../services/chat/midia');
+const { separarGif, textoWebhook, partesEmbed } = require('../../services/chat/anexos');
 const { reagir: reagirEnquete } = require('../../services/controlePainel');
-const { nomeAutor } = require('../../services/dashboard/layout');
+const { nomeAutor, tituloEmbed } = require('../../services/dashboard/layout');
 const { MODO_ENVIO } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
 const { ehRateLimit, marcarEnvio } = require('../../util/ratelimit');
@@ -22,7 +24,8 @@ function escaparItalico(texto) {
 
 function rodapeDe(info) {
   const partes = [];
-  if (!info.ocultarServidor) partes.push(escaparItalico(info.nomeServidor));
+  const servidor = limparServidor(info.nomeServidor);
+  if (!info.ocultarServidor && servidor) partes.push(escaparItalico(servidor));
   if (!info.ocultarPerfil && info.perfilUrl) partes.push(`[Ver perfil](<${info.perfilUrl}>)`);
   return partes.length ? `*${partes.join(' · ')}*` : '';
 }
@@ -41,8 +44,8 @@ function textoComRodape(info, conteudo, links, extras = []) {
 }
 
 function embedDe(info, conteudo, links, rotulo, extras = []) {
-  const titulo = nomeAutor({ ...info, rotuloOrigem: info.rotuloOrigem || rotulo }, TITULO_EMBED_MAX);
-  const rodape = info.ocultarServidor ? '' : `*${escaparItalico(info.nomeServidor)}*`;
+  const titulo = tituloEmbed({ ...info, rotuloOrigem: info.rotuloOrigem || rotulo }, TITULO_EMBED_MAX);
+  const rodape = info.ocultarServidor ? '' : `*${escaparItalico(limparServidor(info.nomeServidor))}*`;
   const descricao = [...extras, conteudo || '', ...links, rodape].filter(Boolean).join('\n');
   const embed = { title: limitar(titulo, TITULO_EMBED_MAX) };
   if (descricao) embed.description = limitar(descricao, CONTEUDO_MAX);
@@ -69,6 +72,7 @@ async function subirAnexos(anexos, emojis) {
         ids.push(await api.enviarArquivo(dados, emoji ? base + '.png' : nome));
       } catch (e) {
         if (emoji) links.push(':' + base + ':');
+        else if (arquivo.url) links.push(arquivo.url);
         log.warn('STOAT', 'Não consegui enviar o anexo ' + nome + ': ' + errMsg(e));
       }
     }
@@ -82,7 +86,7 @@ async function subirAnexos(anexos, emojis) {
   return { ids, links };
 }
 
-function variacoes({ modo, info, conteudo, rotulo, links, ids, mencao, alvoReply, previaReply, nomeReply }) {
+function variacoes({ modo, info, conteudo, rotulo, links, ids, separarRodape, mencao, alvoReply, previaReply, nomeReply }) {
   const lista = [];
   const comAnexos = (corpo) => (ids.length ? { ...corpo, attachments: ids } : corpo);
   const replies = alvoReply ? [{ id: alvoReply.msgId, mention: false }] : null;
@@ -92,7 +96,7 @@ function variacoes({ modo, info, conteudo, rotulo, links, ids, mencao, alvoReply
   const extrasCitado = [...cabecalhoMencao, ...(citar ? [citar] : [])];
 
   const corpoMascara = (extras, comResposta) => comAnexos({
-    content: textoComRodape(info, conteudo, links, extras),
+    content: textoComRodape(separarRodape ? { ...info, ocultarPerfil: true, ocultarServidor: true } : info, conteudo, links, extras),
     masquerade: { name: nomeAutor({ ...info, rotuloOrigem: info.rotuloOrigem || rotulo }, NOME_MASCARA_MAX), ...(info.avatarUrl ? { avatar: info.avatarUrl } : {}) },
     ...(comResposta && replies ? { replies } : {})
   });
@@ -144,14 +148,22 @@ async function entregar(destino, entrega) {
 
   const anexos = await preparo.anexos();
   const emojis = preparo.rotulo && anexos.emojis;
-  const { ids, links } = await subirAnexos(anexos, emojis);
-  const extras = ids.splice(MAX_ANEXOS);
+  const embed = modo === 'embed';
+  const { ids, links } = await subirAnexos(embed ? partesEmbed(anexos) : anexos, emojis);
+  const extras = ids.splice(embed ? 0 : MAX_ANEXOS);
+  const linksExtras = embed ? links.filter(l => /^https?:/.test(l)) : [];
+  const separarRodape = !embed && anexos.gifSo;
+  const webhook = separarGif(preparo.message || {}, preparo.conteudo, anexos, rodapeDe(preparo.info));
+  const conteudo = embed
+    ? descricaoEmbed(preparo.message || {}, preparo.conteudo)
+    : textoWebhook(webhook.conteudo, anexos);
   const lista = variacoes({
     modo,
     info: preparo.info,
-    conteudo: preparo.conteudo,
+    conteudo,
+    separarRodape,
     rotulo: preparo.rotulo,
-    links,
+    links: links.filter(l => !linksExtras.includes(l)),
     ids,
     mencao,
     alvoReply,
@@ -167,11 +179,17 @@ async function entregar(destino, entrega) {
 
   const anexosExtras = [];
   try {
-    while (extras.length) {
-      const parte = await api.enviarMensagem(destino.canalId, {
-        replies: [{ id: enviada._id, mention: false }], attachments: extras.splice(0, MAX_ANEXOS)
-      });
+    let texto = linksExtras.join('\n');
+    if (separarRodape && variacao.mascara) texto = webhook.rodape;
+    while (extras.length || texto) {
+      const corpo = {
+        ...(texto && { content: texto }),
+        ...(extras.length && { attachments: extras.splice(0, MAX_ANEXOS) }),
+        ...(!nativo && variacao.mascara && { masquerade: variacao.corpo.masquerade })
+      };
+      const parte = await api.enviarMensagem(destino.canalId, corpo);
       anexosExtras.push(parte._id);
+      texto = '';
     }
   } catch (e) {
     await Promise.allSettled(anexosExtras.map(id => api.apagarMensagem(destino.canalId, id)));
@@ -193,7 +211,7 @@ function montarEdicao(message, info, opcoes = {}) {
   const conteudo = opcoes.conteudo === undefined ? message.content : opcoes.conteudo;
   return {
     corpoTexto: textoComRodape(info, conteudo, []),
-    embeds: [embedDe(info, conteudo, [], opcoes.rotulo)]
+    embeds: [embedDe(info, descricaoEmbed(message, conteudo), [], opcoes.rotulo)]
   };
 }
 

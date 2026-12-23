@@ -1,3 +1,5 @@
+const { MODO_ENVIO } = require('../../config');
+const { layoutPorModo } = require('../dashboard/layout');
 const { medir } = require('../desempenho');
 const { emojis } = require('../../util/emojis');
 const MensagemGlobal = require('../../models/MensagemGlobal');
@@ -253,7 +255,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
   let origemReply = null;
   const copiasDoRespondido = new Map();
   if (refId) {
-    const r = await MensagemGlobal.findOne({ msgId: String(refId) }).select('grupoId').lean();
+    const r = await MensagemGlobal.findOne({ $or: [{ msgId: String(refId) }, { anexosExtras: String(refId) }] }).select('grupoId').lean();
     if (r) {
       grupoRespondido = r.grupoId;
       const linhasDoGrupo = await MensagemGlobal.find({ grupoId: grupoRespondido }).lean();
@@ -279,7 +281,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
     : permitidos;
   const grupoId = String(message.id);
   retransmissoesEmAndamento.set(grupoId, estado);
-  if (!staff) {
+  if (!staff && !ponte) {
     moderarMidia(message, estado).catch(e => log.error('NSFW', `Erro ao moderar mensagem ${grupoId}`, e));
   }
 
@@ -301,7 +303,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
 
       const enviada = await adaptador.entregar(destino, {
         message,
-        ...preparoDe(adaptador.nome, Boolean(destino.ocultarInfoRecebida), destino.layout),
+        ...preparoDe(adaptador.nome, Boolean(destino.ocultarInfoRecebida), layoutPorModo(destino.layout, destino.modoEnvio || MODO_ENVIO)),
         mencao,
         origemReply,
         alvoReply,
@@ -309,6 +311,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
         nomeReply
       });
       if (enviada?.msgId) acompanhar(enviada.msgId);
+      for (const id of enviada?.anexosExtras || []) acompanhar(id);
       return enviada;
     });
   });

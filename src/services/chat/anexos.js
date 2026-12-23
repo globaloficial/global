@@ -1,3 +1,4 @@
+const { nomeArquivo, tipoArquivo, linksDeMidia, gifDireto } = require('./midia');
 const { ANEXO_LIMITE_BYTES, ANEXO_TOTAL_BYTES, ANEXO_MAX_ARQUIVOS, ANEXO_TIMEOUT_MS } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
 const { emojisDasPontas, removerDoTexto } = require('../../util/emojisMensagem');
@@ -41,10 +42,12 @@ function urlDoEmoji(plataforma, id, animado) {
 
 function coletarItens(message) {
   const anexos = listar(message.attachments)
-    .filter((a) => a && a.url)
+    .filter(a => a && (a.url || a.proxyURL || a.proxyUrl))
     .map((a, i) => ({
-      url: String(a.url),
-      nome: a.filename || a.title || nomeDaUrl(a.url) || `anexo-${i + 1}`,
+      url: String(a.url || a.proxyURL || a.proxyUrl),
+      proxy: a.proxyURL || a.proxyUrl,
+      direto: null,
+      nome: nomeArquivo(a, nomeDaUrl(a.url) || `anexo-${i + 1}`),
       tamanho: Number.isFinite(a.size) ? a.size : null
     }));
 
@@ -52,6 +55,7 @@ function coletarItens(message) {
     .filter((s) => s && s.url && !/\.json(\?|$)/i.test(s.url))
     .map((s, i) => ({
       url: urlDaFigurinha(s.url),
+      direto: null, proxy: null,
       nome: nomeDaUrl(s.url) || `${s.name || 'figurinha'}-${i + 1}.png`,
       tamanho: null
     }));
@@ -59,18 +63,28 @@ function coletarItens(message) {
   return [...anexos, ...figurinhas];
 }
 
-async function baixar(url) {
+async function baixar(url, direto = false) {
   try {
-    const resposta = await fetch(url, { signal: AbortSignal.timeout(ANEXO_TIMEOUT_MS) });
+    const resposta = await fetch(url, { redirect: direto ? 'error' : 'follow', signal: AbortSignal.timeout(ANEXO_TIMEOUT_MS) });
     if (!resposta.ok) return null;
 
     const declarado = Number(resposta.headers.get('content-length'));
     if (Number.isFinite(declarado) && declarado > ANEXO_LIMITE_BYTES) return null;
 
+    if (resposta.body) {
+      const partes = [];
+      let tamanho = 0;
+      for await (const parte of resposta.body) {
+        tamanho += parte.length;
+        if (tamanho > ANEXO_LIMITE_BYTES) return null;
+        partes.push(parte);
+      }
+      return Buffer.concat(partes);
+    }
     const dados = Buffer.from(await resposta.arrayBuffer());
     return dados.byteLength > ANEXO_LIMITE_BYTES ? null : dados;
   } catch (e) {
-    log.warn('ANEXO', `Falha ao baixar ${url}: ${errMsg(e)}`);
+    log.warn('ANEXO', `Falha ao baixar anexo: ${errMsg(e)}`);
     return null;
   }
 }
@@ -113,23 +127,90 @@ async function prepararAnexos(message) {
   const links = [];
   let total = 0;
 
-  for (const item of coletarItens(message)) {
+  const itens = coletarItens(message);
+  const midias = linksDeMidia(message);
+  const gifs = midias.filter(m => m.gif).map(m => m.texto);
+  const texto = String(message.content || '').trim();
+  const gifSo = (itens.length === 0 && gifs.length === 1 && texto === gifs[0]) ||
+    (!texto && itens.length === 1 && tipoArquivo(itens[0].nome) === 'image/gif');
+  const removidos = [];
+  for (const link of midias.slice(0, ANEXO_MAX_ARQUIVOS)) {
+    if (link.gif && !gifSo) continue;
+    const url = link.gif ? await gifDireto(message, link) : link.texto;
+    if (itens.some(item => item.url === url)) {
+      removidos.push(link.texto);
+    } else if (url) {
+      itens.push({ url, proxy: null, nome: link.gif ? 'animacao.gif' : link.nome, direto: link.texto, tamanho: null });
+    }
+  }
+  for (const item of itens) {
     const cabe = arquivos.length < ANEXO_MAX_ARQUIVOS
       && (item.tamanho === null || item.tamanho <= ANEXO_LIMITE_BYTES)
       && total + (item.tamanho || 0) <= ANEXO_TOTAL_BYTES;
 
-    const dados = cabe ? await baixar(item.url) : null;
+    let dados = cabe ? await baixar(item.url, Boolean(item.direto)) : null;
+    if (!dados && cabe && item.proxy && item.proxy !== item.url) dados = await baixar(item.proxy);
+    if (item.direto && gifSo && dados?.toString('ascii', 0, 3) !== 'GIF') dados = null;
     if (dados && total + dados.byteLength <= ANEXO_TOTAL_BYTES) {
-      arquivos.push({ name: item.nome, filename: item.nome, data: dados });
+      if (item.direto) removidos.push(item.direto);
+      arquivos.push({ name: item.nome, filename: item.nome, data: dados, contentType: tipoArquivo(item.nome), url: item.url });
       total += dados.byteLength;
-    } else {
+    } else if (!item.direto) {
       links.push(item.url);
     }
   }
 
   const emojis = await prepararEmojis(message, arquivos.length > 0 || links.length > 0);
 
-  return { arquivos, links, emojis };
+  const linksEmbed = [...links, ...midias.filter(m => m.gif || !removidos.includes(m.texto)).map(m => m.texto)];
+  const arquivosEmbed = arquivos.filter(a => {
+    if (a.contentType !== 'image/gif') return true;
+    if (!gifs.length || !gifSo) linksEmbed.push(a.url);
+    return false;
+  });
+  const imagemGif = gifSo && !arquivos.length && gifs[0] && /\.gif(?:[?#]|$)/i.test(gifs[0]) ? gifs[0] : null;
+  return { arquivos, links, emojis, gifSo, imagemGif, removidos, linksEmbed, arquivosEmbed };
 }
 
-module.exports = { prepararAnexos, urlDaFigurinha };
+function textoWebhook(conteudo, anexos) {
+  let texto = conteudo || '';
+  for (const url of anexos.removidos || []) texto = texto.replace(url, '');
+  return texto.trim();
+}
+
+function separarGif(message, conteudo, anexos, rodape) {
+  if (!anexos.gifSo) return { conteudo, rodape };
+  const original = String(message.content || '').trim();
+  const personalizado = String(conteudo ?? '').replace(original, '').trim();
+  return { conteudo: original, rodape: personalizado || rodape };
+}
+
+function partesEmbed(anexos) {
+  const arquivos = anexos.arquivosEmbed || anexos.arquivos;
+  const links = anexos.linksEmbed || anexos.links;
+  return { arquivos, links };
+}
+
+
+async function enviarComplemento(anexos, enviar, desfazer) {
+  try {
+    const { arquivos, links } = partesEmbed(await anexos());
+    if (!arquivos.length && !links.length) return {};
+    const enviada = await enviar(arquivos, links.join('\n'));
+    if (!enviada?.id) throw new Error('Complemento sem ID');
+    return { anexosExtras: [String(enviada.id)] };
+  } catch (e) {
+    await desfazer().catch(erro => log.error('ANEXO', 'Falha ao desfazer entrega incompleta', erro));
+    throw e;
+  }
+}
+
+async function apagarPartes(copia, apagar) {
+  const ids = [...(copia.anexosExtras || []), copia.msgId];
+  const resultados = await Promise.allSettled(ids.map(msgId => apagar({ ...copia, msgId })));
+  const erro = resultados.find(r => r.status === 'rejected');
+  if (erro) throw erro.reason;
+  const principal = resultados.at(-1);
+  return principal.status === 'fulfilled' ? principal.value : 'ausente';
+}
+module.exports = { prepararAnexos, urlDaFigurinha, partesEmbed, separarGif, textoWebhook, enviarComplemento, apagarPartes };
