@@ -97,6 +97,7 @@ async function infoMensagem(message, ponteId = null) {
   return {
     plataforma,
     ocultarServidor: false,
+    ocultarInfoWebhook: !!config?.ocultarServidor,
     ocultarPerfil: !!(config && config.ocultarPerfil),
     rotuloOrigem,
     guildId,

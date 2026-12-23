@@ -3,10 +3,11 @@ const { log } = require('../../util/logger');
 const { icone } = require('./painel');
 const { Publicacao, mensagemSegura } = require('./publicacao');
 const { participantes, duracao, MAX_PESSOAS } = require('./sala');
-const { canalLocal } = require('./presenca');
+const { canalLocal, presentes, perfil } = require('./presenca');
 const { Voz } = require('./voz');
 
 const salas = new Map();
+const LIMITE_VAZIO = 5 * 60 * 1000;
 let iniciado = false;
 let timer;
 let fila = Promise.resolve();
@@ -23,7 +24,7 @@ function porServidor(chave) {
 
 function preparar(dados) {
   return {
-    dados, voz: new Voz(), paineis: new Map(), status: 'Reconectando',
+    dados, vazios: new Map(), voz: new Voz(), paineis: new Map(), status: 'Reconectando',
     humanos: new Set(), avisados: new Set(), avisar: true, atualizando: false, gravando: false, finalizada: false
   };
 }
@@ -60,7 +61,7 @@ async function salvar(sala, dados) {
 function atualizarVoz(sala) {
   const { dados, voz } = sala;
   const pronto = voz.sincronizar(dados.servidores);
-  const { humanos, canais } = participantes(dados, voz.falando);
+  const { humanos, canais, servidores } = participantes(dados, voz.falando);
   const lotada = humanos.size > MAX_PESSOAS;
   const incompativel = [...voz.canais.values()].some(c => c.incompativel);
   sala.status = incompativel ? 'Incompatível' : dados.pausada ? 'Pausada' : lotada ? 'Limite excedido' : pronto ? 'Conectada' : 'Reconectando';
@@ -70,10 +71,44 @@ function atualizarVoz(sala) {
     canal.usuarios = canal.usuarios.filter(u => u.bot || sala.avisados.has(canal.chave + '/' + u.id));
   }
   voz.configurar(ativa ? canais : [], dados.volume, dados.musica);
-  if (dados.vaziaDesde && humanos.size) dados.vaziaDesde = null;
-  if (!humanos.size && !dados.vaziaDesde) dados.vaziaDesde = Date.now();
+  marcarVazios(sala, servidores, Date.now());
   if ([...humanos].some(p => !sala.humanos.has(p))) sala.avisar = true;
   sala.humanos = humanos;
+}
+
+function marcarVazios(sala, servidores, agora) {
+  for (const chave of sala.vazios.keys()) {
+    if (!servidores.some(s => s.chave === chave)) sala.vazios.delete(chave);
+  }
+  for (const { chave, participantes } of servidores) {
+    if (participantes.some(p => !p.bot)) sala.vazios.delete(chave);
+    else if (!sala.vazios.has(chave)) sala.vazios.set(chave, agora);
+  }
+}
+
+function sucessor(servidores) {
+  for (const local of servidores) {
+    for (const [id, { membro }] of presentes(local)) {
+      if (!membro) continue;
+      const pessoa = perfil(membro, id);
+      if (!pessoa.bot) return { ...pessoa, plataforma: local.plataforma, guildId: local.guildId };
+    }
+  }
+  return null;
+}
+
+async function retirarVazios(sala, agora = Date.now()) {
+  if (sala.finalizada) return;
+  const { dados, vazios } = sala;
+  marcarVazios(sala, participantes(dados, sala.voz.falando).servidores, agora);
+  const saidas = dados.servidores.filter(s => vazios.has(s.chave) && agora - vazios.get(s.chave) >= LIMITE_VAZIO);
+  if (saidas.length === dados.servidores.length) return encerrar(sala);
+  const restantes = dados.servidores.filter(s => !saidas.includes(s));
+  const origem = dados.dono.plataforma + ':' + dados.dono.guildId;
+  const novoDono = restantes.some(s => s.chave === origem) ? null : sucessor(restantes);
+  if (!saidas.length && !novoDono) return;
+  await salvar(sala, { ...dados, servidores: restantes, dono: novoDono || dados.dono });
+  await Promise.all(saidas.map(local => finalizarPainel(sala, local)));
 }
 
 async function avisarEntrada(sala) {
@@ -196,9 +231,15 @@ function ciclo() {
     if (sala.finalizada) continue;
     try {
       atualizarVoz(sala);
-      if (sala.dados.vaziaDesde && Date.now() - sala.dados.vaziaDesde >= 300000) {
-        executar(() => sala.dados.vaziaDesde && encerrar(sala)).catch(() => log.warn('CALL', 'Falha ao fechar sala vazia.'));
-      } else publicar(sala).catch(() => log.warn('CALL', 'Falha ao atualizar sala.'));
+      const { dono, servidores } = sala.dados;
+      const semDono = !servidores.some(s => s.chave === dono.plataforma + ':' + dono.guildId);
+      const venceu = [...sala.vazios.values()].some(inicio => Date.now() - inicio >= LIMITE_VAZIO);
+      if (!sala.limpando && (venceu || (semDono && sala.humanos.size))) {
+        sala.limpando = true;
+        executar(() => retirarVazios(sala))
+          .catch(() => log.warn('CALL', 'Falha ao desconectar servidores vazios.'))
+          .finally(() => { sala.limpando = false; });
+      } else if (!sala.limpando) publicar(sala).catch(() => log.warn('CALL', 'Falha ao atualizar sala.'));
     } catch {
       silenciar(sala);
       log.warn('CALL', 'Falha ao atualizar a conexão de voz.');
@@ -235,5 +276,5 @@ async function parar() {
 
 module.exports = {
   salas, resumo, avisarEntrada, porServidor, executar, salvar, preparar, retirar, encerrar, iniciar, parar,
-  atualizarVoz, mensagemRemovida, canalRemovido, disponivel: () => iniciado
+  atualizarVoz, retirarVazios, mensagemRemovida, canalRemovido, disponivel: () => iniciado
 };

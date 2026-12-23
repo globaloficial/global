@@ -1,5 +1,5 @@
 const { gerenciar } = require('./gestao');
-const { controles, icone, acoes, reacaoDe } = require('./painel');
+const { controles, icone, acoes, reacaoDe, organizar } = require('./painel');
 const { menu, ajuda } = require('./menu');
 const { gerarMenuCall } = require('../../util/render/painelCall');
 const { reagir } = require('../controlePainel');
@@ -30,7 +30,7 @@ function mudar(codigo, autor, acao, valor) {
     if (!sala) return 'Esta sala já foi encerrada.';
     const { dados } = sala;
     const local = dados.servidores.find(s => s.chave === autor.plataforma + ':' + autor.guildId);
-    if (!local || !proprietario(dados, autor)) return 'Só o proprietário pode alterar a sala.';
+    if (!local || (acao !== 'proxima' && !proprietario(dados, autor))) return 'Só o proprietário pode alterar a sala.';
     if (!presentes(local).has(autor.id)) return 'Entre na chamada para gerenciar.';
     const { servidores } = participantes(dados, sala.voz.falando);
     let novo;
@@ -64,7 +64,7 @@ async function responder(painel, conteudo) {
 async function mostrar(sala, local, autor, painel, tipo, pagina = 0) {
   const discord = local.plataforma === 'discord';
   const guia = tipo === 'ajuda';
-  const dados = guia ? { ...ajuda(sala.status), opcoesMenu: [] } : menu(sala, local, tipo, pagina);
+  const dados = guia ? { ...ajuda(sala.status, organizar(participantes(sala.dados, sala.voz.falando).servidores).paginas), opcoesMenu: [] } : menu(sala, local, tipo, pagina);
   if (!dados.linhas.length) {
     const texto = tipo === 'transferir' ? 'Não há outro participante na sala.' : 'Não há servidores disponíveis para esta ação.';
     return responder(painel, mensagemSegura(icone('gerenciar', local.plataforma) + ' ' + texto));
@@ -133,7 +133,7 @@ async function interacaoDiscord(i) {
   const negar = content => i.reply({ content: '<:closecirclefill:1571357854995189881> ' + content, flags: 64 });
   if (!local || local.mensagemId !== autor.mensagemId || destino(local) !== i.channelId) return negar('Painel expirado.');
   if (registro && (registro.autor.id !== autor.id || registro.codigo !== codigo)) return negar('Este menu pertence a outra pessoa.');
-  if (acao !== 'ajuda' && !proprietario(sala.dados, autor)) return negar('Só o proprietário pode alterar a sala.');
+  if (acao !== 'ajuda' && acao !== 'proxima' && !proprietario(sala.dados, autor)) return negar('Só o proprietário pode alterar a sala.');
   if (!presentes(local).has(autor.id)) return negar('Entre na chamada primeiro.');
   if (!registro && !modal && limitar(autor)) return negar('Aguarde três segundos.');
   const opcao = registro?.opcoes[Number(campo)];
@@ -181,13 +181,13 @@ async function reacaoPainel({ plataforma = 'fluxer', msgId, usuarioId: id, bot, 
     const painel = registro?.painel || sala.paineis.get(local.chave)?.mensagem;
     if (!painel || (registro && (registro.autor.id !== id || registro.codigo !== sala.dados.codigo))) return true;
     const opcao = registro?.opcoes.find(o => (plataforma === 'stoat' ? normalizar(o.stoat) : o.fluxer.split(':')[1]) === valor);
-    const tecla = acoes(sala.status).find(a => (plataforma === 'stoat' ? normalizar(reacaoDe(a, plataforma)) : controles[a].fluxer) === valor);
+    const tecla = acoes(sala.status, organizar(participantes(sala.dados, sala.voz.falando).servidores).paginas).find(a => (plataforma === 'stoat' ? normalizar(reacaoDe(a, plataforma)) : controles[a].fluxer) === valor);
     const item = registro ? opcao?.item : tecla && { acao: tecla };
     if (!item) return true;
     if (opcao && !controles[item.acao]) item.reacao = plataforma === 'stoat' ? ':' + opcao.stoat + ':' : '<:' + opcao.fluxer + '>';
     const reacao = opcao?.[plataforma] || reacaoDe(tecla, plataforma);
     (registro?.msg || painel).removeReaction(reacao, id).catch(() => {});
-    if (item.acao !== 'ajuda' && !proprietario(sala.dados, autor)) return true;
+    if (item.acao !== 'ajuda' && item.acao !== 'proxima' && !proprietario(sala.dados, autor)) return true;
     if (!presentes(local).has(id) || (!registro && limitar(autor))) return true;
     consumir(registro);
     if (item.abrir || item.acao === 'gerenciar' || item.acao === 'ajuda') {

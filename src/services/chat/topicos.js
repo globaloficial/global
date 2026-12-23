@@ -6,7 +6,7 @@ const { pontePorCanal } = require('../pontes');
 const { buscarCanal, aguardarTopico } = require('./espelhamento');
 
 function canalDaMensagem(message) {
-  if (message.plataforma === 'stoat') return message.topico || message.channel;
+  if (message.plataforma === 'stoat') return message.channel;
   return message.raw?.channel || message.interacao?.channel || message.channel;
 }
 
@@ -83,12 +83,7 @@ async function destinosDoTopico(grupoId, ponteId, destinos) {
   for (const d of destinos) {
     const topico = porPai.get(d.plataforma + ':' + d.canalId);
     if (!topico || d.guildId !== topico.guildId || d.canalPaiId) continue;
-    if (d.plataforma === 'stoat') {
-      const dados = require('../../plataformas/stoat/dados');
-      const pai = await dados.obterCanal(d.canalId).catch(() => null);
-      const canal = await dados.obterCanal(topico.canalId).catch(() => null);
-      if (!require('../../plataformas/stoat/topicos').publico(pai) || canal?.description !== 'Global · ' + grupoId || canal.nsfw) continue;
-    }
+    if (d.plataforma === 'stoat') continue;
     saida.push({ ...d, canalPaiId: d.canalId, canalId: topico.canalId });
   }
   return saida;

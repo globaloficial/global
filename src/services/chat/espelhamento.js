@@ -8,7 +8,7 @@ const { analisarConteudo, motivoFiltroGuild } = require('../filtros/moderacao');
 const { listarDestinosAtivos } = require('../destinos');
 const { pontePorCanal, destinosDaPonte } = require('../pontes');
 
-const redes = { fluxer: 'Fluxer', discord: 'Discord', stoat: 'Stoat' };
+const redes = { fluxer: 'Fluxer', discord: 'Discord' };
 const tarefas = new Map();
 
 function cliente(plataforma) {
@@ -47,7 +47,6 @@ function nomeDoTopico(nome, origem, destino, apelido) {
 
 async function criarCopia(destino, nome, grupoId, ponteId) {
   const { plataforma, guildId, canalId: canalPaiId } = destino;
-  if (plataforma === 'stoat') return require('../../plataformas/stoat/topicos').criar(destino, nome, grupoId, ponteId);
   const pai = await buscarCanal(plataforma, canalPaiId);
   if (!pai || ![0, 5].includes(pai.type) || canalAdulto(pai)) return;
   if (servidorAdulto(pai.guild || client.guilds.get(guildId))) return;
@@ -120,12 +119,11 @@ function espelharTopico(plataforma, topico) {
 async function copiasDaOrigem(origem) {
   const { grupoId, ponteId } = origem;
   const grupo = await Topico.find({ grupoId, ponteId }).lean();
-  return grupo.filter(c => c.plataforma !== origem.plataforma || c.canalId !== origem.canalId);
+  return grupo.filter(c => redes[c.plataforma] && (c.plataforma !== origem.plataforma || c.canalId !== origem.canalId));
 }
 
 async function abrirCopia(copia) {
   const { plataforma, grupoId, canalId, canalPaiId, guildId } = copia;
-  if (plataforma === 'stoat') return require('../../plataformas/stoat/topicos').abrir(copia);
   const canal = await buscarCanal(plataforma, canalId);
   if (!canal || ![10, 11].includes(canal.type) || canal.guildId !== guildId ||
       canal.parentId !== canalPaiId || !canal.ownerId || canal.ownerId !== cliente(plataforma).user?.id) return null;

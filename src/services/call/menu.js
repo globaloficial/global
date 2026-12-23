@@ -8,13 +8,14 @@ const descricoes = {
   pausar: 'Interrompe o áudio sem fechar a sala.',
   retomar: 'Volta a transmitir a conversa e os bots ligados.',
   gerenciar: 'Altera os servidores, o dono, os volumes e as páginas do painel.',
+  proxima: 'Avança uma página e volta à primeira depois da última.',
   ajuda: 'Mostra este guia. Só o dono pode alterar a sala.'
 };
 
-function ajuda(status) {
+function ajuda(status, paginas = 1) {
   return {
     titulo: 'Controles da sala',
-    linhas: acoes(status).map(acao => ({ icone: acao, nome: rotulos[acao], descricao: descricoes[acao] }))
+    linhas: acoes(status, paginas).map(acao => ({ icone: acao, nome: rotulos[acao], descricao: descricoes[acao] }))
   };
 }
 

@@ -71,7 +71,6 @@ async function aoCriarMensagem(raw) {
 
   if (comandoDisponivel(conteudo) && await tratarComando(message, conteudo, CATEGORIAS)) return;
 
-  message.topico = await require('./topicos').vinculo(canal);
   const rota = await require('../../services/chat/topicos').rotaDaMensagem(message);
   if (rota) await retransmitirMensagemGlobal(message, rota.ponte, { grupoTopico: rota.grupoTopico });
 }

@@ -139,7 +139,6 @@ async function criarMensagemCompat(raw) {
   return {
     plataforma: 'stoat',
     raw,
-    topico: null,
     id: raw._id,
     content: raw.content || '',
     contentBruto: raw.content || '',

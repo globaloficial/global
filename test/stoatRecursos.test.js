@@ -14,7 +14,6 @@ const { Voz } = require('../src/services/call/voz');
 const { idUsuario } = require('../src/services/call/audio/fluxer');
 const { canalAtual } = require('../src/services/call/presenca');
 const stoat = require('../src/plataformas/stoat/adaptador');
-const topicos = require('../src/plataformas/stoat/topicos');
 const entrada = require('../src/services/suporte/stoat');
 
 const id = '01HXA00000000000000000000B';
@@ -123,7 +122,7 @@ test('painel Stoat mantém os IDs ao editar e recria os controles sob a imagem a
   assert.deepEqual(reacoes, [
     ['2', '01MAF98NM6C66P3V5V7NAGEJGZ'],
     ['2', '01MAF9AX9NQ3GNJDAKZEZJG8F4'],
-    ['2', '01MAF9CPDZJBBF6B2AN36PC686'],
+    ['2', '⚙️'],
     ['2', '01M82GBT86BHY5416M1ZA9YS9Q']
   ]);
   painel.tentativa = 0;
@@ -140,11 +139,13 @@ test('controles do Stoat usam IDs nas reações e dois-pontos no texto', () => {
   const { icone, reacaoDe, controles } = require('../src/services/call/painel');
   assert.equal(reacaoDe('retomar', 'stoat'), '01MAF9ABM4GCHF3STZTMA6WBBJ');
   assert.equal(reacaoDe('anterior', 'stoat'), '01MAF9DQX48GJRD2JVVGGBNGF8');
-  assert.equal(reacaoDe('proxima', 'stoat'), reacaoDe('gerenciar', 'stoat'));
+  assert.equal(reacaoDe('gerenciar', 'stoat'), '⚙️');
+  assert.equal(reacaoDe('proxima', 'stoat'), '01MAF9CPDZJBBF6B2AN36PC686');
   assert.equal(icone('volume', 'stoat'), ':01MAF99K2Q06FWFGHYJER4BFXD:');
   assert.equal(icone('musica', 'stoat'), ':01MAF9B827TR0ZJRYTATA2VEM9:');
   for (const acao of Object.keys(controles)) {
     const emoji = reacaoDe(acao, 'stoat');
+    if (acao === 'gerenciar') continue;
     assert.ok(dados.ehUlid(emoji));
     assert.equal(icone(acao, 'stoat'), ':' + emoji + ':');
   }
@@ -249,30 +250,13 @@ test('o código só é entregue em DM, expira e não pode ser repetido', async t
   assert.equal(entrada.consumir(outro), null);
 });
 
-test('um tópico só é espelhado em canal público e a cópia é conferida antes de apagar', async t => {
-  const Topico = require('../src/models/Topico');
-  const pai = { _id: 'origem', server: 's', channel_type: 'TextChannel' };
-  assert.equal(topicos.publico({ ...pai, default_permissions: { d: 1 } }), false);
-  assert.equal(topicos.publico({ ...pai, nsfw: true }), false);
-  dados.guardarCanal(pai);
-  const acoes = [];
-  let espelho;
-  Topico.create = async copia => { espelho = copia; };
-  t.mock.method(api, 'requisitar', async (metodo, rota, opcoes) => {
-    acoes.push([metodo, rota]);
-    if (metodo === 'POST') return { _id: 'espelho', ...opcoes.corpo, server: 's' };
-  });
-  await topicos.criar({ ...local, canalId: 'origem' }, 'Título | [Discord] Nina', 'discord:t', null);
-  assert.equal(espelho.canalPaiId, 'origem');
-  const canal = dados.canalEmCache('espelho');
-  t.mock.method(api, 'obterCanalApi', async () => canal);
-  H.dados.get('Topico').push({ grupoId: 'discord:t', canalId: 't', arquivado: true });
-  const alvo = await topicos.abrir(espelho);
-  await alvo.edit({ name: 'Novo nome', archived: true });
-  await alvo.delete();
-  assert.deepEqual(acoes.map(a => a[0]), ['POST', 'PATCH', 'PUT', 'DELETE']);
-  canal.description = 'Canal reaproveitado';
-  assert.equal(await topicos.abrir(espelho), null);
+test('o Stoat ignora vínculos antigos e não inicia espelhamento de tópicos', async () => {
+  const { destinosDoTopico } = require('../src/services/chat/topicos');
+  const { espelharTopico } = require('../src/services/chat/espelhamento');
+  const destino = { plataforma: 'stoat', guildId: 'g', canalId: 'pai' };
+  H.dados.get('Topico').push({ ...destino, grupoId: 'discord:t', ponteId: null, canalPaiId: 'pai', canalId: 'antigo' });
+  assert.deepEqual(await destinosDoTopico('discord:t', null, [destino]), []);
+  assert.equal(espelharTopico('stoat', { type: 11, id: 'antigo' }), undefined);
 });
 
 test('a permissão de ouvir é obrigatória e respeita a restrição do canal de voz', async t => {
