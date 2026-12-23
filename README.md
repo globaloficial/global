@@ -41,7 +41,7 @@ Editar, apagar e responder também funciona entre os servidores.
 | Etapa | O que acontece |
 | :---: | --- |
 | **1** | Alguém escreve no canal global do servidor |
-| **2** | A mensagem passa pelos filtros: links, convites, spam, palavras e NSFW |
+| **2** | O bot verifica links, convites, spam e palavras. A análise de mídia ocorre em segundo plano. |
 | **3** | O vínculo é guardado no MongoDB, para sincronizar edições e exclusões |
 | **4** | Emojis e menções são convertidos para a plataforma de destino |
 | **5** | Cada plataforma tem a sua fila, com limite de requisições |
@@ -153,7 +153,7 @@ cp .env.example .env
 
 </div>
 
-> O chat global e as pontes bloqueiam detecções positivas. Se a análise falhar, o Global registra a falha e permite a retransmissão sem verificação. Falhas temporárias têm uma segunda tentativa. Cada tentativa permite até 30 segundos para imagens e 120 para vídeos.
+> No chat global e nas pontes, a mídia pode ficar visível durante a análise. Se o verificador detectar conteúdo impróprio, o Global cancela os envios pendentes e tenta apagar o original e todas as cópias. Em caso de falha técnica, a mídia permanece publicada e o Global registra o erro. Falhas temporárias têm uma segunda tentativa. Cada tentativa permite até 30 segundos para imagens e 120 para vídeos.
 
 Para o Discord, ative a **Message Content Intent** no [Developer Portal](https://discord.com/developers/applications). O bot também precisa de **Gerenciar Webhooks** e **Gerenciar Mensagens** nos canais conectados.
 

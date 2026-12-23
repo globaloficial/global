@@ -35,13 +35,14 @@ async function removerAviso(message, aviso) {
   return apagarCopia({ plataforma: plataformaDaMensagem(message), canalId: message.channel.id, msgId }, new Map());
 }
 
-async function bloquearPorFiltro(message, motivo) {
+async function bloquearPorFiltro(message, motivo, { retransmitida = false } = {}) {
   log.warn('FILTRO', `${descreverContexto(message)} | ${motivo}`);
   logMensagemNaoEnviada(message, motivo);
   const apagou = await message.delete().then(() => true).catch(() => false);
   if (!apagou) await reagir(message, [emojis.error]);
   try {
-    const aviso = await message.channel.send(`${EMOJI.erro} ${message.author}, sua mensagem não foi enviada.\n-# Motivo: ${motivo}.`);
+    const texto = retransmitida ? 'sua mídia foi bloqueada' : 'sua mensagem não foi enviada';
+    const aviso = await message.channel.send(`${EMOJI.erro} ${message.author}, ${texto}.\n-# Motivo: ${motivo}.`);
     setTimeout(() => {
       removerAviso(message, aviso).catch(e => log.error('FILTRO', 'Erro ao remover aviso', e));
     }, 6000).unref();

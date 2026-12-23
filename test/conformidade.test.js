@@ -144,5 +144,81 @@ test('chat global e pontes retransmitem sem apagar a origem se o verificador fal
       }).sort(), redes.filter(r => r !== plataforma).sort());
     }
   }
+  await t.waitFor(() => assert.equal(consulta.mock.callCount(), 12), { timeout: 3000 });
   assert.equal(consulta.mock.callCount(), 12);
+});
+
+test('o resultado NSFW chega depois da entrega e remove o grupo certo no global e nas pontes', { timeout: 5000 }, async t => {
+  const { registrarPlataforma } = require('../src/plataformas');
+  const { retransmitirMensagemGlobal } = require('../src/services/chat/retransmissao');
+  const redes = ['discord', 'fluxer', 'stoat'];
+  H.popularDestinos(3);
+  const participantes = H.dados.get('Guild');
+  const removidas = [];
+  let resultado;
+  t.mock.method(global, 'fetch', () => resultado.promise);
+  redes.forEach((nome, i) => {
+    participantes[i].plataforma = nome;
+    registrarPlataforma({
+      nome,
+      enfileirar: (_, tarefa) => tarefa(),
+      criarPreparo: () => ({}),
+      async entregar(destino, { message }) {
+        return { ...destino, msgId: message.id + '-' + nome };
+      },
+      async apagarCopia(copia) { removidas.push(copia.msgId); return 'apagada'; }
+    });
+  });
+  const registros = () => H.dados.get('MensagemGlobal');
+  registros().push({ grupoId: 'outro', msgId: 'outra-copia' });
+  for (const [i, plataforma] of redes.entries()) {
+    for (const ponte of [null, { codigo: 'TESTE', participantes }]) {
+      resultado = Promise.withResolvers();
+      const msg = H.mensagemDe({ guildIdx: i + 1, anexos: [{ url: 'https://cdn.exemplo/filme.mp4' }] });
+      msg.plataforma = plataforma;
+      msg.delete = async () => { removidas.push(msg.id); };
+      await retransmitirMensagemGlobal(msg, ponte);
+      assert.equal(registros().filter(m => m.grupoId === msg.id).length, 3);
+      assert.deepEqual(removidas, []);
+      resultado.resolve({ ok: true, json: async () => ({ nsfw: true, tipo: 'video', score: 1, ms: 123 }) });
+      await t.waitFor(() => assert.equal(registros().length, 1));
+      assert.deepEqual(removidas.splice(0).sort(), [msg.id, ...redes.filter(r => r !== plataforma).map(r => msg.id + '-' + r)].sort());
+      assert.equal(registros()[0].grupoId, 'outro');
+    }
+  }
+});
+
+test('NSFW durante a entrega cancela a fila e remove a cópia que estava sendo enviada mesmo sem acesso ao original', { timeout: 5000 }, async t => {
+  const { registrarPlataforma } = require('../src/plataformas');
+  const { retransmitirMensagemGlobal } = require('../src/services/chat/retransmissao');
+  const resultado = Promise.withResolvers();
+  const envioIniciado = Promise.withResolvers();
+  const bloqueada = Promise.withResolvers();
+  const removidas = [];
+  t.mock.method(global, 'fetch', () => resultado.promise);
+  const msg = H.mensagemDe({ guildIdx: 1, anexos: [{ url: 'https://cdn.exemplo/foto.jpg' }] });
+  msg.delete = async () => { bloqueada.resolve(); throw new Error('Sem permissão'); };
+  const participantes = [1, 2, 3].map(i => ({ ...H.guild(i), plataforma: 'fluxer' }));
+  const enviadas = [];
+  registrarPlataforma({
+    nome: 'fluxer',
+    enfileirar: async (id, tarefa) => {
+      if (id === 'c3') await bloqueada.promise;
+      return tarefa();
+    },
+    criarPreparo: () => ({}),
+    async entregar(destino) {
+      enviadas.push(destino.canalId);
+      envioIniciado.resolve();
+      await bloqueada.promise;
+      return { ...destino, msgId: 'copia-' + destino.canalId };
+    },
+    async apagarCopia(copia) { removidas.push(copia.msgId); return 'apagada'; }
+  });
+  const envio = retransmitirMensagemGlobal(msg, { codigo: 'TESTE', participantes });
+  await envioIniciado.promise;
+  resultado.resolve({ ok: true, json: async () => ({ nsfw: true, tipo: 'imagem', score: 1, ms: 123 }) });
+  await envio;
+  assert.deepEqual(enviadas, ['c2']);
+  assert.deepEqual(removidas, ['copia-c2']);
 });
