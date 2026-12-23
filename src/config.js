@@ -97,7 +97,7 @@ const NSFW_API_KEY = process.env.NSFW_API_KEY || '';
 
 const NSFW_TIMEOUT_MS = 30_000;
 
-const NSFW_FALHA_BLOQUEIA = true;
+const NSFW_VIDEO_TIMEOUT_MS = 120_000;
 
 const STATS_PORT = Number(process.env.STATS_PORT) || 0;
 
@@ -149,7 +149,7 @@ module.exports = {
   NSFW_URL,
   NSFW_API_KEY,
   NSFW_TIMEOUT_MS,
-  NSFW_FALHA_BLOQUEIA,
+  NSFW_VIDEO_TIMEOUT_MS,
   STATS_PORT,
   STATS_ORIGEM,
   AUTORES_ATUALIZACOES,

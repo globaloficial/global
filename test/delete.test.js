@@ -5,7 +5,7 @@ H.instalarApi(H.criarApi());
 H.instalarApiDiscord(H.criarApiDiscord());
 const { DONO_ID, MUBI_ID } = require('../src/config');
 const { registrarPlataforma } = require('../src/plataformas');
-const comando = require('../src/commands/privado/delete');
+const comando = require('../src/commands/conexao/deletar');
 
 function preparar() {
   const removidas = [];
@@ -81,4 +81,38 @@ test('delete aguarda a gravação de todas as cópias em uma entrega em andament
   liberar();
   await Promise.all([envio, exclusao]);
   assert.deepEqual(apagadas.sort(), ['msg-g2', 'msg-g3']);
+});
+
+test('deletar permite ao dono da ponte apagar as cópias nas três plataformas', async () => {
+  assert.equal(comando.name, 'deletar');
+  assert.ok(comando.aliases.includes('delete'));
+  for (const canal of [0, 1, 2, 3]) {
+    const { removidas, executar } = preparar();
+    const docs = H.dados.get('MensagemGlobal');
+    const { plataforma, msgId, guildId } = docs[canal];
+    for (const doc of docs.slice(0, 4)) doc.ponteId = 'PONTE';
+    H.dados.set('Ponte', [{ codigo: 'PONTE', donoId: 'criador', donoGuildId: guildId, participantes: docs.slice(0, 4) }]);
+    await executar('membro', msgId, canal, plataforma);
+    await executar('criador', '201', 1);
+    await executar('criador', msgId, canal + 1, plataforma);
+    assert.deepEqual(removidas, []);
+    await executar('criador', msgId, canal, plataforma);
+    assert.deepEqual(removidas.sort(), ['101', '102', '103']);
+    assert.deepEqual(H.dados.get('MensagemGlobal').map(d => d.msgId), ['100', '201']);
+  }
+});
+
+test('deletar recusa mensagem de outra ponte, canal desvinculado e conta de outra plataforma', async () => {
+  const { removidas, executar } = preparar();
+  const docs = H.dados.get('MensagemGlobal');
+  const ponte = { codigo: 'NOVA', donoId: 'criador', donoGuildId: 'g2', participantes: [docs[1], docs[2]] };
+  H.dados.set('Ponte', [ponte]);
+  docs[2].ponteId = 'ANTIGA';
+  await executar('criador', '102', 2, 'discord');
+  docs[1].ponteId = 'NOVA';
+  await executar('criador', '101', 1);
+  docs[2].ponteId = 'NOVA';
+  ponte.participantes = [docs[1], { ...docs[2], canalId: 'outro' }];
+  await executar('criador', '102', 2, 'discord');
+  assert.deepEqual(removidas, []);
 });

@@ -27,6 +27,14 @@ function motivoFiltroGuild(analise, cfg) {
   return null;
 }
 
+async function removerAviso(message, aviso) {
+  if (typeof aviso?.delete === 'function') return aviso.delete();
+  const msgId = aviso?._id || aviso?.id;
+  if (!msgId) return;
+  const { apagarCopia, plataformaDaMensagem } = require('../../plataformas');
+  return apagarCopia({ plataforma: plataformaDaMensagem(message), canalId: message.channel.id, msgId }, new Map());
+}
+
 async function bloquearPorFiltro(message, motivo) {
   log.warn('FILTRO', `${descreverContexto(message)} | ${motivo}`);
   logMensagemNaoEnviada(message, motivo);
@@ -34,7 +42,9 @@ async function bloquearPorFiltro(message, motivo) {
   if (!apagou) await reagir(message, [emojis.error]);
   try {
     const aviso = await message.channel.send(`${EMOJI.erro} ${message.author}, sua mensagem não foi enviada.\n-# Motivo: ${motivo}.`);
-    setTimeout(() => aviso.delete().catch(() => {}), 6000);
+    setTimeout(() => {
+      removerAviso(message, aviso).catch(e => log.error('FILTRO', 'Erro ao remover aviso', e));
+    }, 6000).unref();
   } catch (e) {
     log.error('FILTRO', 'Erro ao avisar usuário', e);
   }

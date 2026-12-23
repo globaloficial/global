@@ -153,7 +153,7 @@ cp .env.example .env
 
 </div>
 
-> Se o serviço NSFW estiver fora do ar, as mídias são bloqueadas. Ajuste o `NSFW_URL` ou deixe o serviço rodando.
+> O chat global e as pontes bloqueiam detecções positivas. Se a análise falhar, o Global registra a falha e permite a retransmissão sem verificação. Falhas temporárias têm uma segunda tentativa. Cada tentativa permite até 30 segundos para imagens e 120 para vídeos.
 
 Para o Discord, ative a **Message Content Intent** no [Developer Portal](https://discord.com/developers/applications). O bot também precisa de **Gerenciar Webhooks** e **Gerenciar Mensagens** nos canais conectados.
 

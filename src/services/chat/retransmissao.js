@@ -154,7 +154,7 @@ function retransmitirMensagemGlobal(message, ponte = null, opcoes = {}) {
   const registro = envio.catch(() => {}).then(() => Promise.allSettled(atrasadas)).finally(() => {
     for (const id of ids) if (registrosPendentes.get(id) === registro) registrosPendentes.delete(id);
   });
-  if (plataformaDaMensagem(message) === 'fluxer') acompanhar(message.id);
+  acompanhar(message.id);
   return envio;
 }
 
@@ -297,7 +297,7 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas) {
         previaReply,
         nomeReply
       });
-      if (enviada?.msgId && adaptador.nome === 'fluxer') acompanhar(enviada.msgId);
+      if (enviada?.msgId) acompanhar(enviada.msgId);
       return enviada;
     });
   });
