@@ -74,6 +74,8 @@ async function buscarUsuario(provedor, token) {
     plataforma: provedor,
     id: String(dados.id),
     nome: String(dados.global_name || dados.username || 'Usuário').slice(0, 64),
+    username: String(dados.username || '').slice(0, 64),
+    discriminator: String(dados.discriminator ?? '').slice(0, 8),
     avatar: dados.avatar ? config.avatar(dados.id, dados.avatar) : null
   };
 }

@@ -20,7 +20,7 @@ function obterIconeServidor(g) {
 
   if (typeof g.iconURL === 'function') {
     try {
-      const url = g.iconURL({ extension: 'gif', forceStatic: false, size: 128 }) || g.iconURL();
+      const url = g.iconURL({ extension: String(g.icon || '').startsWith('a_') ? 'gif' : 'webp', forceStatic: false, size: 128 }) || g.iconURL();
       if (url) return url;
     } catch (_) {
       try {
@@ -30,7 +30,7 @@ function obterIconeServidor(g) {
     }
   }
 
-  if (g.icon) {
+  if (typeof g.icon === 'string' && /^[a-z0-9_-]+$/i.test(g.icon)) {
     const animado = String(g.icon).startsWith('a_');
     const ext = animado ? 'gif' : 'png';
     return `https://fluxerusercontent.com/icons/${g.id}/${g.icon}.${ext}?size=128`;

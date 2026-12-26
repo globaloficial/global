@@ -634,3 +634,30 @@ test('usuário comum não pode consultar ou alterar calls pela API',async()=>{
   assert.equal((await solicitar('calls/GLOBAL/logs','GET',null,SITE,sessaoTeste)).status,403);
   assert.equal((await solicitar('calls/GLOBAL','POST',{acao:'remover'},SITE,sessaoTeste)).status,403);
 });
+
+test('ícones estáticos e animados do Discord e URLs nativas de Fluxer e Stoat', () => {
+  const { obterIconeServidor } = require('../src/services/chat/mensagem');
+  const discord = icon => ({ icon, iconURL: ({ extension, size }) => icon + '.' + extension + '?size=' + size });
+  assert.equal(obterIconeServidor(discord('abc')), 'abc.webp?size=128');
+  assert.equal(obterIconeServidor(discord('a_abc')), 'a_abc.gif?size=128');
+  assert.equal(obterIconeServidor({ iconURL: () => 'https://cdn.example/icons/123/abc.png' }), 'https://cdn.example/icons/123/abc.png');
+  assert.equal(obterIconeServidor({ iconURL: () => 'https://cdn.example/icons/abc' }), 'https://cdn.example/icons/abc');
+  assert.equal(obterIconeServidor({ icon: { _id: 'abc' } }), null);
+});
+
+test('dashboard recupera username de sessões antigas e mantém o discriminador da conta', async t => {
+  const redes = require('../src/plataformas');
+  t.mock.method(redes, 'obterPlataforma', () => ({
+    buscarUsuario: async () => ({ username: 'antigo', discriminator: '0042' })
+  }));
+  for (const plataforma of ['fluxer', 'stoat', 'discord']) {
+    const identificacao = { ...pessoa, plataforma, avatar: 'https://cdn.example/avatar.png' };
+    for (const dados of [identificacao, { ...identificacao, username: 'novo', discriminator: '0123' }]) {
+      const token = sessao.criarSessao(dados).split(';')[0];
+      const r = await solicitar('eu', 'GET', null, SITE, token);
+      assert.equal(r.status, 200);
+      assert.equal(r.data.usuario.username, dados.username || 'antigo');
+      assert.equal(r.data.usuario.discriminator, dados.discriminator || '0042');
+    }
+  }
+});

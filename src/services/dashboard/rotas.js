@@ -198,7 +198,14 @@ async function tratarRotaDash(req, res, url) {
     }
     const usuario = await contas.carregar(identidade);
     if (partes[1] === 'eu' && req.method === 'GET') {
-      return json(res, 200, { logado: true, usuario: { ...identidade, calls: usuario.administrador || await require('../call/global').permitido({ codigo: 'GLOBAL' }, usuario, 'gerenciar'), equipe: usuario.equipe, administrador: usuario.administrador, atualizacoes: atualizacoes.ehAutor(usuario) } });
+      const [perfil, calls] = await Promise.all([
+        contaComAvatar(identidade),
+        usuario.administrador || require('../call/global').permitido({ codigo: 'GLOBAL' }, usuario, 'gerenciar')
+      ]);
+      return json(res, 200, { logado: true, usuario: {
+        ...perfil, calls, equipe: usuario.equipe, administrador: usuario.administrador,
+        atualizacoes: atualizacoes.ehAutor(usuario)
+      } });
     }
     const capa = /^multipart\/form-data;/i.test(req.headers['content-type'] || '');
     if (req.method === 'GET' && partes[1] === 'icones' && partes.length === 3) {
