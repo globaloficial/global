@@ -32,7 +32,8 @@ async function responder(raw, canal) {
   const user = await dados.obterUsuario(raw.author);
   if (!user || user.bot || user._id !== raw.author) return;
   const codigo = emitir({
-    plataforma: 'stoat', id: user._id, nome: user.display_name || user.username, avatar: dados.urlAvatar(user, null)
+    plataforma: 'stoat', id: user._id, nome: user.display_name || user.username,
+    username: user.username, discriminator: String(user.discriminator ?? ''), avatar: dados.urlAvatar(user, null)
   });
   await api.enviarMensagem(raw.channel, {
     content: '# ' + codigo + '\nVálido por 3 minutos.\nDigite o código apenas em <https://globalbot.site/dashboard> para entrar ou vincular sua conta. Nunca envie a outra pessoa.'

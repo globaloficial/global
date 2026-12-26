@@ -15,10 +15,15 @@ function avatarDoUsuario(plataforma, usuario) {
 }
 
 async function contaComAvatar(conta) {
-  if (conta.avatar) return conta;
+  if (conta.avatar && conta.username && (conta.plataforma === 'discord' || conta.discriminator)) return conta;
   try {
     const usuario = await redes.obterPlataforma(conta.plataforma)?.buscarUsuario(conta.id);
-    return { ...conta, avatar: avatarDoUsuario(conta.plataforma, usuario) };
+    return {
+      ...conta,
+      username: usuario?.username || conta.username,
+      discriminator: String(usuario?.discriminator || conta.discriminator || ''),
+      avatar: conta.avatar || avatarDoUsuario(conta.plataforma, usuario)
+    };
   } catch {
     return conta;
   }

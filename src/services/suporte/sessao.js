@@ -79,6 +79,8 @@ function usuarioDaRequisicao(req) {
     plataforma: dados.plataforma,
     id: dados.id,
     nome: dados.nome,
+    ...(dados.username ? { username: dados.username } : {}),
+    ...(dados.discriminator ? { discriminator: dados.discriminator } : {}),
     avatar: dados.avatar,
     equipe: PROVEDORES[dados.plataforma].staff.includes(dados.id)
   };
