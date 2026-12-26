@@ -1,5 +1,5 @@
 const { PermissionFlags } = require('@fluxerjs/core');
-const { DONO_ID } = require('../config');
+const { DONO_ID, ehDev } = require('../config');
 const User = require('../models/User');
 const Bloqueio = require('../models/Bloqueio');
 const { log } = require('../util/logger');
@@ -34,4 +34,8 @@ async function temPermissaoConfig(message) {
   return membroPodeGerenciarCanais(message);
 }
 
-module.exports = { membroPodeGerenciarCanais, ehStaffOuDono, estaBloqueado, temPermissaoConfig };
+function devDoGlobal(message) {
+  return (message.plataforma || 'fluxer') === 'fluxer' && ehDev(message.author.id);
+}
+
+module.exports = { devDoGlobal, membroPodeGerenciarCanais, ehStaffOuDono, estaBloqueado, temPermissaoConfig };

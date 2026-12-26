@@ -2,7 +2,7 @@ const { PREFIXO } = require('../../config');
 const Guild = require('../../models/Guild');
 const { idDoServidor } = require('../../util/ids');
 const { log, descreverContexto } = require('../../util/logger');
-const { temPermissaoConfig } = require('../../services/permissoes');
+const { temPermissaoConfig, devDoGlobal } = require('../../services/permissoes');
 const { abrirPainel } = require('../../services/paineis');
 const { pontePorCanal, pontesDoServidor } = require('../../services/pontes');
 const { erro, semConexao, SEM_PERMISSAO } = require('../../util/respostas');
@@ -36,7 +36,7 @@ module.exports = {
     }
     const { ponteId } = alvo;
 
-    if (!(await temPermissaoConfig(message))) {
+    if (!devDoGlobal(message) && !(await temPermissaoConfig(message))) {
       log.warn('CONFIG', `Permissão negada para ${descreverContexto(message)}`);
       await message.reply(SEM_PERMISSAO.painel);
       return;

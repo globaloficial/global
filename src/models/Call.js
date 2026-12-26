@@ -3,7 +3,7 @@ const { Schema, model } = require('mongoose');
 const servidor = new Schema({
   chave: { type: String, required: true },
   plataforma: { type: String, enum: ['discord', 'fluxer', 'stoat'], required: true },
-  guildId: String, canalId: String, painelId: String, nome: String, iconeUrl: String,
+  vozId: String, guildId: String, canalId: String, painelId: String, nome: String, iconeUrl: String,
   mensagemId: String, imagemId: String, pagina: Number
 }, { _id: false });
 

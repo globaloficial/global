@@ -54,9 +54,9 @@ const rotulos = {
   encerrar: 'Encerrar', pausar: 'Pausar', retomar: 'Retomar', gerenciar: 'Gerenciar', ajuda: 'Ajuda', proxima: 'Próxima página'
 };
 
-function acoes(status, paginas = 1) {
+function acoes(status, paginas = 1, codigo = '') {
   if (status === 'Encerrada') return [];
-  const lista = ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda'];
+  const lista = codigo === 'GLOBAL' ? ['gerenciar', 'ajuda'] : ['encerrar', status === 'Pausada' ? 'retomar' : 'pausar', 'gerenciar', 'ajuda'];
   if (paginas > 1) lista.push('proxima');
   return lista;
 }
@@ -89,7 +89,7 @@ function fala(call) {
 }
 
 function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
-  const botoes = acoes(call.status, pagina.paginas).map(acao => {
+  const botoes = acoes(call.status, pagina.paginas, call.codigo).map(acao => {
     const { nome, discord } = controles[acao];
     return {
       type: 2, style: 2, custom_id: `call:${call.codigo}:${acao}`,
@@ -105,7 +105,7 @@ function painelDiscord(call, pagina, arquivo, url = 'attachment://call.png') {
 }
 
 function painelFluxer(call, pagina, data) {
-  const reacoes = acoes(call.status, pagina.paginas).map(acao => ({ acao, emoji: reacaoDe(acao) }));
+  const reacoes = acoes(call.status, pagina.paginas, call.codigo).map(acao => ({ acao, emoji: reacaoDe(acao) }));
   const content = fala(call) + (call.leitura ? '\n-# Somente leitura' : '');
   return {
     imagem: { content: cabecalho(call), allowedMentions: { parse: [] }, files: [{ name: 'call.png', data }] },

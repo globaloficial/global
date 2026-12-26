@@ -1,6 +1,6 @@
 const { presentes, perfil } = require('./presenca');
 const { executar, salas, salvar, retirar } = require('./sessoes');
-const { proprietario } = require('./comandos');
+const { permitido, desconectar, informar } = require('./global');
 
 function opcoes(dados) {
   const lista = [];
@@ -15,6 +15,11 @@ function opcoes(dados) {
     for (const [id, { membro }] of presentes(local)) {
       if (!membro || (dados.dono.id === id && dados.dono.plataforma === local.plataforma)) continue;
       const pessoa = perfil(membro, id);
+      if (dados.codigo === 'GLOBAL') {
+        if (!pessoa.bot && local.plataforma !== 'stoat') lista.push({ acao: 'desconectar', chave: local.chave, id,
+          nome: pessoa.nome.slice(0, 25) + ' · ' + local.nome.slice(0, 20) + ' · ' + id.slice(-6) });
+        continue;
+      }
       if (!pessoa.bot) lista.push({ acao: 'transferir', chave: local.chave, id, nome: 'Transferir para ' + pessoa.nome.slice(0, 36) + ' · ' + origem });
     }
   }
@@ -26,7 +31,7 @@ function gerenciar(codigo, autor, item) {
   return executar(async () => {
     const sala = salas.get(codigo);
     const origem = sala?.dados.servidores.find(s => s.chave === autor.plataforma + ':' + autor.guildId);
-    if (!origem || origem.mensagemId !== autor.mensagemId || !proprietario(sala.dados, autor)) return 'Painel expirado.';
+    if (!origem || origem.mensagemId !== autor.mensagemId || !await permitido(sala.dados, autor, item.acao)) return 'Painel expirado.';
     if (!presentes(origem).has(autor.id)) return 'Entre na chamada para gerenciar.';
     const dados = structuredClone(sala.dados);
     const alvo = dados.servidores.find(s => s.chave === item.chave);
@@ -42,6 +47,13 @@ function gerenciar(codigo, autor, item) {
       return 'Servidor desbloqueado.';
     }
     if (!alvo) return 'O servidor saiu da sala.';
+    if (item.acao === 'desconectar' && dados.codigo === 'GLOBAL') {
+      try {
+        if (!await desconectar(alvo, item.id)) return 'Participante indisponível.';
+      } catch { return 'Confira se o Global pode mover membros no servidor de destino.'; }
+      await informar(alvo, autor, 'Participante ' + item.id + ' desconectado');
+      return 'Participante desconectado.';
+    }
     if (item.acao === 'transferir') {
       const membro = presentes(alvo).get(item.id)?.membro;
       const pessoa = perfil(membro, item.id);
@@ -53,6 +65,7 @@ function gerenciar(codigo, autor, item) {
     if (alvo.chave === dados.dono.plataforma + ':' + dados.dono.guildId) return 'Transfira a sala primeiro.';
     if (item.acao !== 'bloquear' && item.acao !== 'remover') return 'Opção inválida.';
     await retirar(sala, alvo, item.acao === 'bloquear');
+    if (dados.codigo === 'GLOBAL') await informar(alvo, autor, 'Servidor desconectado');
     return item.acao === 'bloquear' ? 'Servidor bloqueado.' : 'Servidor removido.';
   });
 }

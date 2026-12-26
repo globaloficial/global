@@ -37,7 +37,7 @@ function erroCanalInexistente(e) {
   const status = e?.status ?? e?.statusCode ?? e?.response?.status;
   const code = Number(e?.code ?? e?.rawError?.code);
   if (status === 404) return true;
-  // 10003/10004 = canal/servidor desconhecido; 50001 = sem acesso, que também impede o envio.
+
   if ([10003, 10004, 50001].includes(code)) return true;
   return /unknown (channel|guild)|canal não encontrado|not found|missing access/i.test(errMsg(e));
 }
@@ -126,6 +126,7 @@ async function carregarDestinosAtivos() {
       plataforma: g.plataforma || 'fluxer',
       canalId: g.canalId,
       canalPaiId: g.canalPaiId || null,
+      filtros: g.filtros,
       filtrarPalavroes: g.filtrarPalavroes === true,
       filtrarLinks: !!g.filtrarLinks,
       webhookId: g.webhookId || null,
