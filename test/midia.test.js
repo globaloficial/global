@@ -39,7 +39,7 @@ test('Link de GIF não exige download e fica separado do texto', async t => {
   const anexos = await prepararAnexos(message);
   assert.equal(montarPayloadWebhook(message, info, anexos).content, 'olha só');
   assert.equal(descricaoEmbed(message), 'olha só');
-  assert.deepEqual(anexos.gifsEmbed, [gif]);
+  assert.deepEqual(anexos.gifs, [gif]);
   assert.equal(pedido.mock.callCount(), 0);
 });
 
@@ -231,3 +231,120 @@ test('ocultar o servidor na origem também remove o perfil dos webhooks', async 
   }
   await apagarCopiasDoGrupo(msg.id);
 });
+
+const klipy = 'https://klipy.com/gifs/goat-plays-banjo-4';
+const direto = 'https://static.klipy.com/abc/animacao.gif?x=1&y=2';
+
+test('GIFs de provedores, proxy, parâmetros e Markdown ficam fora da descrição', async () => {
+  for (const url of [klipy, 'https://media.tenor.com/id/tenor.mp4', 'https://giphy.com/gifs/ola-id',
+    'https://fluxerusercontent.com/external/hash/ola.webm', 'https://img.exemplo/ola?format=gif', direto]) {
+    for (const content of [url, '<' + url + '>', '[GIF](' + url + ')', url + '.']) {
+      const msg = { content };
+      const anexos = await prepararAnexos(msg);
+      assert.equal(descricaoEmbed(msg), '*Mídia anexada*', content);
+      assert.deepEqual(anexos.gifs, [url]);
+      assert.equal(montarPayloadWebhook(msg, info, anexos).content, url);
+    }
+  }
+  const comum = 'https://exemplo.org/video.mp4';
+  assert.equal(descricaoEmbed({ content: comum }), comum);
+  assert.equal(descricaoEmbed({ content: 'https://klipy.com.exemplo.org/gifs/a' }), 'https://klipy.com.exemplo.org/gifs/a');
+});
+
+for (const modo of ['embed', 'webhook']) {
+  test(modo + ' usa a mídia direta do seletor do Fluxer nas três plataformas', async t => {
+    const { stoat, ponte } = configurar(t, modo);
+    const msg = H.mensagemDe({ guildIdx: 1, conteudo: klipy });
+    const buscar = t.mock.fn(async () => ({ content: klipy, embeds: [{ type: 'gifv', url: klipy,
+      video: { url: 'https://static.klipy.com/abc/video.mp4' }, image: { url: direto } }] }));
+    msg.fetch = buscar;
+    await retransmitirMensagemGlobal(msg, ponte);
+    assert.equal(buscar.mock.callCount(), 1);
+    for (const mensagens of [fluxer.mensagens, discord.mensagens, stoat]) {
+      const partes = [...mensagens.values()].map(m => m.opcoes || m.body || m);
+      assert.equal(partes.length, 2);
+      const link = partes[modo === 'embed' ? 1 : 0];
+      assert.equal(link.content, direto);
+      assert.ok(!(link.flags & 4));
+      if (modo === 'embed') assert.match(JSON.stringify(partes[0]), /Mídia anexada/);
+      else assert.match(partes[1].content, /Servidor g1 · .*Ver perfil/);
+    }
+    await apagarCopiasDoGrupo(msg.id);
+    assert.equal(fluxer.mensagens.size + discord.mensagens.size + stoat.size, 0);
+  });
+}
+
+test('embed preserva o arquivo GIF mesmo quando a URL do Fluxer não tem extensão', async t => {
+  const { stoat, ponte } = configurar(t, 'embed');
+  const url = 'https://fluxerusercontent.com/attachments/1/2/animacao';
+  const msg = H.mensagemDe({ guildIdx: 1, conteudo: '', anexos: [arquivo('animacao')] });
+  Object.assign(msg.attachments[0], { url, contentType: 'image/gif' });
+  await retransmitirMensagemGlobal(msg, ponte);
+  const [cartao, arquivoDiscord] = [...discord.mensagens.values()].map(m => m.body);
+  assert.match(JSON.stringify(cartao), /Mídia anexada/);
+  assert.equal(arquivoDiscord.attachments[0].filename, 'animacao.gif');
+  assert.equal(arquivoDiscord.content, undefined);
+  assert.equal([...fluxer.mensagens.values()][1].opcoes.files[0].filename, 'animacao.gif');
+  assert.deepEqual(stoat.get('s1').attachments, ['animacao.gif']);
+  await apagarCopiasDoGrupo(msg.id);
+});
+
+test('quando o GIF não cabe como arquivo, o link fica sozinho antes das informações', async () => {
+  const mensagem = { content: '', attachments: [{ filename: 'a.gif', url: direto, size: 200000000 }] };
+  const anexos = await prepararAnexos(mensagem);
+  assert.equal(montarPayloadWebhook(mensagem, info, anexos).content, direto);
+  assert.deepEqual(anexos.gifs, [direto]);
+});
+
+test('resposta por webhook mantém o GIF isolado entre a citação e as informações', async t => {
+  const { stoat, ponte } = configurar(t, 'webhook');
+  const pergunta = H.mensagemDe({ guildIdx: 1, conteudo: 'qual?' });
+  await retransmitirMensagemGlobal(pergunta, ponte);
+  const msg = H.mensagemDe({ guildIdx: 1, conteudo: gif, respondendo: pergunta.id });
+  await retransmitirMensagemGlobal(msg, ponte);
+  for (const mensagens of [fluxer.mensagens, discord.mensagens, stoat]) {
+    const partes = [...mensagens.values()].map(m => m.opcoes || m);
+    assert.equal(partes.at(-2).content, gif);
+    assert.ok(!(partes.at(-2).flags & 4));
+    assert.match(partes.at(-1).content, /Servidor g1 · .*Ver perfil/);
+  }
+  await apagarCopiasDoGrupo(msg.id);
+  await apagarCopiasDoGrupo(pergunta.id);
+  assert.equal(fluxer.mensagens.size + discord.mensagens.size + stoat.size, 0);
+});
+
+test('sem prévia ou após edição do original, o Klipy mantém o endereço recebido', async () => {
+  for (const fetch of [async () => { throw new Error('ausente'); },
+    async () => ({ content: 'mudou', embeds: [{ type: 'gifv', url: klipy, video: { url: direto } }] })]) {
+    const msg = { content: klipy, fetch };
+    const anexos = await prepararAnexos(msg);
+    assert.deepEqual(anexos.gifs, [klipy]);
+    assert.equal(montarPayloadWebhook(msg, info, anexos).content, klipy);
+  }
+});
+
+for (const modo of ['embed', 'webhook']) {
+  test(modo + ' separa os GIFs enviados pelo Discord e pelo Stoat nos demais destinos', async t => {
+    const { stoat, ponte } = configurar(t, modo);
+    for (const guildIdx of [3, 4]) {
+      const link = guildIdx === 3 ? 'https://tenor.com/view/ola-123456' : 'https://media.giphy.com/media/abc/giphy.gif';
+      const msg = H.mensagemDe({ guildIdx, conteudo: link });
+      msg.plataforma = ponte.participantes[guildIdx - 1].plataforma;
+      if (guildIdx === 3) msg.raw = { embeds: [{ url: link, type: 'gifv', video: { url: gif } }] };
+      await retransmitirMensagemGlobal(msg, ponte);
+      for (const mensagens of [fluxer.mensagens, guildIdx === 3 ? stoat : discord.mensagens]) {
+        const partes = [...mensagens.values()].map(m => m.opcoes || m.body || m);
+        assert.equal(partes.length, mensagens === fluxer.mensagens ? 4 : 2);
+        for (let i = 0; i < partes.length; i += 2) {
+          const imagem = partes[i + (modo === 'embed' ? 1 : 0)];
+          assert.equal(imagem.content, guildIdx === 3 ? gif : link);
+          assert.ok(!(imagem.flags & 4));
+          if (modo === 'embed') assert.match(JSON.stringify(partes[i]), /Mídia anexada/);
+          else assert.match(partes[i + 1].content, /Servidor g[34]/);
+        }
+      }
+      await apagarCopiasDoGrupo(msg.id);
+      assert.equal(fluxer.mensagens.size + discord.mensagens.size + stoat.size, 0);
+    }
+  });
+}

@@ -1,4 +1,4 @@
-const { nomeArquivo, tipoArquivo, linksDeMidia } = require('./midia');
+const { nomeArquivo, tipoArquivo, linksDeMidia, removerLink } = require('./midia');
 const { ANEXO_LIMITE_BYTES, ANEXO_TOTAL_BYTES, ANEXO_MAX_ARQUIVOS, ANEXO_TIMEOUT_MS } = require('../../config');
 const { log, errMsg } = require('../../util/logger');
 const { emojisDasPontas, removerDoTexto } = require('../../util/emojisMensagem');
@@ -122,6 +122,22 @@ async function prepararEmojis(message, temArquivos) {
   return { antes, depois, somente, falhas };
 }
 
+async function linksDeGif(message, midias) {
+  const links = midias.filter(m => m.gif);
+  if (links.some(m => !m.direto && /^https:\/\/(?:www\.)?klipy\.com\//i.test(m.texto)) &&
+      (!message.plataforma || message.plataforma === 'fluxer') && typeof message.fetch === 'function') {
+    const original = message.content;
+    const atual = await message.fetch().catch(() => null);
+    if (atual && atual.content === original) {
+      for (const m of linksDeMidia(atual)) {
+        const link = links.find(l => l.texto === m.texto);
+        if (link && m.direto) link.direto = m.direto;
+      }
+    }
+  }
+  return links.map(m => m.direto || m.texto);
+}
+
 async function prepararAnexos(message) {
   const arquivos = [];
   const links = [];
@@ -129,9 +145,8 @@ async function prepararAnexos(message) {
 
   const itens = coletarItens(message);
   const midias = linksDeMidia(message);
-  const gifs = midias.filter(m => m.gif).map(m => m.texto);
-  const texto = String(message.content || '').trim();
-  const gifSo = !texto && itens.length === 1 && tipoArquivo(itens[0].nome) === 'image/gif';
+  const gifs = await linksDeGif(message, midias);
+  const gifSo = itens.length === 1 && tipoArquivo(itens[0].nome) === 'image/gif';
   const removidos = [];
   for (const link of midias.filter(m => !m.gif).slice(0, ANEXO_MAX_ARQUIVOS)) {
     const url = link.texto;
@@ -152,6 +167,8 @@ async function prepararAnexos(message) {
       if (item.direto) removidos.push(item.direto);
       arquivos.push({ name: item.nome, filename: item.nome, data: dados, contentType: tipoArquivo(item.nome), url: item.url });
       total += dados.byteLength;
+    } else if (tipoArquivo(item.nome) === 'image/gif') {
+      if (!gifs.includes(item.url)) gifs.push(item.url);
     } else if (!item.direto) {
       links.push(item.url);
     }
@@ -160,13 +177,7 @@ async function prepararAnexos(message) {
   const emojis = await prepararEmojis(message, arquivos.length > 0 || links.length > 0);
 
   const linksEmbed = [...links, ...midias.filter(m => !m.gif && !removidos.includes(m.texto)).map(m => m.texto)];
-  const gifsEmbed = [...gifs];
-  const arquivosEmbed = arquivos.filter(a => {
-    if (a.contentType !== 'image/gif') return true;
-    if (!gifsEmbed.includes(a.url)) gifsEmbed.push(a.url);
-    return false;
-  });
-  return { arquivos, links, emojis, gifSo, gifs, gifsEmbed, removidos, linksEmbed, arquivosEmbed };
+  return { arquivos, links, emojis, gifSo, gifs, removidos, linksEmbed };
 }
 
 function textoWebhook(conteudo, anexos) {
@@ -187,16 +198,18 @@ function separarGif(message, conteudo, anexos, rodape) {
     rodape = texto || rodape;
     texto = '';
   }
-  for (const url of gifs) texto = texto.replace('<' + url + '>', '').replace(url, '');
+  for (const link of linksDeMidia(message)) {
+    if (link.gif) texto = removerLink(texto, link.texto);
+  }
   const legenda = textoWebhook(texto, anexos);
   const principalGif = !legenda && !anexos.arquivos.length && !anexos.links.length && gifs.length > 0;
   return { conteudo: principalGif ? gifs.shift() : texto.trim(), rodape, gifs, principalGif };
 }
 
 function partesEmbed(anexos) {
-  const arquivos = anexos.arquivosEmbed || anexos.arquivos;
+  const arquivos = anexos.arquivos;
   const links = anexos.linksEmbed || anexos.links;
-  return { arquivos, links, gifs: anexos.gifsEmbed || [] };
+  return { arquivos, links, gifs: anexos.gifs || [] };
 }
 
 async function enviarComplemento(anexos, enviar, desfazer) {

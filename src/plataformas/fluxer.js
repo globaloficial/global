@@ -49,7 +49,7 @@ function criarPreparo({ message, info, obterAnexos, conteudo, rotulo }) {
     const partes = separarGif(message, conteudo, anexos, montarRodape(info));
     return {
       gifs: partes.gifs,
-      gifSo: partes.principalGif || anexos.gifSo,
+      principalGif: partes.principalGif,
       antes: emojis ? emojis.antes : [],
       depois: emojis ? emojis.depois : [],
       rodape: rodapeSeparado(anexos, opcoes) ? partes.rodape : ''
@@ -121,7 +121,7 @@ async function entregarPorWebhookFluxer(destino, entrega) {
   const base = await preparo.payloadWebhook();
   const extras = await preparo.emojisExtras();
   const antes = await enviarExtra(destino, base, extras.antes);
-  const enviada = await enviarPorWebhook(destino, payloadWebhookDoDestino(base, mencao, origemReply), alvoReply);
+  const enviada = await enviarPorWebhook(destino, payloadWebhookDoDestino(base, extras.principalGif ? null : mencao, origemReply), alvoReply);
   if (!enviada) throw new ErroSemWebhook(destino);
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
   const depois = await enviarExtra(destino, base, extras.depois);
