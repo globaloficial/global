@@ -140,7 +140,7 @@ async function prepararNomes(origem, copias, nome, apelido) {
   const filtros = new Map();
   if (!origem.ponteId) {
     const ids = [origem.guildId, ...copias.map(c => c.guildId)];
-    const configs = await Guild.find({ guildId: { $in: ids } }).select('guildId filtrarPalavroes filtrarLinks').lean();
+    const configs = await Guild.find({ guildId: { $in: ids } }).select('guildId filtrarPalavroes filtrarLinks filtros').lean();
     for (const cfg of configs) filtros.set(cfg.guildId, cfg);
     if (motivoFiltroGuild(analise, filtros.get(origem.guildId) || {})) return nomes;
   }

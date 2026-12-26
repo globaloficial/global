@@ -64,3 +64,20 @@ test('atualizar responde com emoji e uma linha de dica para cada resultado', asy
   }
   for (const resposta of respostas) assert.match(resposta, /^[^\n]+\n-# [^\n]+$/);
 });
+
+test('apenas desenvolvedores podem atualizar sem Gerenciar canais', async t => {
+  const { DONO_ID, MUBI_ID } = require('../src/config');
+  const { dados } = require('./harness/falsos');
+  const webhooks = require('../src/services/webhooks');
+  const comando = require('../src/commands/conexao/atualizar');
+  const verificar = t.mock.method(webhooks, 'verificarWebhook', async () => ({ ok: true }));
+  for (const id of ['999', DONO_ID, MUBI_ID]) {
+    const canalId = 'canal-' + id;
+    dados.get('Guild').push({ guildId: 'dev', canalId, modoEnvio: 'webhook' });
+    const texto = [];
+    await comando.execute({ plataforma: 'fluxer', author: { id }, channel: { id: canalId }, guildId: 'dev',
+      podeGerenciarCanais: async () => false, reply: async r => texto.push(r) });
+    assert.match(texto[0], id === '999' ? /Gerenciar canais/ : /configurado/);
+  }
+  assert.equal(verificar.mock.callCount(), 2);
+});

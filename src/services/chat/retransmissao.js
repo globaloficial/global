@@ -208,10 +208,25 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
 
   const analise = analisarConteudo(message.content);
   const staff = await ehStaffOuDono(autor.id);
+  const origemFiltro = info.nickname + ' · ' + origem + ' · ' + info.nomeServidor;
+  const { filtrarPonte } = require('../filtros/regras');
+  if (ponte) {
+    const conta = origem + ':' + autor.id;
+    if (ponte.gestao?.banidos?.includes(conta)) {
+      await reagir(message, [emojis.error]);
+      return;
+    }
+    info.role = ponte.gestao?.cargos?.find(c => c.membros.includes(conta))?.nome || '';
+    const motivo = filtrarPonte(analise, ponte, guildIdOrigem, origemFiltro, 'saida');
+    if (motivo) {
+      await bloquearPorFiltro(message, motivo);
+      return;
+    }
+  }
 
   if (!staff && !ponte) {
     const cfgOrigem = await configDaGuild(guildIdOrigem);
-    const motivoFiltro = motivoFiltroGuild(analise, cfgOrigem) || (reenvio ? null : verificarSpam(autor.id, message.content));
+    const motivoFiltro = motivoFiltroGuild(analise, cfgOrigem, { escopo: 'global/' + guildIdOrigem, origem: origemFiltro, sentido: 'saida' }) || (reenvio ? null : verificarSpam(autor.id, message.content));
     if (motivoFiltro) {
       await bloquearPorFiltro(message, motivoFiltro);
       return;
@@ -270,10 +285,12 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
   const previaReply = dadosReply.texto;
   const nomeReply = dadosReply.nome;
 
-  // Servidor com filtro ativo não recebe o que violar.
+
   const candidatos = (ponte ? await destinosDaPonteAtivos(ponte, guildIdOrigem) : await listarDestinosAtivos())
     .filter((c) => c.guildId !== guildIdOrigem && obterPlataforma(c.plataforma));
-  const permitidos = ponte ? candidatos : candidatos.filter((c) => !motivoFiltroGuild(analise, c));
+  const permitidos = candidatos.filter(c => ponte
+    ? !filtrarPonte(analise, ponte, c.guildId, origemFiltro, 'entrada')
+    : !motivoFiltroGuild(analise, c, { escopo: 'global/' + c.guildId, origem: origemFiltro, sentido: 'entrada' }));
   const filtrados = candidatos.length - permitidos.length;
   const ponteId = ponte ? ponte.codigo : null;
   const destinos = grupoTopico
@@ -439,8 +456,8 @@ async function transmitir(message, ponte, opcoes, acompanhar, atrasadas, estado)
 
     const origemLinha = linhas.find((l) => l.msgId === grupoId);
     if (origemLinha) await registrarMensagem(origemLinha);
-    if (origemLinha && !ponte) {
-      await require('../dashboard/aoVivo').registrar(message, info)
+    if (origemLinha) {
+      await require('../dashboard/aoVivo').registrar(message, { ...info, ponteId })
         .catch(e => log.error('DB', 'Erro ao salvar mensagem do painel', e));
     }
   }

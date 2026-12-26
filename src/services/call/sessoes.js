@@ -1,3 +1,4 @@
+const { documento, restaurar, chavePersistida, iniciarAuxiliares, pararAuxiliares } = require('./auxiliares');
 const Call = require('../../models/Call');
 const { log } = require('../../util/logger');
 const { icone } = require('./painel');
@@ -19,7 +20,8 @@ function executar(tarefa) {
 }
 
 function porServidor(chave) {
-  return [...salas.values()].find(s => s.dados.servidores.some(l => l.chave === chave));
+  const locais = [...salas.values()].filter(s => s.dados.servidores.some(l => l.chave === chave));
+  return locais.find(s => s.dados.servidores.some(l => l.chave === chave && !l.vozId)) || locais[0];
 }
 
 function preparar(dados) {
@@ -45,7 +47,7 @@ async function salvar(sala, dados) {
     dados.botsAtivos !== anterior.botsAtivos;
   if (sala.gravando) silenciar(sala);
   try {
-    const resultado = await Call.replaceOne({ codigo: anterior.codigo }, dados, { runValidators: true });
+    const resultado = await Call.replaceOne({ codigo: anterior.codigo }, documento(dados), { runValidators: true });
     if (!resultado.matchedCount) throw new Error('A sala já foi encerrada.');
     sala.dados = dados;
   } finally {
@@ -62,6 +64,7 @@ function atualizarVoz(sala) {
   const { dados, voz } = sala;
   const pronto = voz.sincronizar(dados.servidores);
   const { humanos, canais, servidores } = participantes(dados, voz.falando);
+  require("../dashboard/calls").atividade(sala, servidores);
   const lotada = humanos.size > MAX_PESSOAS;
   const incompativel = [...voz.canais.values()].some(c => c.incompativel);
   sala.status = incompativel ? 'Incompatível' : dados.pausada ? 'Pausada' : lotada ? 'Limite excedido' : pronto ? 'Conectada' : 'Reconectando';
@@ -105,7 +108,7 @@ async function retirarVazios(sala, agora = Date.now()) {
   if (saidas.length === dados.servidores.length) return encerrar(sala);
   const restantes = dados.servidores.filter(s => !saidas.includes(s));
   const origem = dados.dono.plataforma + ':' + dados.dono.guildId;
-  const novoDono = restantes.some(s => s.chave === origem) ? null : sucessor(restantes);
+  const novoDono = dados.codigo === 'GLOBAL' || restantes.some(s => s.chave === origem) ? null : sucessor(restantes);
   if (!saidas.length && !novoDono) return;
   await salvar(sala, { ...dados, servidores: restantes, dono: novoDono || dados.dono });
   await Promise.all(saidas.map(local => finalizarPainel(sala, local)));
@@ -158,7 +161,7 @@ async function publicar(sala) {
             if (!atual || !salas.has(dados.codigo) || sala.paineis.get(local.chave) !== painel) return;
             atual.mensagemId = local.mensagemId;
             atual.imagemId = local.imagemId;
-            await Call.updateOne({ codigo: dados.codigo, 'servidores.chave': local.chave }, {
+            await Call.updateOne({ codigo: dados.codigo, 'servidores.chave': chavePersistida(local) }, {
               $set: { 'servidores.$.mensagemId': local.mensagemId, 'servidores.$.imagemId': local.imagemId }
             });
             painel.pendente = false;
@@ -190,6 +193,7 @@ async function encerrar(sala) {
   silenciar(sala);
   try {
     await Call.deleteOne({ codigo: sala.dados.codigo });
+    require("../dashboard/calls").atividade(sala, []);
   } catch (e) {
     sala.finalizada = false;
     throw e;
@@ -201,7 +205,7 @@ async function encerrar(sala) {
 
 async function retirar(sala, local, bloquear = false) {
   const { dono } = sala.dados;
-  if (local.chave === dono.plataforma + ':' + dono.guildId || sala.dados.servidores.length === 1) return encerrar(sala);
+  if ((sala.dados.codigo !== 'GLOBAL' && local.chave === dono.plataforma + ':' + dono.guildId) || sala.dados.servidores.length === 1) return encerrar(sala);
   const dados = structuredClone(sala.dados);
   dados.servidores = dados.servidores.filter(s => s.chave !== local.chave);
   if (bloquear) dados.bloqueados.push(local.chave);
@@ -232,7 +236,7 @@ function ciclo() {
     try {
       atualizarVoz(sala);
       const { dono, servidores } = sala.dados;
-      const semDono = !servidores.some(s => s.chave === dono.plataforma + ':' + dono.guildId);
+      const semDono = sala.dados.codigo !== 'GLOBAL' && !servidores.some(s => s.chave === dono.plataforma + ':' + dono.guildId);
       const venceu = [...sala.vazios.values()].some(inicio => Date.now() - inicio >= LIMITE_VAZIO);
       if (!sala.limpando && (venceu || (semDono && sala.humanos.size))) {
         sala.limpando = true;
@@ -252,11 +256,12 @@ async function iniciar() {
   await Call.init();
   for (const dados of await Call.find({}, { permissoes: 0, botMusica: 0 }).lean()) {
     if (!dados.servidores.length) continue;
-    const estado = { ...dados };
+    const estado = { ...dados, servidores: dados.servidores.map(restaurar) };
     estado.botsAtivos ??= true;
     delete estado._id;
     salas.set(dados.codigo, preparar(estado));
   }
+  await iniciarAuxiliares(salas);
   iniciado = true;
   timer = setInterval(ciclo, 1000);
   timer.unref();
@@ -272,6 +277,7 @@ async function parar() {
     sala.voz.fechar();
   }
   salas.clear();
+  await pararAuxiliares();
 }
 
 module.exports = {

@@ -1,11 +1,11 @@
+const { conta } = require('./auxiliares');
 const { fork } = require('node:child_process');
 const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { client } = require('../../lib/client');
 const { log } = require('../../util/logger');
 
 function sinalFluxer(local, canal, connectionId) {
-  client.sendToGateway(0, {
+  conta(local)?.sendToGateway(0, {
     op: 4,
     d: {
       guild_id: local.guildId, channel_id: canal, self_deaf: false, self_mute: false,
@@ -93,8 +93,9 @@ class Voz {
     const { chave, plataforma, guildId, canalId } = local;
     const c = { local, tentativas, limite: Date.now() + 30000, pronto: false, falhou: false, adaptador: null };
     this.canais.set(chave, c);
+    if (local.vozId && !conta(local)) { c.falhou = true; return; }
     if (plataforma === 'discord') {
-      const guild = require('../../lib/discordClient').discordClient.guilds.cache.get(guildId);
+      const guild = conta(local)?.guilds.cache.get(guildId);
       if (!guild) { c.falhou = true; return; }
       c.adaptador = guild.voiceAdapterCreator({
         onVoiceServerUpdate: dados => this.enviar(chave, 'servidor', dados),
@@ -117,10 +118,9 @@ class Voz {
     }
   }
 
-  estadoFluxer(dados) {
-    if (dados.user_id !== client.user?.id) return;
+  estadoFluxer(dados, vozId = '') {
     const canal = this.canais.get('fluxer:' + dados.guild_id);
-    if (!canal || canal.espera || !canal.pronto) return;
+    if (!canal || (canal.local.vozId || '') !== vozId || dados.user_id !== conta(canal.local)?.user?.id || canal.espera || !canal.pronto) return;
     if (dados.connection_id && canal.conexao && dados.connection_id !== canal.conexao) return;
     if (dados.channel_id !== canal.local.canalId) {
       this.configurar([], 0, 0);
@@ -128,9 +128,9 @@ class Voz {
     }
   }
 
-  servidorFluxer(dados) {
+  servidorFluxer(dados, vozId = '') {
     for (const [chave, c] of this.canais) {
-      if (c.local.plataforma !== 'fluxer' || c.espera || c.falhou) continue;
+      if ((c.local.vozId || '') !== vozId || c.local.plataforma !== 'fluxer' || c.espera || c.falhou) continue;
       if (dados.guild_id && dados.guild_id !== c.local.guildId) continue;
       if (dados.channel_id && dados.channel_id !== c.local.canalId) continue;
       if (!dados.guild_id && !dados.channel_id) continue;

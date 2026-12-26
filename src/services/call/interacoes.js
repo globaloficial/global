@@ -5,12 +5,14 @@ const { gerarMenuCall } = require('../../util/render/painelCall');
 const { reagir } = require('../controlePainel');
 const { aplicarControle } = require('./controles');
 const { participantes } = require('./sala');
-const { contexto, proprietario } = require('./comandos');
+const { contexto } = require('./comandos');
+const { permitido } = require('./global');
 const { destino, canalPainel, presentes, perfil } = require('./presenca');
 const { salas, executar, salvar, encerrar } = require('./sessoes');
 const { mensagemSegura } = require('./publicacao');
 const { log } = require('../../util/logger');
 
+const { escolher } = require('./consulta');
 const menus = new Map();
 const respostas = new Map();
 const intervalos = new Map();
@@ -30,12 +32,12 @@ function mudar(codigo, autor, acao, valor) {
     if (!sala) return 'Esta sala já foi encerrada.';
     const { dados } = sala;
     const local = dados.servidores.find(s => s.chave === autor.plataforma + ':' + autor.guildId);
-    if (!local || (acao !== 'proxima' && !proprietario(dados, autor))) return 'Só o proprietário pode alterar a sala.';
+    if (!local || !await permitido(dados, autor, acao)) return 'Só o proprietário pode alterar a sala.';
     if (!presentes(local).has(autor.id)) return 'Entre na chamada para gerenciar.';
     const { servidores } = participantes(dados, sala.voz.falando);
     let novo;
     try {
-      novo = aplicarControle({ ...dados, servidores, status: sala.status }, autor, acao, valor);
+      novo = aplicarControle({ ...dados, servidores, status: sala.status }, { ...autor, equipeGlobal: dados.codigo === 'GLOBAL' }, acao, valor);
     } catch (e) {
       return e.message;
     }
@@ -64,7 +66,7 @@ async function responder(painel, conteudo) {
 async function mostrar(sala, local, autor, painel, tipo, pagina = 0) {
   const discord = local.plataforma === 'discord';
   const guia = tipo === 'ajuda';
-  const dados = guia ? { ...ajuda(sala.status, organizar(participantes(sala.dados, sala.voz.falando).servidores).paginas), opcoesMenu: [] } : menu(sala, local, tipo, pagina);
+  const dados = guia ? { ...ajuda(sala.status, organizar(participantes(sala.dados, sala.voz.falando).servidores).paginas, sala.dados.codigo), opcoesMenu: [] } : menu(sala, local, tipo, pagina);
   if (!dados.linhas.length) {
     const texto = tipo === 'transferir' ? 'Não há outro participante na sala.' : 'Não há servidores disponíveis para esta ação.';
     return responder(painel, mensagemSegura(icone('gerenciar', local.plataforma) + ' ' + texto));
@@ -121,6 +123,12 @@ async function aplicar(sala, local, autor, painel, item, valor = '') {
 
 async function interacaoDiscord(i) {
   const [, codigo, acao, campo] = i.customId.split(':');
+  if (acao === 'consulta') {
+    if (!await escolher('discord', i.message.id, i.user.id, campo, i)) {
+      return i.reply({ content: 'Consulta expirada ou de outro participante.', flags: 64 });
+    }
+    return;
+  }
   const modal = i.isModalSubmit();
   const registro = acao === 'item' ? menus.get(i.message.id) : null;
   const painel = registro?.painel || i.message;
@@ -133,7 +141,7 @@ async function interacaoDiscord(i) {
   const negar = content => i.reply({ content: '<:closecirclefill:1571357854995189881> ' + content, flags: 64 });
   if (!local || local.mensagemId !== autor.mensagemId || destino(local) !== i.channelId) return negar('Painel expirado.');
   if (registro && (registro.autor.id !== autor.id || registro.codigo !== codigo)) return negar('Este menu pertence a outra pessoa.');
-  if (acao !== 'ajuda' && acao !== 'proxima' && !proprietario(sala.dados, autor)) return negar('Só o proprietário pode alterar a sala.');
+  if (!await permitido(sala.dados, autor, acao)) return negar(codigo === 'GLOBAL' ? 'Somente a equipe do Global pode moderar.' : 'Só o proprietário pode alterar a sala.');
   if (!presentes(local).has(autor.id)) return negar('Entre na chamada primeiro.');
   if (!registro && !modal && limitar(autor)) return negar('Aguarde três segundos.');
   const opcao = registro?.opcoes[Number(campo)];
@@ -170,6 +178,7 @@ async function interacaoDiscord(i) {
 
 async function reacaoPainel({ plataforma = 'fluxer', msgId, usuarioId: id, bot, emoji }) {
   if (bot || !id || !msgId) return false;
+  if (await escolher(plataforma, msgId, id, emoji)) return true;
   const registro = menus.get(msgId);
   const origem = registro?.autor.mensagemId || msgId;
   const normalizar = e => e.replace(/\uFE0F/g, '');
@@ -181,13 +190,13 @@ async function reacaoPainel({ plataforma = 'fluxer', msgId, usuarioId: id, bot, 
     const painel = registro?.painel || sala.paineis.get(local.chave)?.mensagem;
     if (!painel || (registro && (registro.autor.id !== id || registro.codigo !== sala.dados.codigo))) return true;
     const opcao = registro?.opcoes.find(o => (plataforma === 'stoat' ? normalizar(o.stoat) : o.fluxer.split(':')[1]) === valor);
-    const tecla = acoes(sala.status, organizar(participantes(sala.dados, sala.voz.falando).servidores).paginas).find(a => (plataforma === 'stoat' ? normalizar(reacaoDe(a, plataforma)) : controles[a].fluxer) === valor);
+    const tecla = acoes(sala.status, organizar(participantes(sala.dados, sala.voz.falando).servidores).paginas, sala.dados.codigo).find(a => (plataforma === 'stoat' ? normalizar(reacaoDe(a, plataforma)) : controles[a].fluxer) === valor);
     const item = registro ? opcao?.item : tecla && { acao: tecla };
     if (!item) return true;
     if (opcao && !controles[item.acao]) item.reacao = plataforma === 'stoat' ? ':' + opcao.stoat + ':' : '<:' + opcao.fluxer + '>';
     const reacao = opcao?.[plataforma] || reacaoDe(tecla, plataforma);
     (registro?.msg || painel).removeReaction(reacao, id).catch(() => {});
-    if (item.acao !== 'ajuda' && item.acao !== 'proxima' && !proprietario(sala.dados, autor)) return true;
+    if (!await permitido(sala.dados, autor, item.acao || item.abrir)) return true;
     if (!presentes(local).has(id) || (!registro && limitar(autor))) return true;
     consumir(registro);
     if (item.abrir || item.acao === 'gerenciar' || item.acao === 'ajuda') {

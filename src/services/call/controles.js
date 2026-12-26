@@ -12,7 +12,10 @@ function aplicarControle(call, autor, acao, valor = '') {
   if (!local || local.mensagemId !== autor.mensagemId || !local.mensagemId) {
     throw new Error('Este painel não está mais ativo.');
   }
-  if (!autor.id || (acao !== 'proxima' && (autor.id !== call.dono.id || autor.plataforma !== call.dono.plataforma))) {
+  const autorizado = call.codigo === 'GLOBAL'
+    ? autor.equipeGlobal === true && ['volume', 'musica', 'anterior'].includes(acao)
+    : autor.id === call.dono.id && autor.plataforma === call.dono.plataforma;
+  if (!autor.id || (acao !== 'proxima' && !autorizado)) {
     throw new Error('Só o proprietário pode alterar a conexão.');
   }
   if (acao === 'anterior' || acao === 'proxima') {

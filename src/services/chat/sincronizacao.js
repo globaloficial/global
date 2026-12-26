@@ -70,6 +70,14 @@ async function sincronizarEdicao(antiga, nova) {
   const info = await infoMensagem(completa, ponteId);
   const analise = analisarConteudo(completa.content);
 
+  if (ehPonte) {
+    const ponte = await pontePorCodigo(ponteId);
+    if (!ponte || ponte.gestao?.banidos?.includes(origem + ':' + completa.author.id) ||
+      require('../filtros/regras').filtrarPonte(analise, ponte, info.guildId, info.nickname, 'saida')) {
+      await apagarCopiasDoGrupo(id);
+      return;
+    }
+  }
   if (!ehPonte && !(await ehStaffOuDono(completa.author.id))) {
     const motivo = motivoFiltroGuild(analise, await configDaGuild(info.guildId));
     if (motivo) {
@@ -83,7 +91,7 @@ async function sincronizarEdicao(antiga, nova) {
 
   logMensagemEditada(completa, antiga && antiga.content != null ? antiga.content : null);
 
-  if (!ehPonte) await require('../dashboard/aoVivo').atualizar(id, completa.content, completa);
+  await require('../dashboard/aoVivo').atualizar(id, completa.content, completa);
   return editarCopias(id, completa, origem, ponteId, info, analise, copias);
 }
 
@@ -111,7 +119,8 @@ async function editarCopias(id, completa, origem, ponteId, info, analise, copias
   };
 
   const resultados = await Promise.allSettled(copias.map(async (c) => {
-    if (!c.ponteId && motivoFiltroGuild(analise, await configDaGuild(c.guildId))) {
+    if (c.ponteId ? (!ponteAtual || require('../filtros/regras').filtrarPonte(analise, ponteAtual, c.guildId, info.nickname, 'entrada')) :
+      motivoFiltroGuild(analise, await configDaGuild(c.guildId))) {
       await apagarCopia(c, credenciais);
       return 'removida';
     }

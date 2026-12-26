@@ -12,10 +12,12 @@ const descricoes = {
   ajuda: 'Mostra este guia. Só o dono pode alterar a sala.'
 };
 
-function ajuda(status, paginas = 1) {
+function ajuda(status, paginas = 1, codigo = '') {
   return {
     titulo: 'Controles da sala',
-    linhas: acoes(status, paginas).map(acao => ({ icone: acao, nome: rotulos[acao], descricao: descricoes[acao] }))
+    linhas: acoes(status, paginas, codigo).map(acao => ({ icone: acao, nome: rotulos[acao],
+      descricao: codigo === 'GLOBAL' && acao !== 'proxima' ? (acao === 'gerenciar'
+        ? 'Equipe do Global · volumes e desconexões.' : 'Use o painel e chame bots de música no seu canal.') : descricoes[acao] }))
   };
 }
 
@@ -23,7 +25,14 @@ function menu(sala, local, tipo = 'inicio', pagina = 0) {
   const { dados } = sala;
   let titulo = 'Gerenciar sala';
   let itens;
-  if (tipo === 'inicio') {
+  if (dados.codigo === 'GLOBAL' && tipo === 'inicio') {
+    titulo = 'Moderação da Call Global';
+    itens = [
+      { abrir: 'remover', nome: 'Desconectar servidor', descricao: 'Remove apenas a conexão selecionada.' },
+      { abrir: 'desconectar', nome: 'Desconectar pessoa', descricao: 'Discord e Fluxer · exige permissão para mover membros.' },
+      { abrir: 'ajustes', nome: 'Volume', descricao: 'Ajuste as vozes e os bots de música.' }
+    ];
+  } else if (tipo === 'inicio') {
     itens = [
       { acao: 'bots', ativo: !dados.botsAtivos, nome: (dados.botsAtivos ? 'Desligar' : 'Ligar') + ' áudio dos bots', descricao: 'Aplica a mudança a todos os servidores.' },
       { abrir: 'remover', nome: 'Remover servidores', descricao: 'Desconecte um servidor sem impedir que volte.' },
@@ -43,7 +52,7 @@ function menu(sala, local, tipo = 'inicio', pagina = 0) {
     if (p.atual < p.paginas) itens.push({ acao: 'proxima', nome: 'Próxima página', descricao: 'Ir à página ' + (p.atual + 1) });
   } else {
     const transferir = tipo === 'transferir';
-    titulo = transferir ? 'Novo proprietário' : tipo === 'remover' ? 'Remover servidor' : 'Bloqueios da sala';
+    titulo = tipo === 'desconectar' ? 'Desconectar pessoa' : transferir ? 'Novo proprietário' : tipo === 'remover' ? 'Remover servidor' : 'Bloqueios da sala';
     itens = opcoes(dados).filter(item => item.acao === tipo || (tipo === 'bloquear' && item.acao === 'desbloquear'))
       .map(item => ({ ...item, descricao: transferir ? 'A pessoa assume os controles.' : 'A alteração será aplicada ao selecionar.' }));
   }

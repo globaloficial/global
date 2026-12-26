@@ -129,3 +129,13 @@ test('cliques simultâneos editam o mesmo painel sem reenviar as reações', asy
   assert.equal(imagens.length, 2);
   assert.notDeepEqual(imagens[0], imagens[1]);
 });
+
+test('os dois desenvolvedores abrem config sem Gerenciar canais', async () => {
+  const { DONO_ID, MUBI_ID } = require('../src/config');
+  await Guild.updateOne({ guildId: 'g1' }, { $set: { guildId: 'g1', canalId: 'c1', plataforma: 'fluxer', modoEnvio: 'webhook' } }, { upsert: true });
+  for (const id of [DONO_ID, MUBI_ID]) {
+    const canal = canalFalso();
+    await comando.execute(mensagemDe(id, canal));
+    assert.equal(canal.enviadas.length, 1);
+  }
+});

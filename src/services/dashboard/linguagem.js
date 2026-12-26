@@ -2,7 +2,7 @@ const autorPadrao = '[$badge] [$plataform] $nickname ($username)';
 const corpoPadrao = '$message\n$servername · $profile{Ver perfil}';
 const variavel = /\$([a-zA-Z0-9_]+)(?:\{([^{}\n]*)\})?/g;
 
-function erroFormato(autor, corpo) {
+function erroFormato(autor, corpo, ponte = false) {
   if (typeof autor !== 'string' || typeof corpo !== 'string') return 'Preencha o autor e a mensagem.';
   if (autor.length > 80 || corpo.length > 300 || corpo.split('\n').length > 6) {
     return 'Use até 80 caracteres no autor e 300 em até 6 linhas na mensagem.';
@@ -10,7 +10,7 @@ function erroFormato(autor, corpo) {
   for (const [i, campo] of [autor, corpo].entries()) {
     const vistas = new Set();
     for (const [trecho, nome, texto] of campo.matchAll(variavel)) {
-      if (!['badge', 'plataform', 'platform', 'nickname', 'username', 'message', 'servername', 'profile'].includes(nome)) {
+      if (!(ponte && nome === 'role') && !['badge', 'plataform', 'platform', 'nickname', 'username', 'message', 'servername', 'profile'].includes(nome)) {
         return 'Função desconhecida. Confira $' + nome + ' na wiki.';
       }
       const chave = nome === 'platform' ? 'plataform' : nome;
@@ -33,7 +33,7 @@ function erroFormato(autor, corpo) {
     }
     if (abertos.length) return 'Feche os parênteses e colchetes do formato.';
     if (i && (/[\p{C}<>@`*_|~\\]|https?:|www\.|\]\s*\(/iu.test(literal.replace(/\n/g, '')))) return 'Use texto simples, sem links ou menções. Para links, use $profile{Ver perfil}.';
-    for (const nome of i ? ['message'] : ['badge', 'nickname']) {
+    for (const nome of i ? ['message'] : ponte ? ['nickname'] : ['badge', 'nickname']) {
       if (!vistas.has(nome)) return 'Inclua $' + nome + (i ? ' na mensagem.' : ' no autor.');
     }
   }
@@ -43,6 +43,7 @@ function erroFormato(autor, corpo) {
 function preencherFormato(modelo, dados, perfil) {
   return modelo.split('\n').map(linha => {
     const partes = linha.split(' · ').map(parte => parte
+      .replace(/\[ *\$role *\]|\( *\$role *\)/g, m => dados.role ? m : '')
       .replace(/\[ *(\$badge|\$plata?form) *\]|\( *(\$badge|\$plata?form) *\)/g,
         (trecho, a, b) => dados[(a || b) === '$badge' ? 'badge' : 'plataform'] ? trecho : '')
       .replace(variavel, (_, nome, texto) => nome === 'profile' ? perfil(texto.trim()) : dados[nome === 'platform' ? 'plataform' : nome] || '').trim());

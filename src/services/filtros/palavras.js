@@ -9,6 +9,16 @@ let palavrasUnicas = new Set();
 let palavrasColapsadas = new Set();
 let frasesProibidas = [];
 let palavrasLiberadas = new Set();
+let personalizadas = new Set();
+let tamanhos = [];
+function tamanhosDaEquipe() {
+  return tamanhos;
+}
+function escolhaDaEquipe(trecho) {
+  const base = limparBase(trecho);
+  if (palavrasLiberadas.has(colapsar2(base))) return 'liberada';
+  return personalizadas.has(base) ? 'proibida' : null;
+}
 
 function adicionarEntrada(bruta) {
   const base = aplicarLeet(limparBase(bruta), 'i');
@@ -52,12 +62,17 @@ async function recarregarPalavras() {
   const proibidas = palavras.filter((p) => p.tipo === 'proibida');
   const liberadas = palavras.filter((p) => p.tipo === 'liberada');
 
+  personalizadas = new Set(proibidas.map((p) => limparBase(p.palavra)));
+  tamanhos = [...new Set([...personalizadas].map((s) => s.split(/\s+/).length))];
   let doBanco = 0;
   for (const { palavra } of proibidas) if (adicionarEntrada(palavra)) doBanco++;
 
   palavrasLiberadas = new Set(liberadas.map(({ palavra }) => colapsar2(limparBase(palavra))));
 
-  log.info('FILTRO', `Filtro carregado: ${dosArquivos} palavra(s) de listas + ${doBanco} personalizada(s) | ${palavrasLiberadas.size} liberada(s).`);
+  log.info(
+    'FILTRO',
+    `Filtro carregado: ${dosArquivos} palavra(s) de listas + ${doBanco} personalizada(s) | ${palavrasLiberadas.size} liberada(s).`
+  );
 }
 
 function totalEntradas() {
@@ -104,4 +119,4 @@ function acharPalavraProibida(texto) {
   return null;
 }
 
-module.exports = { recarregarPalavras, acharPalavraProibida, totalEntradas };
+module.exports = { tamanhosDaEquipe, escolhaDaEquipe, recarregarPalavras, acharPalavraProibida, totalEntradas };

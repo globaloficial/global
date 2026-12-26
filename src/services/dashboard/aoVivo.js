@@ -19,10 +19,10 @@ function midiasDaMensagem(message) {
 }
 
 async function registrar(message, info) {
-  if (info.ponteId) return;
+
   const autor = message.author;
   await MensagemPainel.updateOne({ _id: String(message.id) }, { $setOnInsert: {
-    em: new Date(), plataforma: info.plataforma, texto: String(message.content || '').slice(0, 4000),
+    ponteId: info.ponteId || null, em: new Date(), plataforma: info.plataforma, texto: String(message.content || '').slice(0, 4000),
     midias: midiasDaMensagem(message),
     usuario: { id: String(autor.id), nome: info.nickname, username: info.username, avatar: info.avatarUrl, criado: autor.createdTimestamp || null },
     servidor: { id: info.guildId, nome: info.nomeServidor, icone: info.iconeServidor || require('../chat/mensagem').obterIconeServidor(message.guild) }
@@ -45,8 +45,8 @@ function recente() {
   return { em: { $gt: new Date(Date.now() - RETENCAO_MENSAGENS_MS) } };
 }
 
-async function listar(antes = null) {
-  const filtro = recente();
+async function listar(antes = null, ponteId = null) {
+  const filtro = { ...recente(), ponteId };
   if (antes) {
     const partes = /^(\d{13}):([A-Z0-9]{1,26})$/.exec(antes);
     if (!partes) throw new ErroPainel(400, 'Página inválida.');
@@ -60,22 +60,22 @@ async function listar(antes = null) {
   return { mensagens, proxima };
 }
 
-async function moderar(usuario, id, acao, corpo) {
-  if (!usuario.equipe) throw new ErroPainel(403, 'Área restrita');
+async function moderar(usuario, id, acao, corpo, ponteId = null) {
+  if ((!usuario.equipe && !ponteId) || (ponteId && acao === 'banir')) throw new ErroPainel(403, 'Área restrita');
   const Mensagem = require('../../models/MensagemGlobal');
   const Auditoria = require('../../models/AlteracaoPainel');
   const { obterPlataforma } = require('../../plataformas');
   const { editarCopias, apagarCopiasDoGrupo } = require('../chat/sincronizacao');
   const { analisarConteudo, configDaGuild, motivoFiltroGuild } = require('../filtros/moderacao');
   const { infoMensagem } = require('../chat/mensagem');
-  const m = await MensagemPainel.findOne({ _id: id, ...recente() }).lean();
+  const m = await MensagemPainel.findOne({ _id: id, ponteId, ...recente() }).lean();
   if (!m || !['editar', 'apagar', 'banir'].includes(acao)) throw new ErroPainel(404, 'Mensagem indisponível');
   if (ocupadas.has(id)) throw new ErroPainel(409, 'Moderação em andamento');
   const motivo = String(corpo.motivo || '').trim().slice(0, 200);
   if (!motivo) throw new ErroPainel(400, 'Informe o motivo.');
   ocupadas.add(id);
   try {
-    const origem = await Mensagem.findOne({ grupoId: id, msgId: id, ponteId: null, autorId: m.usuario.id, plataforma: m.plataforma }).lean();
+    const origem = await Mensagem.findOne({ grupoId: id, msgId: id, ponteId, autorId: m.usuario.id, plataforma: m.plataforma }).lean();
     if (!origem) throw new ErroPainel(404, 'A mensagem já foi removida.');
     await Auditoria.create({
       privado: true, guildId: origem.guildId, plataforma: m.plataforma, userId: usuario.id,
@@ -99,11 +99,12 @@ async function moderar(usuario, id, acao, corpo) {
     }
     const texto = '[Editada pela moderação] ' + corpo.texto.trim();
     const analise = analisarConteudo(texto);
-    if (motivoFiltroGuild(analise, await configDaGuild(origem.guildId))) throw new ErroPainel(400, 'Texto bloqueado pelos filtros.');
-    const copias = await Mensagem.find({ grupoId: id, msgId: { $ne: id }, ponteId: null }).lean();
+    const ponte = ponteId && await require('../pontes').pontePorCodigo(ponteId);
+    if (ponteId ? (!ponte || require('../filtros/regras').filtrarPonte(analise, ponte, origem.guildId, usuario.nome, 'saida')) : motivoFiltroGuild(analise, await configDaGuild(origem.guildId))) throw new ErroPainel(400, 'Texto bloqueado pelos filtros.');
+    const copias = await Mensagem.find({ grupoId: id, msgId: { $ne: id }, ponteId }).lean();
     const nova = Object.create(msg, { content: { value: texto }, contentBruto: { value: texto } });
-    const info = await infoMensagem(msg);
-    const r = await editarCopias(id, nova, m.plataforma, null, info, analise, copias);
+    const info = await infoMensagem(msg, ponteId);
+    const r = await editarCopias(id, nova, m.plataforma, ponteId, info, analise, copias);
     if (r.editadas) await atualizar(id, texto);
     return { resultado: `${r.editadas} de ${r.total} cópias editadas. O original permanece no canal de origem.` };
   } finally {

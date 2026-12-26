@@ -9,6 +9,7 @@ const guildSchema = new Schema(
     canalPaiId: { type: String, default: null },
     canalId: { type: String, default: null },
     pausado: { type: Boolean, default: false },
+    filtros: Object,
     filtrarPalavroes: { type: Boolean, default: false },
     filtrarLinks: { type: Boolean, default: false },
     cor: { type: Number, default: null },
@@ -26,10 +27,19 @@ const guildSchema = new Schema(
   { timestamps: true }
 );
 
-const OPERACOES_QUERY = ['updateOne', 'updateMany', 'findOneAndUpdate', 'findOneAndReplace', 'findOneAndDelete', 'deleteOne', 'deleteMany', 'replaceOne'];
-const schemaComHooks = /** @type {any} */ (guildSchema);
-schemaComHooks.post(OPERACOES_QUERY, () => invalidarDestinos());
-schemaComHooks.post('save', () => invalidarDestinos());
-schemaComHooks.post('insertMany', () => invalidarDestinos());
+function atualizarDestinos() {
+  invalidarDestinos();
+}
+
+guildSchema.post('updateOne', atualizarDestinos);
+guildSchema.post('updateMany', atualizarDestinos);
+guildSchema.post('findOneAndUpdate', atualizarDestinos);
+guildSchema.post('findOneAndReplace', atualizarDestinos);
+guildSchema.post('findOneAndDelete', atualizarDestinos);
+guildSchema.post('deleteOne', atualizarDestinos);
+guildSchema.post('deleteMany', atualizarDestinos);
+guildSchema.post('replaceOne', atualizarDestinos);
+guildSchema.post('save', atualizarDestinos);
+guildSchema.post('insertMany', atualizarDestinos);
 
 module.exports = model('Guild', guildSchema);

@@ -1,12 +1,12 @@
 const { PREFIXO } = require('../../config');
-const { temPermissaoConfig } = require('../../services/permissoes');
+const { temPermissaoConfig, devDoGlobal } = require('../../services/permissoes');
 const { conexaoDoCanal } = require('../../services/conexoes');
 const { EMOJI } = require('../../util/respostas');
 
-async function obterConexao(message) {
+async function obterConexao(message, comando = '') {
   if (!message.channel) return null;
 
-  if (!(await temPermissaoConfig(message))) {
+  if (!(comando === 'atualizar' && devDoGlobal(message)) && !(await temPermissaoConfig(message))) {
     await message.reply(`${EMOJI.erro} Você precisa da permissão **Gerenciar canais**.\n-# Peça a um administrador para executar o comando.`);
     return null;
   }

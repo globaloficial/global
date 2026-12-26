@@ -93,6 +93,7 @@ async function listar(usuario, plataforma, guildId) {
       .map((ponte) => ({
         ...visaoDaPonte(ponte, gId, canais),
         layout: ponte.layout || null,
+        acesso: require('./moderacao').acesso(ponte, usuario),
         editarLayout: ponte.donoGuildId === gId && podeEditarLayout(usuario, plataforma, ponte, guild)
       }))
       .sort((a, b) => b.criadoEm - a.criadoEm),
@@ -173,9 +174,9 @@ async function alterar(usuario, plataforma, guildId, codigo, corpo) {
   let alterou = false;
 
   if ('layout' in corpo) {
-    exigirDono(ponte, gId);
-    if (!podeEditarLayout(usuario, plataforma, ponte, guild)) throw new ErroPainel(403, 'Apenas o dono pode editar o layout');
-    const layout = require('./layout').validarLayout(corpo.layout);
+    const autorizado = ponte.donoGuildId === gId && podeEditarLayout(usuario, plataforma, ponte, guild);
+    if (!autorizado && !require('./moderacao').acesso(ponte, usuario).includes('formato')) throw new ErroPainel(403, 'Apenas o dono pode editar o layout');
+    const layout = require('./layout').validarLayout(corpo.layout, true);
     await pontes.definirLayout(ponte, layout);
     await registrar(usuario, plataforma, gId, 'ponte:layout', ponte.layout || null, layout);
     return listar(usuario, plataforma, guildId);

@@ -109,6 +109,7 @@ function presentes(local) {
       });
     }
   }
+  if (local.vozId) lista.delete(local.vozId);
   for (const [id, estado] of lista) {
     if (!estado.membro) buscarMembro(guild, id);
   }
@@ -133,7 +134,9 @@ async function validarCanal(local, id) {
   const flags = discord ? PermissionFlagsBits : PermissionFlags;
   for (const usuario of [id, cliente(local.plataforma).user.id]) {
     const voz = ['ViewChannel', 'Connect'];
-    const painel = ['ViewChannel', 'SendMessages'];
+    const auxiliar = local.vozId && usuario === local.vozId;
+    const painel = auxiliar ? [] : ['ViewChannel', 'SendMessages'];
+    if (auxiliar) voz.push('Speak');
     if (usuario !== id) {
       voz.push('Speak', 'SendMessages');
       painel.push('AttachFiles', 'ReadMessageHistory');
@@ -145,7 +148,7 @@ async function validarCanal(local, id) {
       const membro = await guild.members.fetch(usuario);
       acesso = canal.permissionsFor(membro);
       envio = chat.permissionsFor(membro);
-      if (chat.isThread?.()) painel[1] = 'SendMessagesInThreads';
+      if (!auxiliar && chat.isThread?.()) painel[1] = 'SendMessagesInThreads';
     } else if ('fetchMember' in guild && 'canSendMessage' in canal && 'canSendMessage' in chat) {
       const membro = guild.members.get(usuario) || await guild.fetchMember(usuario);
       acesso = membro.permissionsIn(canal);

@@ -136,14 +136,16 @@ test('chat e pontes exibem a plataforma somente ao atravessar redes', () => {
   }
 });
 
-test('chat pagina sete dias de mensagens públicas e não salva arquivos ou pontes', async () => {
+test('chat pagina sete dias de mensagens públicas e isola as pontes sem salvar arquivos', async () => {
   const msg = { author: { id: '1' }, content: 'https://globalbot.site', attachments: [
     { contentType: 'image/jpeg', url: 'https://example.org/img' }, { filename: 'teste.MP4' }
   ] };
   for (let i = 100; i < 205; i++) await aoVivo.registrar({ ...msg, id: i }, { plataforma: 'fluxer' });
   await aoVivo.registrar({ ...msg, id: 'interna' }, { ponteId: 'ponte' });
   const docs = H.dados.get('MensagemPainel');
-  assert.equal(docs.length, 105);
+  assert.equal(docs.length, 106);
+  assert.deepEqual((await aoVivo.listar(null, 'ponte')).mensagens.map(m => m.id), ['interna']);
+  assert.equal((await aoVivo.listar(null, 'outra')).mensagens.length, 0);
   for (const doc of docs) doc.em = new Date(Date.now() - 86400000);
   docs[0].em = new Date(Date.now() - 7 * 86400000);
   const primeira = await aoVivo.listar();
@@ -608,4 +610,27 @@ test('somente a equipe consulta pessoas bloqueadas e mantém o perfil se a rede 
   assert.deepEqual(await perfilBloqueado(equipe, id), { id, plataforma: 'discord', nome: 'Lia', username: 'lia', avatar: 'https://cdn.exemplo/lia.png' });
   Object.assign(bloqueio, { plataforma: 'fluxer', perfil: { nome: 'Lia', username: 'lia' } });
   assert.equal((await perfilBloqueado(equipe, id)).nome, 'Lia');
+});
+
+test('moderação exige acesso local e rejeita escopos de outras pontes', async t => {
+  const id='123456789123456789';
+  t.mock.method(plataformas,'guildDe',async()=>({id,ownerId:pessoa.id}));
+  let acesso=false;
+  t.mock.method(plataformas,'permissoesDoUsuario',async()=>({pode:acesso,dono:acesso}));
+  const base='servidores/fluxer/'+id+'/moderacao/';
+  assert.equal((await solicitar(base+'global')).status,403);
+  acesso=true;
+  const r=await solicitar(base+'global');
+  assert.equal(r.status,200);
+  assert.equal(r.data.grupos.links.nivel,1);
+  assert.equal((await solicitar(base+'global','PATCH',{...r.data,versao:100})).status,409);
+  assert.equal((await solicitar(base+'ponte/ZZZZ-ZZZZ')).status,404);
+  assert.equal((await solicitar(base+'gestao/ZZZZ-ZZZZ/chat')).status,404);
+});
+test('usuário comum não pode consultar ou alterar calls pela API',async()=>{
+  const conta={...pessoa,id:'123456789876543210'};
+  const sessaoTeste=sessao.criarSessao(conta).split(';')[0];
+  assert.equal((await solicitar('calls','GET',null,SITE,sessaoTeste)).status,403);
+  assert.equal((await solicitar('calls/GLOBAL/logs','GET',null,SITE,sessaoTeste)).status,403);
+  assert.equal((await solicitar('calls/GLOBAL','POST',{acao:'remover'},SITE,sessaoTeste)).status,403);
 });

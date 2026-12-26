@@ -55,7 +55,7 @@ module.exports = {
   description: 'Tenta de novo criar o webhook do canal depois de ajustar as permissões.',
 
   async execute(message) {
-    const conexao = await obterConexao(message);
+    const conexao = await obterConexao(message, 'atualizar');
     if (!conexao) return;
 
     const chave = `${message.plataforma || 'fluxer'}:${conexao.canalId}`;

@@ -9,19 +9,21 @@ const { acharPalavraProibida } = require('./palavras');
 
 function analisarConteudo(texto) {
   if (!texto) return { palavra: null, link: false };
-  return { palavra: acharPalavraProibida(texto), link: temLink(texto) };
+  return { texto: String(texto), cache: new Map(), palavra: acharPalavraProibida(texto), link: temLink(texto) };
 }
 
 async function configDaGuild(guildId) {
   const row = await Guild.findOne({ guildId: String(guildId) }).lean();
   return {
+    filtros: row?.filtros,
     filtrarPalavroes: Boolean(row && row.filtrarPalavroes === true),
     filtrarLinks: !!(row && row.filtrarLinks)
   };
 }
 
-// cfg tanto pode vir de configDaGuild quanto de um destino de listarDestinosAtivos.
-function motivoFiltroGuild(analise, cfg) {
+
+function motivoFiltroGuild(analise, cfg, contexto = null) {
+  if (analise.texto) return require('./regras').detectar(analise, cfg, contexto);
   if (cfg.filtrarLinks && analise.link) return 'links não são permitidos neste servidor';
   if (cfg.filtrarPalavroes && analise.palavra) return 'sua mensagem contém uma palavra proibida';
   return null;

@@ -198,7 +198,7 @@ async function tratarRotaDash(req, res, url) {
     }
     const usuario = await contas.carregar(identidade);
     if (partes[1] === 'eu' && req.method === 'GET') {
-      return json(res, 200, { logado: true, usuario: { ...identidade, equipe: usuario.equipe, administrador: usuario.administrador, atualizacoes: atualizacoes.ehAutor(usuario) } });
+      return json(res, 200, { logado: true, usuario: { ...identidade, calls: usuario.administrador || await require('../call/global').permitido({ codigo: 'GLOBAL' }, usuario, 'gerenciar'), equipe: usuario.equipe, administrador: usuario.administrador, atualizacoes: atualizacoes.ehAutor(usuario) } });
     }
     const capa = /^multipart\/form-data;/i.test(req.headers['content-type'] || '');
     if (req.method === 'GET' && partes[1] === 'icones' && partes.length === 3) {
@@ -221,7 +221,15 @@ async function tratarRotaDash(req, res, url) {
         const visual = await contas.perfil(usuario.plataforma, usuario.id, usuario.conta, usuario.vinculo);
         const vinculadas = await Promise.all(contas.redes.filter(rede => rede !== usuario.plataforma && usuario.ids[rede])
           .map(rede => contaComAvatar({ ...usuario.vinculo[rede], plataforma: rede })));
-        return json(res, 200, { ...visual, outra, conta: usuario.vinculo?.[outra] || null, vinculadas, confirmar: login.pendente(sid) });
+        const { totalMensagens, servidorMaisAtivo } = require('../perfilDados');
+        const { guildDe } = require('./plataformas');
+        const resumos = Object.fromEntries(await Promise.all(Object.entries(usuario.ids).map(async ([rede, id]) => {
+          const [mensagens, topo] = await Promise.all([totalMensagens(id, rede).catch(() => null), servidorMaisAtivo(id, rede).catch(() => null)]);
+          const servidor = topo && await guildDe(rede, topo.guildId).catch(() => null);
+          const contaCriada = rede==='discord' && /^\d{16,20}$/.test(id) ? Number(BigInt(id)>>22n)+1420070400000 : undefined;
+          return [rede, { contaCriada, mensagens, servidor: servidor?.name, servidorMensagens: topo?.total }];
+        })));
+        return json(res, 200, { ...visual, resumos, outra, conta: usuario.vinculo?.[outra] || null, vinculadas, confirmar: login.pendente(sid) });
       }
       if (req.method === 'PATCH') return json(res, 200, await contas.preferencias(usuario, corpo));
       if (req.method === 'POST' && partes[2] === 'iniciar') {
@@ -251,6 +259,8 @@ async function tratarRotaDash(req, res, url) {
         return json(res, 200, { ok: true });
       }
     }
+    if (partes[1] === 'calls') return json(res, 200, await require('./calls').acessar(usuario, req.method, partes, corpo));
+    if (partes[1] === 'servidores' && partes[4] === 'moderacao') return json(res, 200, await require('./moderacao').executar(usuario, req.method, partes, corpo, url));
     if (partes[1] === 'servidores') return await rotaDeServidor(req, res, usuario, partes, corpo);
     if (partes[1] === 'equipe') return await rotaDaEquipe(req, res, usuario, partes, corpo, url);
     if (partes[1] === 'atualizacoes') return await rotaDeAtualizacoes(req, res, usuario, partes, corpo);

@@ -2,10 +2,10 @@ const { nomeServidor } = require('../chat/midia');
 const { ErroPainel } = require('./erros');
 const { autorPadrao, erroFormato, preencherFormato, modeloSalvo } = require('./linguagem');
 
-function validarLayout(valor) {
-  if (!valor || typeof valor !== 'object' || !('embed' in valor || 'webhook' in valor)) return validarModelo(valor);
+function validarLayout(valor, ponte = false) {
+  if (!valor || typeof valor !== 'object' || !('embed' in valor || 'webhook' in valor)) return validarModelo(valor, ponte);
   if (valor.embed != null) throw new ErroPainel(400, 'A personalização está disponível apenas para webhooks.');
-  return validarModelo(valor.webhook ?? null);
+  return validarModelo(valor.webhook ?? null, ponte);
 }
 
 function layoutPorModo(layout, modo) {
@@ -13,9 +13,9 @@ function layoutPorModo(layout, modo) {
   return 'webhook' in layout ? layout.webhook : layout;
 }
 
-function validarModelo(valor) {
+function validarModelo(valor, ponte = false) {
   if (valor === null) return null;
-  const erro = erroFormato(valor?.autor, valor?.corpo);
+  const erro = erroFormato(valor?.autor, valor?.corpo, ponte);
   if (erro) throw new ErroPainel(400, erro);
   return { autor: valor.autor.trim(), corpo: valor.corpo.trim() };
 }
@@ -23,6 +23,7 @@ function validarModelo(valor) {
 function identidade(info) {
   const limpar = v => String(v || '').replace(/[\p{C}[\]<>]/gu, '').trim();
   return {
+    role: limpar(info.role),
     badge: info.rotuloBadge || '',
     plataform: info.rotuloOrigem,
     username: limpar(info.username) || 'Usuário',
@@ -58,7 +59,7 @@ function formatar(layout, origem, conteudo, destino) {
   if (local) info.authorText = nomeAutor(info);
   if (!layout) return { info, conteudo };
   const { autor, corpo } = modeloSalvo(layout);
-  if (erroFormato(autor, corpo)) return { info, conteudo };
+  if (erroFormato(autor, corpo, true)) return { info, conteudo };
   const limpar = v => String(v || '').replace(/[@<>`*_[\]~|\\\p{C}]/gu, ' ');
   const dados = { ...identidade(info), servername: info.ocultarServidor ? '' : nomeServidor(info.nomeServidor) };
   const perfil = !info.ocultarPerfil && info.perfilUrl && !(destino === 'discord' && info.plataforma === 'discord');
