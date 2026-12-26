@@ -86,7 +86,7 @@ async function subirAnexos(anexos, emojis) {
   return { ids, links };
 }
 
-function variacoes({ modo, info, conteudo, rotulo, links, ids, separarRodape, mencao, alvoReply, previaReply, nomeReply }) {
+function variacoes({ modo, gifIsolado, info, conteudo, rotulo, links, ids, separarRodape, mencao, alvoReply, previaReply, nomeReply }) {
   const lista = [];
   const comAnexos = (corpo) => (ids.length ? { ...corpo, attachments: ids } : corpo);
   const replies = alvoReply ? [{ id: alvoReply.msgId, mention: false }] : null;
@@ -119,6 +119,10 @@ function variacoes({ modo, info, conteudo, rotulo, links, ids, separarRodape, me
 
   lista.push({ corpo: principal(replies ? extrasNativo : extrasCitado, true), comReply: Boolean(replies), mascara: marca });
   if (replies) lista.push({ corpo: principal(extrasCitado, false), comReply: false, mascara: marca });
+  if (gifIsolado) {
+    lista.push({ corpo: { content: conteudo }, comReply: false, mascara: false });
+    return lista;
+  }
   if (modo === 'webhook') {
     lista.push({ corpo: corpoEmbed(extrasCitado, false), comReply: false, mascara: false });
   }
@@ -157,17 +161,18 @@ async function entregar(destino, entrega) {
   const conteudo = embed
     ? descricaoEmbed(preparo.message || {}, preparo.conteudo)
     : textoWebhook(webhook.conteudo, anexos);
+  const gifIsolado = !embed && webhook.principalGif;
   const lista = variacoes({
-    modo,
+    modo, gifIsolado,
     info: preparo.info,
     conteudo,
     separarRodape,
     rotulo: preparo.rotulo,
     links: links.filter(l => !linksExtras.includes(l)),
     ids,
-    mencao,
+    mencao: gifIsolado ? null : mencao,
     alvoReply,
-    previaReply,
+    previaReply: gifIsolado ? null : previaReply,
     nomeReply
   });
 
@@ -181,8 +186,8 @@ async function entregar(destino, entrega) {
   try {
     const textos = [linksExtras.join('\n')];
     if (extras.length > MAX_ANEXOS) textos.length = Math.ceil(extras.length / MAX_ANEXOS);
-    textos.push(...(embed ? anexos.gifsEmbed || [] : webhook.gifs));
-    if (separarRodape && variacao.mascara && webhook.rodape) textos.push(webhook.rodape);
+    textos.push(...(embed ? anexos.gifs || [] : webhook.gifs));
+    if (separarRodape && (variacao.mascara || gifIsolado) && webhook.rodape) textos.push(webhook.rodape);
     for (const texto of textos) {
       if (!texto && !extras.length) continue;
       const corpo = {

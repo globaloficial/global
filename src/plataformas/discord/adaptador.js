@@ -49,6 +49,7 @@ function criarPreparo({ message, info: infoOriginal, obterAnexos, conteudo, rotu
     const partes = separarGif(message, conteudo, anexos, montarRodape(info));
     return {
       gifs: partes.gifs,
+      principalGif: partes.principalGif,
       gifSo: partes.principalGif || anexos.gifSo,
       antes: emojis ? emojis.antes : [],
       depois: emojis ? emojis.depois : [],
@@ -170,10 +171,12 @@ async function entregarPorWebhook(destino, entrega) {
   const base = await preparo.payloadWebhook();
   const extras = await preparo.emojisExtras();
   const pinga = mencaoDoAutorRespondido(origemReply, mencao);
+  const separarResposta = extras.principalGif && alvoReply;
+  const principal = separarResposta ? { ...base, content: '' } : base;
   const payload = {
-    ...base,
-    content: conteudoWebhookDoDestino(base, alvoReply, destino, previaReply, origemReply, nomeReply),
-    ...(extras.gifSo ? {} : { flags: FLAG_SEM_EMBEDS }),
+    ...principal,
+    content: conteudoWebhookDoDestino(principal, alvoReply, destino, previaReply, origemReply, nomeReply),
+    ...(extras.gifSo && !separarResposta ? {} : { flags: FLAG_SEM_EMBEDS }),
     allowedMentions: pinga ? { parse: [], users: [origemReply.autorId] } : { parse: [] }
   };
 
@@ -183,7 +186,8 @@ async function entregarPorWebhook(destino, entrega) {
   if (!enviada.mensagem || !enviada.mensagem.id) throw new Error('Webhook não retornou a mensagem criada');
   const depois = await enviarExtra(destino, base, extras.depois);
   const gifs = [];
-  for (const gif of extras.gifs || []) gifs.push(await enviarExtra(destino, base, [], gif, true));
+  const links = separarResposta ? [base.content, ...extras.gifs] : extras.gifs || [];
+  for (const gif of links) gifs.push(await enviarExtra(destino, base, [], gif, true));
   const rodape = await enviarExtra(destino, base, [], extras.rodape);
   const anexosExtras = [antes, depois, ...gifs, rodape].filter(Boolean).map(String);
   return {
