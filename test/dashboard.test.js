@@ -661,3 +661,57 @@ test('dashboard recupera username de sessões antigas e mantém o discriminador 
     }
   }
 });
+
+test('convites exigem autorização por sessão e excluem servidores com bot e sem gestão', async t => {
+  const conta = { id: '153465789012345678', nome: 'Ana', plataforma: 'discord' };
+  const sessaoTeste = sessao.criarSessao(conta).split(';')[0];
+  const consultar = () => solicitar('convites', 'GET', null, SITE, sessaoTeste);
+  assert.equal((await consultar()).data.redes.discord, null);
+  assert.equal((await solicitar('convites/fluxer', 'POST', {}, SITE, sessaoTeste)).status, 403);
+  const inicio = await solicitar('convites/discord', 'POST', {}, SITE, sessaoTeste);
+  const url = new URL(inicio.data.url);
+  assert.equal(url.searchParams.get('scope'), 'identify guilds');
+  const req = { headers: { cookie: sessaoTeste + '; ' + inicio.headers['Set-Cookie'].split(';')[0] } };
+  t.mock.method(plataformas, 'todasAsGuilds', async () => [{ id: '1' }]);
+  t.mock.method(global, 'fetch', async link => ({
+    ok: true, json: async () => link.endsWith('/token') ? { access_token: 'teste' } :
+      link.includes('/guilds?') ? [
+        { id: '1', name: 'Instalado', owner: true },
+        { id: '2', name: 'Membro', permissions: '16' },
+        { id: '3', name: 'Gestor', permissions: '32' },
+        { id: '4', name: 'Admin', permissions: '8' }
+      ] : conta
+  }));
+  url.searchParams.set('code', 'teste');
+  assert.match((await login.concluirLogin(req, 'discord', url)).destino, /#\/convites$/);
+  assert.deepEqual((await consultar()).data.redes.discord.map(g => g.id), ['3', '4']);
+  const outra = sessao.criarSessao(conta).split(';')[0];
+  assert.equal((await solicitar('convites', 'GET', null, SITE, outra)).data.redes.discord, null);
+});
+
+test('consulta do Fluxer pagina com permissões, filtra por conta e expira ao sair', async t => {
+  const conta = { id: '423456789012345679', plataforma: 'fluxer', nome: 'Ana' };
+  const token = sessao.criarSessao(conta).split(';')[0];
+  const inicio = await solicitar('convites/fluxer', 'POST', {}, SITE, token);
+  const req = { headers: { cookie: token + '; ' + inicio.headers['Set-Cookie'].split(';')[0] } };
+  const url = new URL(inicio.data.url);
+  url.searchParams.set('code', 'teste');
+  const paginas = [];
+  t.mock.method(plataformas, 'todasAsGuilds', async () => []);
+  t.mock.method(global, 'fetch', async link => ({
+    ok: true, json: async () => {
+      if (link.endsWith('/token')) return { access_token: 'teste' };
+      if (!link.includes('/guilds?')) return conta;
+      const params = new URL(link).searchParams;
+      paginas.push([params.get('limit'), params.get('after')]);
+      if (params.has('after')) return [{ id: '101', name: 'Meu servidor', owner_id: conta.id }];
+      return Array.from({ length: 100 }, (_, i) => ({ id: String(i + 1), name: 'Outro', permissions: '0' }));
+    }
+  }));
+  await login.concluirLogin(req, 'fluxer', url);
+  assert.deepEqual(paginas, [['100', null], ['100', '100']]);
+  const r = await solicitar('convites', 'GET', null, SITE, token);
+  assert.deepEqual(r.data.redes.fluxer.map(g => g.id), ['101']);
+  await solicitar('sair', 'POST', {}, SITE, token);
+  assert.equal(login.consultarConvites(sessao.idSessao(req), 'fluxer', conta.id), null);
+});

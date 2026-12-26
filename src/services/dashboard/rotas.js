@@ -188,6 +188,7 @@ async function tratarRotaDash(req, res, url) {
   try {
     if (!identidade && partes[1] === 'eu' && req.method === 'GET') return json(res, 200, { logado: false });
     if (partes[1] === 'sair' && req.method === 'POST') {
+      login.limparConvites(sessao.idSessao(req));
       login.pendente(sessao.idSessao(req), true);
       return json(res, 200, { ok: true }, { 'Set-Cookie': sessao.limparCookie(sessao.COOKIE_SESSAO) });
     }
@@ -221,6 +222,24 @@ async function tratarRotaDash(req, res, url) {
     const corpo = req.method === 'GET' || req.method === 'DELETE' ? {} : await lerCorpo(req, limiteCorpo, capa, badge);
 
     if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) throw new ErroPainel(400, 'Dados inválidos');
+    if (partes[1] === 'convites') {
+      const sid = sessao.idSessao(req);
+      const redes = ['discord', 'fluxer'].filter(rede => usuario.ids[rede]);
+      if (req.method === 'GET') {
+        const { todasAsGuilds } = require('./plataformas');
+        const resultados = await Promise.all(redes.map(async rede => {
+          const lista = login.consultarConvites(sid, rede, usuario.ids[rede]);
+          if (!lista) return [rede, null];
+          const presentes = new Set((await todasAsGuilds(rede)).map(g => String(g.id)));
+          return [rede, lista.filter(g => !presentes.has(g.id))];
+        }));
+        return json(res, 200, { redes: Object.fromEntries(resultados) });
+      }
+      if (req.method !== 'POST' || !redes.includes(partes[2])) throw new ErroPainel(403, 'Vincule a conta primeiro.');
+      const inicio = login.iniciarLogin(partes[2], 'convites', sid);
+      if (!inicio) throw new ErroPainel(503, 'Provedor indisponível.');
+      return json(res, 200, { url: inicio.url }, { 'Set-Cookie': inicio.cookie });
+    }
     if (partes[1] === 'perfil') {
       const sid = sessao.idSessao(req);
       const outra = usuario.plataforma === 'discord' ? 'fluxer' : 'discord';

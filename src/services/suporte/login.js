@@ -6,6 +6,46 @@ const redirecionar = (provedor) => `${API}/auth/${provedor}/callback`;
 const destinoDoRetorno = (retorno) => (retorno === 'suporte' ? SITE + '/suporte' : DASH_SITE + '/dashboard');
 
 const pendentes = new Map();
+const consultas = new Map();
+
+function consultarConvites(sid, rede, id) {
+  const item = consultas.get(sid)?.get(rede);
+  return item && item.expira > Date.now() && item.id === id ? item.servidores : null;
+}
+
+function limparConvites(sid) {
+  consultas.delete(sid);
+}
+
+async function buscarConvites(sid, usuario, token) {
+  const { plataforma, id } = usuario;
+  const servidores = [];
+  const url = new URL(PROVEDORES[plataforma].usuario + '/guilds');
+  url.searchParams.set('limit', '100');
+  const signal = AbortSignal.timeout(12000);
+  for (;;) {
+    const resposta = await fetch(url.href, { headers: { Authorization: 'Bearer ' + token }, signal });
+    if (!resposta.ok) throw new Error('Falha ao consultar servidores.');
+    const lista = await resposta.json();
+    if (!Array.isArray(lista)) throw new Error('Resposta de servidores inválida.');
+    for (const guild of lista) {
+      if (!/^\d+$/.test(guild.id) || !guild.name) continue;
+      if (!guild.owner && guild.owner_id !== id && !(BigInt(guild.permissions || 0) & 40n)) continue;
+      const host = plataforma === 'discord' ? 'cdn.discordapp.com' : 'fluxerusercontent.com';
+      const ext = plataforma === 'discord' ? 'webp' : 'png';
+      const icone = guild.icon && /^[\w-]+$/.test(guild.icon)
+        ? 'https://' + host + '/icons/' + guild.id + '/' + guild.icon + '.' + ext + '?size=128' : null;
+      servidores.push({ id: guild.id, nome: guild.name, plataforma, icone });
+    }
+    if (lista.length < 100) break;
+    const ultimo = lista.at(-1).id;
+    if (!ultimo || url.searchParams.get('after') === ultimo) throw new Error('Página de servidores repetida.');
+    url.searchParams.set('after', ultimo);
+  }
+  if (!consultas.has(sid)) consultas.set(sid, new Map());
+  consultas.get(sid).set(plataforma, { id, servidores, expira: Date.now() + 600000 });
+}
+
 const comprovantes = new Map();
 
 function confirmarStoat(sid, usuario, destino) {
@@ -17,6 +57,10 @@ function confirmarStoat(sid, usuario, destino) {
   return inicio;
 }
 setInterval(() => {
+  for (const [sid, redes] of consultas) {
+    for (const [rede, item] of redes) if (item.expira <= Date.now()) redes.delete(rede);
+    if (!redes.size) limparConvites(sid);
+  }
   for (const sid of pendentes.keys()) pendente(sid);
 }, 60000).unref();
 
@@ -35,7 +79,7 @@ function iniciarLogin(provedor, retorno, sid = null) {
     client_id: config.clientId,
     redirect_uri: redirecionar(provedor),
     response_type: 'code',
-    scope: config.escopo,
+    scope: sid && retorno === 'convites' ? 'identify guilds' : config.escopo,
     state: estado
   });
 
@@ -96,6 +140,12 @@ async function concluirLogin(req, provedor, url) {
     if (estado.sid) {
       const atual = sessao.usuarioDaRequisicao(req);
       if (!atual) throw new Error('Sessão expirada');
+      if (estado.retorno === 'convites') {
+        const conta = await require('../dashboard/contas').carregar(atual);
+        if (conta.ids[provedor] !== usuario.id) throw new Error('Entre na conta vinculada à dashboard.');
+        await buscarConvites(estado.sid, usuario, token);
+        return { destino: base + '#/convites', cookies: [sessao.limparCookie(sessao.COOKIE_ESTADO)] };
+      }
       if (estado.retorno === 'confirmar-stoat') {
         const prova = comprovantes.get(estado.estado);
         comprovantes.delete(estado.estado);
@@ -122,9 +172,12 @@ async function concluirLogin(req, provedor, url) {
       cookies: [sessao.criarSessao(usuario), sessao.limparCookie(sessao.COOKIE_ESTADO)]
     };
   } catch (e) {
+    if (estado.retorno === 'convites') {
+      return { destino: base + '#/convites/erro', cookies: [sessao.limparCookie(sessao.COOKIE_ESTADO)] };
+    }
     e.destino = `${base}?login=erro`;
     throw e;
   }
 }
 
-module.exports = { confirmarStoat, pendente, iniciarLogin, concluirLogin };
+module.exports = { consultarConvites, limparConvites, confirmarStoat, pendente, iniciarLogin, concluirLogin };
