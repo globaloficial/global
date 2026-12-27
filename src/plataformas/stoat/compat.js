@@ -77,6 +77,10 @@ async function permissoesDoMembro(servidor, usuarioId, canal = null) {
   if (!servidor) return 0n;
   if (servidor.owner === usuarioId) return ~0n;
   const membro = await dados.obterMembro(servidor._id, usuarioId);
+  return calcularPermissoes(servidor, membro, canal);
+}
+
+function calcularPermissoes(servidor, membro, canal = null) {
   if (!membro) return 0n;
   let permissoes = BigInt(servidor.default_permissions || 0);
   const cargos = (membro.roles || []).filter(id => servidor.roles?.[id])
@@ -188,6 +192,7 @@ module.exports = {
   guildCompat,
   podeGerenciar,
   permissoesDoMembro,
+  calcularPermissoes,
   emojiDaReacao,
   enviarComArquivos
 };

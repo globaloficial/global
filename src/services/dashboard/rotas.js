@@ -101,6 +101,10 @@ async function rotaDeServidor(req, res, usuario, partes, corpo) {
   if (plataforma && id && !extra && req.method === 'PATCH') {
     return json(res, 200, await servidores.alterarServidor(usuario, plataforma, id, corpo));
   }
+  if (plataforma && id && extra === 'permissoes' && !codigo && req.method === 'GET') {
+    const { guild } = await servidores.abrirServidor(usuario, plataforma, id);
+    return json(res, 200, await require('./permissoes').verificar(plataforma, guild));
+  }
   if (plataforma && id && extra === 'metricas' && req.method === 'GET') {
     await servidores.abrirServidor(usuario, plataforma, id);
     return json(res, 200, await require('./metricas').metricas(plataforma, id));

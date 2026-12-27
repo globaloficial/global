@@ -715,3 +715,75 @@ test('consulta do Fluxer pagina com permissões, filtra por conta e expira ao sa
   await solicitar('sair', 'POST', {}, SITE, token);
   assert.equal(login.consultarConvites(sessao.idSessao(req), 'fluxer', conta.id), null);
 });
+
+test('permissões do bot exigem sessão e acesso ao servidor', async t => {
+  const rota = 'servidores/discord/153456789012345678/permissoes';
+  assert.equal((await solicitar(rota, 'GET', null, SITE, '')).status, 401);
+  t.mock.method(plataformas, 'guildDe', async () => ({ id: '153456789012345678' }));
+  t.mock.method(plataformas, 'permissoesDoUsuario', async () => ({ pode: false }));
+  assert.equal((await solicitar(rota)).status, 403);
+});
+
+test('permissões do Stoat conferem cargos, exceções da ponte e falha na nova consulta', async t => {
+  const dados = require('../src/plataformas/stoat/dados');
+  const api = require('../src/plataformas/stoat/api');
+  const id = '01H00000000000000000000000';
+  t.mock.method(servidores, 'abrirServidor', async () => ({ guild: { id } }));
+  t.mock.method(dados, 'meuId', () => 'bot');
+  t.mock.method(api, 'obterServidorApi', async () => ({
+    _id: id, default_permissions: 2 ** 20, roles: { cargo: { rank: 1, permissions: { a: 2 ** 36 + 2 ** 22 } } }
+  }));
+  t.mock.method(api, 'obterMembroApi', async () => ({ roles: ['cargo'] }));
+  t.mock.method(require('../src/services/pontes'), 'pontesDoServidor', async () => [
+    { participantes: [{ guildId: id, canalId: 'canal' }, { guildId: 'outro', canalId: 'externo' }] }
+  ]);
+  let negar = 2 ** 22;
+  t.mock.method(api, 'obterCanalApi', async () => {
+    if (negar === null) throw new Error('Indisponível');
+    return { server: id, role_permissions: { cargo: { d: negar } } };
+  });
+  const consultar = async () => (await solicitar('servidores/stoat/' + id + '/permissoes')).data.locais;
+  const locais = await consultar();
+  const estado = (local, chave) => local.itens.find(item => item.id === chave)?.estado;
+  assert.equal(locais.length, 2);
+  assert.equal(estado(locais[0], 'Listen'), true);
+  assert.equal(estado(locais[0], 'SendMessages'), true);
+  assert.equal(estado(locais[0], 'Masquerade'), false);
+  assert.equal(estado(locais[1], 'SendMessages'), false);
+  negar = 0;
+  assert.equal(estado((await consultar())[1], 'SendMessages'), true);
+  negar = null;
+  assert.equal(estado((await consultar())[1], 'SendMessages'), null);
+});
+
+test('Discord e Fluxer consultam o próprio bot e respeitam as permissões do canal', async t => {
+  const { verificar } = require('../src/services/dashboard/permissoes');
+  const id = '153456789012345678';
+  const canal = { guildId: id, permissionsFor: () => new Set() };
+  const cache = new Map([['texto', canal]]);
+  t.mock.method(require('../src/services/pontes'), 'pontesDoServidor', async () => [
+    { participantes: [{ guildId: id, canalId: 'texto' }] }
+  ]);
+  for (const rede of ['discord', 'fluxer']) {
+    const flags = rede === 'discord' ? require('discord.js').PermissionFlagsBits : require('@fluxerjs/core').PermissionFlags;
+    const anteriores = { ...flags };
+    Object.assign(flags, { Administrator: 8n, SendMessages: 2048n, Connect: 1048576n });
+    try {
+      const membro = { permissions: new Set([8n]), permissionsIn: () => new Set() };
+      const guild = {
+        id, client: { user: { id: 'bot' } }, members: { fetchMe: async () => membro },
+        fetchMember: async user => user === 'bot' ? membro : null,
+        channels: rede === 'discord' ? { cache } : cache
+      };
+      const { locais } = await verificar(rede, guild);
+      const envio = local => local.itens.find(item => item.id === 'SendMessages').estado;
+      assert.equal(envio(locais[0]), true);
+      assert.equal(envio(locais[1]), false);
+      assert.equal(locais[0].itens.some(item => item.id === 'ManageThreads'), rede === 'discord');
+      assert.equal(locais[1].itens.some(item => item.id === 'Connect'), false);
+    } finally {
+      for (const key of Object.keys(flags)) if (!(key in anteriores)) delete flags[key];
+      Object.assign(flags, anteriores);
+    }
+  }
+});
