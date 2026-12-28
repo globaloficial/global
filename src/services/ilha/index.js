@@ -58,6 +58,7 @@ class Sessao {
     this.autorizar = autorizar;
     this.filtro = filtro;
     this.itens = [];
+    this.fotos = 0;
     this.vistos = new Set();
     this.avisos = {};
     this.ciclo = 0;
@@ -127,6 +128,8 @@ class Sessao {
     const x = {
       origem,
       autor: origem === Ilha ? this.autor : null,
+      foto: null,
+      tipoFoto: null,
       texto,
       pai: pai || '',
       id: String(this.itens.length + 1),
@@ -164,10 +167,11 @@ class Sessao {
                 x.nonce[n] ??= randomUUID();
                 if (x.origem === Ilha && x.autor) {
                   const mensagem = (pai ? '↪ #' + pai.id + ' · ' : '') + x.texto;
-                  x.ids[n] = await require('./webhook').postar(r, x.autor, mensagem, x.nonce[n]);
-                } else x.ids[n] = await r.publicar(corpo, ref, x.nonce[n]);
+                  x.ids[n] = await require('./webhook').postar(r, x.autor, mensagem, x.nonce[n], x.foto);
+                } else x.ids[n] = await r.publicar(corpo, ref, x.nonce[n], x.foto);
               }
               x.entregue[n] = x.texto;
+              if (x.foto && redes.every((nome) => x.ids[nome])) x.foto = null;
             }
           } catch (e) {
             this.avisos[n] = erro(e);
@@ -190,6 +194,7 @@ class Sessao {
           id: x.id,
           origem: x.origem,
           texto: x.texto,
+          foto: x.tipoFoto,
           pai: x.pai,
           entregas: redes.filter((n) => n === x.origem || x.entregue[n] === x.texto).length
         }))
@@ -199,7 +204,8 @@ class Sessao {
     if (d.acao === 'ver') return this.estado();
     if (this.selecionado && !this.autor && d.acao === 'enviar') return { erro: 'Aguardando foto do perfil' };
     if (typeof d.uid !== 'string' || !/^[a-f0-9-]{36}$/i.test(d.uid)) return { erro: 'Pedido inválido' };
-    if (this.resultados.has(d.uid)) return this.estado();
+    if (this.resultados.has(d.uid)) return { ...this.estado(), fotoEnviada: this.resultados.get(d.uid) };
+    let fotoEnviada = null;
     if (this.inicial.size !== 3 || redes.some((n) => this.avisos[n] !== 'OK'))
       return { erro: 'Aguarde as três redes' };
     await Promise.all(this.rs.map((r) => this.checar(r)));
@@ -207,16 +213,43 @@ class Sessao {
       const x = this.itens.find((i) => i.id === d.id && i.origem === Ilha);
       if (!x) return { erro: 'Apague na origem' };
       x.apagado = true;
+      x.foto = null;
     } else if (d.acao === 'enviar') {
-      if (!valido(d.texto) || this.filtro(d.texto, Ilha)) return { erro: 'Filtro ativo ou texto inválido' };
+      if (!valido(d.texto) || (!(d.foto && d.texto === 'Foto da ilha') && this.filtro(d.texto, Ilha)))
+        return { erro: 'Filtro ativo ou texto inválido' };
       if (d.pai && !this.itens.some((i) => i.id === d.pai && !i.apagado))
         return { erro: 'Resposta inválida' };
       if (this.itens.length >= 40) return { erro: 'Limite de 40 por teste' };
-      this.criar(Ilha, d.texto.trim(), d.pai);
+      let anexo = null;
+      if (d.foto) {
+        if (this.fotos >= 10) return { erro: 'Limite de 10 fotos por sessão' };
+        if (!this.autor) return { erro: 'Ative o perfil da ilha' };
+        const fotos = require('./fotos');
+        try {
+          if (d.foto.tipo === 'pixel') anexo = fotos.pixel(d.foto);
+          else if (d.foto.tipo === 'captura') anexo = await fotos.original(d.foto.asset);
+          else return { erro: 'Formato inválido' };
+        } catch {
+          return {
+            erro:
+              d.foto.tipo === 'captura'
+                ? 'Roblox sem prévia. Aguarde ou escolha Pixel.'
+                : 'Não foi possível ler a foto'
+          };
+        }
+        if (!this.ativa) return { erro: 'Teste encerrado' };
+        this.fotos++;
+      }
+      const item = this.criar(Ilha, d.texto.trim(), d.pai);
+      if (anexo) {
+        item.foto = anexo;
+        fotoEnviada = item.id;
+        item.tipoFoto = d.foto.tipo;
+      }
     } else return { erro: 'Ação inválida' };
-    this.resultados.set(d.uid, true);
+    this.resultados.set(d.uid, fotoEnviada);
     await this.sincronizar();
-    return this.estado();
+    return { ...this.estado(), fotoEnviada };
   }
 }
 
@@ -301,7 +334,7 @@ async function rota(req, res) {
     req.setEncoding('utf8');
     for await (const parte of req) {
       body += parte;
-      if (body.length > 3000) return fim(413, { erro: 'Texto longo' });
+      if (body.length > 155000) return fim(413, { erro: 'Texto longo' });
     }
     const d = JSON.parse(body);
     if (atual !== sala) return fim(403, { erro: 'Teste encerrado' });

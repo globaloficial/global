@@ -259,3 +259,76 @@ test('perfil desligado não volta após uma resposta atrasada', async () => {
   await p;
   assert.equal(s.autor, null);
 });
+
+function cena(w = 192, h = 108) {
+  return { tipo: 'pixel', w, h, rgb: Buffer.alloc(w * h * 3, 100).toString('base64') };
+}
+test('Pixel horizontal e vertical gera PNG e rejeita dados truncados', () => {
+  const { pixel } = require('../src/services/ilha/fotos');
+  for (const [w, h] of [
+    [192, 108],
+    [108, 192],
+    [192, 192]
+  ]) {
+    const b = pixel(cena(w, h));
+    assert.equal(b.readUInt32BE(16), 4 * w);
+    assert.equal(b.readUInt32BE(20), 4 * h);
+  }
+  assert.throws(() => pixel({ ...cena(), rgb: 'x' }));
+  assert.throws(() => pixel(cena(200, 200)));
+});
+test('captura usa a miniatura concluída do asset solicitado, nunca URL do cliente', async () => {
+  const { original, pixel } = require('../src/services/ilha/fotos');
+  const png = pixel(cena());
+  const http = async (url) =>
+    url.startsWith('https://thumbnails.roblox.com/')
+      ? Response.json({
+          data: [{ targetId: 123, state: 'Completed', imageUrl: 'https://tr.rbxcdn.com/test.png' }]
+        })
+      : new Response(png);
+  assert.deepEqual(await original('123', http), png);
+  await assert.rejects(original('124', http));
+  await assert.rejects(original('https://example.com', http));
+});
+test('três anexos com legenda, sem duplicar cópias após falha parcial', async (t) => {
+  const { s, rs } = exemplo();
+  await s.ler();
+  s.autor = { nome: 'Teste' };
+  const gerados = [];
+  t.mock.method(require('../src/plataformas/stoat/api'), 'enviarArquivo', async (b, n) => {
+    assert.equal(n, 'ilha.png');
+    assert.ok(b.length);
+    return 'id-anexo';
+  });
+  let falha = true;
+  for (const r of rs) {
+    r.hook = '/webhooks/123/falso';
+    r.http = async (url, op) => {
+      if (r.nome === 'Fluxer' && falha) return new Response('', { status: 503 });
+      let dados;
+      if (r.s) {
+        dados = JSON.parse(op.body);
+        assert.deepEqual(dados.attachments, ['id-anexo']);
+      } else {
+        assert.ok(op.body instanceof FormData);
+        const file = op.body.get('files[0]');
+        assert.equal(file.type, 'image/png');
+        assert.ok(file.size);
+        dados = JSON.parse(op.body.get('payload_json'));
+      }
+      assert.equal(dados.content, 'Praia');
+      gerados.push(r.nome);
+      return Response.json({ id: '1234', _id: '1234' });
+    };
+  }
+  const d = { ...enviar('Praia'), foto: cena() };
+  const parcial = await s.agir(d);
+  assert.equal(parcial.fotoEnviada, '1');
+  assert.equal(parcial.itens[0].entregas, 2);
+  assert.ok(!JSON.stringify(parcial).includes(d.foto.rgb));
+  falha = false;
+  await s.sincronizar();
+  assert.equal((await s.agir(d)).itens[0].entregas, 3);
+  assert.deepEqual(gerados.sort(), ['Discord', 'Fluxer', 'Stoat']);
+  assert.equal(s.itens[0].foto, null);
+});
