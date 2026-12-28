@@ -59,6 +59,7 @@ class Sessao {
     this.filtro = filtro;
     this.itens = [];
     this.fotos = 0;
+    this.transferencia = null;
     this.vistos = new Set();
     this.avisos = {};
     this.ciclo = 0;
@@ -201,6 +202,8 @@ class Sessao {
     };
   }
   async agir(d) {
+    if (this.transferencia?.ate < Date.now()) this.transferencia = null;
+    if (d.acao === 'parte') return require('./captura').receber(this, d.foto);
     if (d.acao === 'ver') return this.estado();
     if (this.selecionado && !this.autor && d.acao === 'enviar') return { erro: 'Aguardando foto do perfil' };
     if (typeof d.uid !== 'string' || !/^[a-f0-9-]{36}$/i.test(d.uid)) return { erro: 'Pedido inválido' };
@@ -226,7 +229,8 @@ class Sessao {
         if (!this.autor) return { erro: 'Ative o perfil da ilha' };
         const fotos = require('./fotos');
         try {
-          if (d.foto.tipo === 'pixel') anexo = fotos.pixel(d.foto);
+          if (d.foto.tipo === 'png') anexo = await require('./captura').concluir(this, d.foto.ref);
+          else if (d.foto.tipo === 'pixel') anexo = fotos.pixel(d.foto);
           else if (d.foto.tipo === 'captura') anexo = await fotos.original(d.foto.asset);
           else return { erro: 'Formato inválido' };
         } catch {
@@ -334,7 +338,7 @@ async function rota(req, res) {
     req.setEncoding('utf8');
     for await (const parte of req) {
       body += parte;
-      if (body.length > 155000) return fim(413, { erro: 'Texto longo' });
+      if (body.length > 400000) return fim(413, { erro: 'Texto longo' });
     }
     const d = JSON.parse(body);
     if (atual !== sala) return fim(403, { erro: 'Teste encerrado' });
@@ -357,6 +361,7 @@ async function rota(req, res) {
         esperandoFoto: atual.selecionado
       });
     }
+    if (d.acao === 'parte') return fim(200, await atual.agir(d));
     if (atual.selecionado && !atual.autor && Date.now() >= atual.proximaFoto) {
       atual.proximaFoto = Date.now() + 15000;
       await atual.autorSolo().catch(() => {});
