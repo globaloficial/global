@@ -22,13 +22,19 @@ class Rede {
     this.c = conf;
     this.http = http;
     this.s = nome === 'Stoat';
+    this.perfis = false;
     this.canal = '/channels/' + conf.canal;
     this.msg = this.canal + '/messages';
     this.aguardar = 0;
+    this.copias = new Map();
   }
-  async req(path, method = 'GET', payload, idem) {
+  async req(path, method = 'GET', payload, idem, publico = false) {
     if (Date.now() < this.aguardar) throw Error('Pausa por limite');
-    const headers = this.s ? { 'X-Bot-Token': this.c.tokenBot } : { Authorization: 'Bot ' + this.c.tokenBot };
+    const headers = publico
+      ? {}
+      : this.s
+        ? { 'X-Bot-Token': this.c.tokenBot }
+        : { Authorization: 'Bot ' + this.c.tokenBot };
     if (idem && this.s) headers['Idempotency-Key'] = idem;
     if (payload) headers['Content-Type'] = 'application/json';
     const res = await this.http(bases[this.nome] + path, {
@@ -62,7 +68,17 @@ class Rede {
     const res = await this.req(this.msg + '?limit=50');
     const dados = Array.isArray(res) ? res : res?.messages;
     if (!Array.isArray(dados)) throw Error('Histórico inválido');
-    return dados.map((m) => this.normalizar(m)).filter((x) => x.id);
+    const mensagens = dados.map((m) => this.normalizar(m)).filter((m) => m.id);
+    const propria = mensagens.find((m) => m.meu);
+    if (propria && this.perfis && Date.now() > (this.proximaFoto || 0)) {
+      this.proximaFoto = Date.now() + 60000;
+      const raw = dados.find((m) => (m._id || m.id) === propria.id);
+      const p = await require('./perfil')
+        .perfil(this, raw)
+        .catch(() => null);
+      if (p) this.perfil = p;
+    }
+    return mensagens;
   }
   normalizar(m) {
     const id = this.s ? m._id : m.id;
@@ -108,7 +124,9 @@ class Rede {
   }
   async apagar(id) {
     try {
-      await this.req(this.msg + '/' + id, 'DELETE');
+      const path = this.copias.get(id);
+      await this.req(path || this.msg + '/' + id, 'DELETE', undefined, undefined, Boolean(path));
+      this.copias.delete(id);
     } catch (e) {
       if (e.status !== 404) throw e;
     }

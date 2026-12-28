@@ -154,3 +154,108 @@ for (const motivo of ['Bloqueado', 'Canal restrito', 'Canal já conectado'])
     assert.ok((await s.agir(enviar())).erro);
     assert.equal(hist.flat().length, 0);
   });
+
+test('foto quadrada de 64 pixels e nomes separados', async () => {
+  const { miniatura, perfil, identidade } = require('../src/services/ilha/perfil');
+  const c = require('@napi-rs/canvas').createCanvas(100, 64);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0330ef';
+  ctx.fillRect(18, 0, 64, 64);
+  const img = await miniatura(
+    'local',
+    async () => new Response(c.toBuffer('image/png'), { headers: { 'content-type': 'image/png' } })
+  );
+  const raw = Buffer.from(img.foto, 'base64');
+  assert.equal(raw.length, 16384);
+  assert.deepEqual([...raw.slice(0, 4)], [3, 48, 239, 255]);
+  const p = await perfil(
+    { nome: 'Fluxer', c: { minhaConta: '111' } },
+    { member: { nick: 'Teste' }, author: { username: 'usuario' } }
+  );
+  assert.equal(p.nome, 'Teste');
+  assert.equal(p.username, 'usuario');
+  assert.equal(identidade(['Teste', 'usuario', 'http://inseguro']), null);
+});
+for (const n of ['Discord', 'Fluxer', 'Stoat']) {
+  test(n + ' envia e exclui com o webhook, sem credenciais do bot no envio', async () => {
+    const r = configurar(env).find((x) => x.nome === n);
+    const calls = [];
+    r.hook = '/webhooks/123/falso';
+    r.http = async (url, o) => {
+      calls.push({ url, ...o });
+      return o.method === 'DELETE'
+        ? new Response(null, { status: 204 })
+        : Response.json({ id: '12345', _id: '12345' });
+    };
+    const autor = { nome: 'Teste (@teste)', imagem: 'https://example.org/foto.png' };
+    const id = await require('../src/services/ilha/webhook').postar(r, autor, 'ola', randomUUID());
+    await r.apagar(id);
+    const body = JSON.parse(calls[0].body);
+    assert.equal(body.username || body.masquerade.name, 'Teste (@teste) • Ilha');
+    assert.equal(body.avatar_url || body.masquerade.avatar, autor.imagem);
+    assert.equal(calls[1].method, 'DELETE');
+    for (const c of calls) {
+      assert.equal(c.headers.Authorization, undefined);
+      assert.equal(c.headers['X-Bot-Token'], undefined);
+      assert.ok(c.url.includes(r.hook));
+    }
+  });
+}
+function simularRetrato(tipo = 'avatar-bust') {
+  return async (url, op) => {
+    if (url.includes('/usernames/users')) {
+      assert.deepEqual(JSON.parse(op.body).usernames, ['TestSolo']);
+      return Response.json({ data: [{ id: 71, name: 'TestSolo', displayName: 'Teste' }] });
+    }
+    assert.ok(url.includes('userIds=71&'));
+    const ok = url.includes('/' + tipo + '?');
+    return Response.json({
+      data: [
+        {
+          targetId: 71,
+          state: ok ? 'Completed' : 'Pending',
+          imageUrl: 'https://tr.rbxcdn.com/' + tipo + '/420/420/Png'
+        }
+      ]
+    });
+  };
+}
+test('perfil da sessão usa os três webhooks e não o autor do pedido', async () => {
+  const { s, rs } = exemplo();
+  s.contaSolo = 'TestSolo';
+  s.selecionado = true;
+  await s.ler();
+  assert.ok((await s.agir(enviar())).erro);
+  await s.autorSolo(simularRetrato());
+  const vistos = [];
+  for (const r of rs) {
+    r.hook = '/webhooks/123/falso';
+    r.http = async (url, op) => {
+      const d = JSON.parse(op.body);
+      vistos.push([d.username || d.masquerade.name, d.avatar_url || d.masquerade.avatar]);
+      return Response.json({ id: '1234', _id: '1234' });
+    };
+  }
+  const resultado = await s.agir({ ...enviar(), autor: { nome: 'errado' } });
+  assert.equal(resultado.itens[0].entregas, 3);
+  assert.deepEqual(
+    vistos,
+    Array(3).fill(['Teste (@TestSolo) • Ilha', 'https://tr.rbxcdn.com/avatar-bust/420/420/Png'])
+  );
+});
+test('usa retrato do rosto se o busto está pendente', async () => {
+  const { retrato } = require('../src/services/ilha/retrato');
+  const autor = await retrato('TestSolo', simularRetrato('avatar-headshot'));
+  assert.match(autor.imagem, /avatar-headshot/);
+  await assert.rejects(retrato('TestSolo', simularRetrato('nada')));
+  await assert.rejects(retrato('TestSolo', async () => Response.json({ data: [{ name: 'Outro', id: 1 }] })));
+});
+test('perfil desligado não volta após uma resposta atrasada', async () => {
+  const { s } = exemplo();
+  s.contaSolo = 'TestSolo';
+  s.selecionado = true;
+  const p = s.autorSolo(simularRetrato());
+  s.selecionado = false;
+  await p;
+  assert.equal(s.autor, null);
+});
