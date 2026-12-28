@@ -1,0 +1,156 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { Readable } = require('node:stream');
+const { Sessao, comando, rota, configurar } = require('../src/services/ilha');
+const env = {
+  TOKEN: 'abc1234567890',
+  DISCORD_TOKEN: 'def1234567890',
+  STOAT_TOKEN: 'ghi1234567890',
+  ILHA_DISCORD: '100000000001:100000000002',
+  ILHA_FLUXER: '200000000001:200000000002',
+  ILHA_STOAT: '01H00000000000000000000001:01H00000000000000000000002'
+};
+const enviar = (texto = 'Oi', pai = '') => ({ acao: 'enviar', uid: randomUUID(), texto, pai });
+function exemplo() {
+  const rs = configurar(env);
+  const hist = rs.map(() => []);
+  const falha = new Set();
+  let seq = 100000000000;
+  for (const [i, r] of rs.entries()) {
+    r.http = async (url, o) => {
+      const path = new URL(url).pathname;
+      const h = hist[i];
+      const payload = o.body ? JSON.parse(o.body) : null;
+      if (!url.includes('/messages'))
+        return Response.json(
+          r.s
+            ? { server: env.ILHA_STOAT.split(':')[0], channel_type: 'TextChannel' }
+            : { guild_id: '400000000000', type: 0 }
+        );
+      if (o.method === 'POST') {
+        if (falha.has(i)) return new Response('', { status: 503 });
+        const id = r.s ? '01H00000000000' + ++seq : String(++seq);
+        const m = { ...payload, id, _id: id, author: r.s ? 'bot' : { bot: true } };
+        h.unshift(m);
+        return Response.json(m);
+      }
+      if (path.endsWith('/messages')) return Response.json(h);
+      const j = h.findIndex((m) => m.id === path.split('/').pop());
+      if (j < 0) return new Response('', { status: 404 });
+      if (o.method === 'DELETE') {
+        h.splice(j, 1);
+        return new Response(null, { status: 204 });
+      }
+      if (o.method === 'PATCH') Object.assign(h[j], payload);
+      return Response.json(h[j]);
+    };
+  }
+  const s = new Sessao(
+    rs,
+    async () => {},
+    () => false
+  );
+  return { s, hist, falha, rs };
+}
+test('pareamento único, chave inválida e desligamento', async () => {
+  const post = async (chave) => {
+    const req = Object.assign(Readable.from([JSON.stringify({ acao: 'ver' })]), {
+      method: 'POST',
+      headers: { 'x-ilha': chave }
+    });
+    let status, body;
+    await rota(req, { writeHead: (n) => (status = n), end: (v) => (body = JSON.parse(v)) });
+    return { status, body };
+  };
+  const pin = comando('ilha iniciar ' + [env.ILHA_DISCORD, env.ILHA_FLUXER, env.ILHA_STOAT].join(' '), env)
+    .split(' ')
+    .pop();
+  assert.equal((await post('invalido')).status, 403);
+  const ok = await post(pin);
+  assert.equal(ok.status, 200);
+  assert.notEqual(ok.body.sessao, pin);
+  assert.equal((await post(pin)).status, 403);
+  comando('ilha parar');
+  assert.equal((await post(ok.body.sessao)).status, 404);
+});
+test('três entregas, repetição sem eco, falha e retomada', async () => {
+  const { s, hist, falha } = exemplo();
+  await s.ler();
+  falha.add(1);
+  const d = enviar();
+  assert.equal((await s.agir(d)).itens[0].entregas, 2);
+  falha.clear();
+  await s.ler();
+  await s.agir(d);
+  assert.deepEqual(
+    hist.map((h) => h.length),
+    [1, 1, 1]
+  );
+  assert.equal(s.estado().itens[0].entregas, 3);
+  await s.agir({ acao: 'apagar', id: '1', uid: randomUUID() });
+  assert.deepEqual(
+    hist.map((h) => h.length),
+    [0, 0, 0]
+  );
+});
+for (const i of [0, 1, 2])
+  test('resposta nativa, edição e exclusão na origem ' + i, async () => {
+    const { s, hist, rs } = exemplo();
+    await s.ler();
+    await s.agir(enviar());
+    const r = rs[i],
+      id = r.c.minhaConta,
+      ref = hist[i][0].id;
+    const m = {
+      id,
+      _id: id,
+      author: r.s ? id : { id },
+      content: 'Resposta',
+      replies: [ref],
+      message_reference: { message_id: ref }
+    };
+    hist[i].unshift(m);
+    await s.ler();
+    assert.equal(s.estado().itens[1].pai, '1');
+    for (const [j, h] of hist.entries()) {
+      assert.equal(h.length, 2);
+      if (j !== i) assert.equal(rs[j].normalizar(h[0]).ref, h[1].id);
+    }
+    m.content = 'Alterada';
+    await s.ler();
+    for (const h of hist) assert.match(h[0].content, /Alterada/);
+    hist[i].shift();
+    await s.ler();
+    assert.deepEqual(
+      hist.map((h) => h.length),
+      [1, 1, 1]
+    );
+  });
+test('ignora histórico, terceiros, mensagens comuns e menções', async () => {
+  const { s, hist, rs } = exemplo();
+  const author = { id: rs[0].c.minhaConta };
+  hist[0].push({ author, id: '123456789011', content: '!ilha anterior' });
+  await s.ler();
+  hist[0].unshift(
+    { author, id: '123456789012', content: 'outro' },
+    { author: { id: 'outra' }, id: '123456789013', content: '!ilha ignorar' }
+  );
+  await s.ler();
+  assert.equal(s.estado().itens.length, 0);
+  assert.ok((await s.agir(enviar('@everyone'))).erro);
+  hist[0].unshift({ author, id: '123456789014', content: '!ilha teste' });
+  await s.ler();
+  assert.equal(s.estado().itens[0].texto, 'teste');
+});
+for (const motivo of ['Bloqueado', 'Canal restrito', 'Canal já conectado'])
+  test(motivo, async () => {
+    const { s, hist } = exemplo();
+    s.autorizar = async () => {
+      throw Error(motivo);
+    };
+    await s.ler();
+    assert.equal(s.estado().redes.Discord, motivo);
+    assert.ok((await s.agir(enviar())).erro);
+    assert.equal(hist.flat().length, 0);
+  });
