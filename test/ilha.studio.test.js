@@ -201,3 +201,61 @@ for (const n of ['Discord', 'Fluxer', 'Stoat']) {
     }
   });
 }
+function simularRetrato(tipo = 'avatar-bust') {
+  return async (url, op) => {
+    if (url.includes('/usernames/users')) {
+      assert.deepEqual(JSON.parse(op.body).usernames, ['TestSolo']);
+      return Response.json({ data: [{ id: 71, name: 'TestSolo', displayName: 'Teste' }] });
+    }
+    assert.ok(url.includes('userIds=71&'));
+    const ok = url.includes('/' + tipo + '?');
+    return Response.json({
+      data: [
+        {
+          targetId: 71,
+          state: ok ? 'Completed' : 'Pending',
+          imageUrl: 'https://tr.rbxcdn.com/' + tipo + '/420/420/Png'
+        }
+      ]
+    });
+  };
+}
+test('perfil da sessão usa os três webhooks e não o autor do pedido', async () => {
+  const { s, rs } = exemplo();
+  s.contaSolo = 'TestSolo';
+  s.selecionado = true;
+  await s.ler();
+  assert.ok((await s.agir(enviar())).erro);
+  await s.autorSolo(simularRetrato());
+  const vistos = [];
+  for (const r of rs) {
+    r.hook = '/webhooks/123/falso';
+    r.http = async (url, op) => {
+      const d = JSON.parse(op.body);
+      vistos.push([d.username || d.masquerade.name, d.avatar_url || d.masquerade.avatar]);
+      return Response.json({ id: '1234', _id: '1234' });
+    };
+  }
+  const resultado = await s.agir({ ...enviar(), autor: { nome: 'errado' } });
+  assert.equal(resultado.itens[0].entregas, 3);
+  assert.deepEqual(
+    vistos,
+    Array(3).fill(['Teste (@TestSolo) • Ilha', 'https://tr.rbxcdn.com/avatar-bust/420/420/Png'])
+  );
+});
+test('usa retrato do rosto se o busto está pendente', async () => {
+  const { retrato } = require('../src/services/ilha/retrato');
+  const autor = await retrato('TestSolo', simularRetrato('avatar-headshot'));
+  assert.match(autor.imagem, /avatar-headshot/);
+  await assert.rejects(retrato('TestSolo', simularRetrato('nada')));
+  await assert.rejects(retrato('TestSolo', async () => Response.json({ data: [{ name: 'Outro', id: 1 }] })));
+});
+test('perfil desligado não volta após uma resposta atrasada', async () => {
+  const { s } = exemplo();
+  s.contaSolo = 'TestSolo';
+  s.selecionado = true;
+  const p = s.autorSolo(simularRetrato());
+  s.selecionado = false;
+  await p;
+  assert.equal(s.autor, null);
+});

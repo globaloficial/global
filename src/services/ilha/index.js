@@ -53,6 +53,8 @@ class Sessao {
   constructor(rs, autorizar = permitido, filtro = filtrar) {
     this.rs = rs;
     this.autor = null;
+    this.contaSolo = '';
+    this.selecionado = false;
     this.autorizar = autorizar;
     this.filtro = filtro;
     this.itens = [];
@@ -62,6 +64,12 @@ class Sessao {
     this.ativa = true;
     this.inicial = new Set();
     this.resultados = new Map();
+  }
+  async autorSolo(http = fetch) {
+    if (!this.selecionado || !this.contaSolo || this.autor) return;
+    const conta = this.contaSolo;
+    const perfil = await require('./retrato').retrato(conta, http);
+    if (this.ativa && this.contaSolo === conta && this.selecionado) this.autor = perfil;
   }
   async checar(r) {
     if (!r.checado || Date.now() - r.checado > 4000) {
@@ -173,6 +181,7 @@ class Sessao {
     return {
       redes: this.avisos,
       webhook: Boolean(this.autor),
+      esperandoFoto: this.selecionado && !this.autor,
       perfis: Object.fromEntries(this.rs.filter((r) => r.perfil).map((r) => [r.nome, r.perfil])),
       itens: this.itens
         .filter((x) => !x.apagado)
@@ -188,6 +197,7 @@ class Sessao {
   }
   async agir(d) {
     if (d.acao === 'ver') return this.estado();
+    if (this.selecionado && !this.autor && d.acao === 'enviar') return { erro: 'Aguardando foto do perfil' };
     if (typeof d.uid !== 'string' || !/^[a-f0-9-]{36}$/i.test(d.uid)) return { erro: 'Pedido inválido' };
     if (this.resultados.has(d.uid)) return this.estado();
     if (this.inicial.size !== 3 || redes.some((n) => this.avisos[n] !== 'OK'))
@@ -223,17 +233,21 @@ function parar() {
   expira = 0;
 }
 function comando(linha, env = process.env) {
-  const [cmd, acao, discord, fluxer, stoat] = linha.trim().split(/\s+/);
+  const [cmd, acao, discord, fluxer, stoat, titular] = linha.trim().split(/\s+/);
   if (cmd !== 'ilha') return;
   if (acao === 'perfil') {
     if (!sala || Date.now() >= expira) return 'Inicie o teste antes.';
     if (discord === 'off') {
+      sala.selecionado = false;
+      sala.contaSolo = '';
       sala.autor = null;
       for (const item of sala.itens) if (item.origem === Ilha) item.autor = null;
       return 'Mensagens pelo bot.';
     }
     const autor = require('./perfil').identidade([discord, fluxer, stoat]);
     if (!autor) return 'Use ilha perfil Apelido usuario URL_HTTPS';
+    sala.selecionado = false;
+    sala.contaSolo = '';
     sala.autor = autor;
     return 'Perfil de teste definido. Novos envios da ilha usarão webhook.';
   }
@@ -244,10 +258,12 @@ function comando(linha, env = process.env) {
   if (acao !== 'iniciar' || !stoat)
     return 'Use ilha iniciar Discord Fluxer Stoat, com canal:conta em cada rede.';
   try {
+    if (titular && !/^[a-zA-Z0-9_]{3,20}$/.test(titular)) return 'Confira o nome da conta de teste.';
     const rs = configurar({ ...env, ILHA_DISCORD: discord, ILHA_FLUXER: fluxer, ILHA_STOAT: stoat });
     parar();
     for (const r of rs) r.perfis = true;
     sala = new Sessao(rs);
+    sala.contaSolo = titular || '';
     chave = randomUUID();
     pareando = true;
     expira = Date.now() + 180000;
@@ -291,10 +307,26 @@ async function rota(req, res) {
     if (atual !== sala) return fim(403, { erro: 'Teste encerrado' });
     if (pareando) {
       if (d.acao !== 'ver') return fim(403, { erro: 'Conecte a ilha' });
+      if (d.solo === true && !atual.contaSolo)
+        return fim(400, { erro: 'Adicione seu username ao fim de ilha iniciar' });
+      if (d.solo === true) {
+        atual.selecionado = true;
+        atual.proximaFoto = 0;
+      }
       chave = randomUUID();
       expira = Date.now() + 1800000;
       pareando = false;
-      return fim(200, { sessao: chave, redes: {}, itens: [] });
+      return fim(200, {
+        sessao: chave,
+        redes: {},
+        itens: [],
+        titular: atual.selecionado ? atual.contaSolo : '',
+        esperandoFoto: atual.selecionado
+      });
+    }
+    if (atual.selecionado && !atual.autor && Date.now() >= atual.proximaFoto) {
+      atual.proximaFoto = Date.now() + 15000;
+      await atual.autorSolo().catch(() => {});
     }
     if (Date.now() - atual.ciclo > 4500) {
       await atual.ler();
