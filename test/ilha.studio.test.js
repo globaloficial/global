@@ -332,3 +332,52 @@ test('três anexos com legenda, sem duplicar cópias após falha parcial', async
   assert.deepEqual(gerados.sort(), ['Discord', 'Fluxer', 'Stoat']);
   assert.equal(s.itens[0].foto, null);
 });
+
+test('PNG da galeria preserva dimensões e cores mesmo com parte reenviada', async () => {
+  const { bloco, receber, concluir } = require('../src/services/ilha/captura');
+  const { s } = exemplo();
+  s.autor = { nome: 'Teste' };
+  const w = 641,
+    h = 371,
+    ref = randomUUID(),
+    buf = Buffer.alloc(w * h * 4);
+  for (let i = 0; i < buf.length; i += 4) {
+    buf[i] = i % 257;
+    buf[i + 1] = (i >> 9) % 256;
+    buf[i + 2] = 173;
+    buf[i + 3] = 255;
+  }
+  const parte = (indice) => ({
+    w,
+    h,
+    ref,
+    indice,
+    parte: buf.subarray(indice * bloco, (indice + 1) * bloco).toString('base64')
+  });
+  assert.ok(receber(s, parte(1)).erro);
+  for (let i = 0; i < Math.ceil(buf.length / bloco); i++) {
+    assert.equal((await s.agir({ acao: 'parte', foto: parte(i) })).recebida, i);
+    assert.equal(receber(s, parte(i)).recebida, i);
+  }
+  const png = await concluir(s, ref);
+  const { loadImage, createCanvas } = require('@napi-rs/canvas');
+  const img = await loadImage(png);
+  assert.equal(img.width, w);
+  assert.equal(img.height, h);
+  const ctx = createCanvas(w, h).getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  assert.ok(Buffer.from(ctx.getImageData(0, 0, w, h).data).equals(buf));
+  assert.equal(s.transferencia, null);
+});
+test('PNG rejeita dados incompletos, sessão encerrada e dimensões excessivas', async () => {
+  const { receber, concluir, bloco } = require('../src/services/ilha/captura');
+  const { s } = exemplo();
+  s.autor = { nome: 'Teste' };
+  const f = { ref: randomUUID(), w: 1024, h: 1024, indice: 0, parte: Buffer.alloc(bloco).toString('base64') };
+  assert.ok(receber(s, { ...f, w: 7000 }).erro);
+  assert.ok(receber(s, { ...f, parte: 'Q' }).erro);
+  assert.equal(receber(s, f).recebida, 0);
+  await assert.rejects(concluir(s, f.ref));
+  s.ativa = false;
+  assert.ok(receber(s, f).erro);
+});
