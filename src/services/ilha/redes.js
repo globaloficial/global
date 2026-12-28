@@ -36,12 +36,12 @@ class Rede {
         ? { 'X-Bot-Token': this.c.tokenBot }
         : { Authorization: 'Bot ' + this.c.tokenBot };
     if (idem && this.s) headers['Idempotency-Key'] = idem;
-    if (payload) headers['Content-Type'] = 'application/json';
+    if (payload && !(payload instanceof FormData)) headers['Content-Type'] = 'application/json';
     const res = await this.http(bases[this.nome] + path, {
       method,
       headers,
       redirect: 'error',
-      body: JSON.stringify(payload),
+      body: payload instanceof FormData ? payload : JSON.stringify(payload),
       signal: AbortSignal.timeout(5500)
     });
     if (res.status === 429) {
@@ -100,7 +100,7 @@ class Rede {
       throw e;
     }
   }
-  async publicar(content, ref, nonce = randomUUID()) {
+  async publicar(content, ref, nonce = randomUUID(), foto = null) {
     const dados = { content };
     if (this.s) {
       if (ref) dados.replies = [{ id: ref, mention: false }];
@@ -110,7 +110,12 @@ class Rede {
       dados.allowed_mentions = { parse: [], replied_user: false };
       if (ref) dados.message_reference = { message_id: ref, channel_id: this.c.canal };
     }
-    const m = await this.req(this.msg, 'POST', dados, nonce);
+    const m = await this.req(
+      this.msg,
+      'POST',
+      foto ? await require('./fotos').anexar(this, dados, foto) : dados,
+      nonce
+    );
     const id = this.s ? m?._id : m?.id;
     if (!valido(this.nome, id)) throw Error('Sem confirmação');
     return id;

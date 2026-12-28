@@ -17,7 +17,7 @@ async function obter(r) {
   r.hook = '/webhooks/' + encodeURIComponent(wid) + '/' + encodeURIComponent(h.token);
   return r.hook;
 }
-async function postar(r, autor, content, nonce) {
+async function postar(r, autor, content, nonce, foto = null) {
   const path = await obter(r);
   const nome = autor.nome + ' • Ilha';
   const corpo = r.s
@@ -28,7 +28,8 @@ async function postar(r, autor, content, nonce) {
         ...(autor.imagem && { avatar_url: autor.imagem }),
         allowed_mentions: { parse: [] }
       };
-  const m = await r.req(path + (r.s ? '' : '?wait=true'), 'POST', corpo, nonce, true);
+  const envio = foto ? await require('./fotos').anexar(r, corpo, foto) : corpo;
+  const m = await r.req(path + (r.s ? '' : '?wait=true'), 'POST', envio, nonce, true);
   const id = r.s ? m?._id : m?.id;
   if (!id) throw Error('Sem confirmação');
   r.copias.set(id, path + (r.s ? '/' : '/messages/') + id);
