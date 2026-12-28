@@ -52,6 +52,7 @@ function erro(e) {
 class Sessao {
   constructor(rs, autorizar = permitido, filtro = filtrar) {
     this.rs = rs;
+    this.autor = null;
     this.autorizar = autorizar;
     this.filtro = filtro;
     this.itens = [];
@@ -117,6 +118,7 @@ class Sessao {
     if (this.itens.length >= 40) return;
     const x = {
       origem,
+      autor: origem === Ilha ? this.autor : null,
       texto,
       pai: pai || '',
       id: String(this.itens.length + 1),
@@ -152,7 +154,10 @@ class Sessao {
               if (id) await r.editar(id, corpo);
               else {
                 x.nonce[n] ??= randomUUID();
-                x.ids[n] = await r.publicar(corpo, ref, x.nonce[n]);
+                if (x.origem === Ilha && x.autor) {
+                  const mensagem = (pai ? '↪ #' + pai.id + ' · ' : '') + x.texto;
+                  x.ids[n] = await require('./webhook').postar(r, x.autor, mensagem, x.nonce[n]);
+                } else x.ids[n] = await r.publicar(corpo, ref, x.nonce[n]);
               }
               x.entregue[n] = x.texto;
             }
@@ -167,6 +172,8 @@ class Sessao {
   estado() {
     return {
       redes: this.avisos,
+      webhook: Boolean(this.autor),
+      perfis: Object.fromEntries(this.rs.filter((r) => r.perfil).map((r) => [r.nome, r.perfil])),
       itens: this.itens
         .filter((x) => !x.apagado)
         .slice(-20)
@@ -218,6 +225,18 @@ function parar() {
 function comando(linha, env = process.env) {
   const [cmd, acao, discord, fluxer, stoat] = linha.trim().split(/\s+/);
   if (cmd !== 'ilha') return;
+  if (acao === 'perfil') {
+    if (!sala || Date.now() >= expira) return 'Inicie o teste antes.';
+    if (discord === 'off') {
+      sala.autor = null;
+      for (const item of sala.itens) if (item.origem === Ilha) item.autor = null;
+      return 'Mensagens pelo bot.';
+    }
+    const autor = require('./perfil').identidade([discord, fluxer, stoat]);
+    if (!autor) return 'Use ilha perfil Apelido usuario URL_HTTPS';
+    sala.autor = autor;
+    return 'Perfil de teste definido. Novos envios da ilha usarão webhook.';
+  }
   if (acao === 'parar') {
     parar();
     return 'Teste encerrado. As mensagens enviadas permanecem nos canais.';
@@ -227,6 +246,7 @@ function comando(linha, env = process.env) {
   try {
     const rs = configurar({ ...env, ILHA_DISCORD: discord, ILHA_FLUXER: fluxer, ILHA_STOAT: stoat });
     parar();
+    for (const r of rs) r.perfis = true;
     sala = new Sessao(rs);
     chave = randomUUID();
     pareando = true;
